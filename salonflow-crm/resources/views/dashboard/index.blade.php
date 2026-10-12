@@ -55,40 +55,40 @@
             <h2 class="text-xs font-bold text-gray-500 uppercase tracking-wider">Quick Actions</h2>
             <span class="text-[11px] text-gray-400">Common front-desk workflows</span>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
             <x-quick-action-card
                 title="Open POS Register"
-                description="Process walk-in sale or checkout"
+                description="Create sales and process payments"
                 icon="pos"
                 link="{{ route('pos.index') }}"
             />
             <x-quick-action-card
                 title="Book Appointment"
-                description="Schedule client service"
+                description="Schedule a customer appointment"
                 icon="calendar"
                 onclick="window.openModal('quick-modal-appointment')"
             />
             <x-quick-action-card
                 title="Record Expense"
-                description="Log supplies or utility bill"
+                description="Add a new business expense"
                 icon="expenses"
                 onclick="window.openModal('quick-modal-expense')"
             />
             <x-quick-action-card
                 title="Add Customer"
-                description="Create new client profile"
+                description="Register a new salon customer"
                 icon="user-plus"
                 onclick="window.openModal('quick-modal-customer')"
             />
             <x-quick-action-card
                 title="Daily Closing Sheet"
-                description="Reconcile drawer & cards"
+                description="Review and reconcile daily sales"
                 icon="receipt"
                 onclick="window.openModal('quick-modal-closing')"
             />
             <x-quick-action-card
                 title="Add Product"
-                description="New retail item or SKU"
+                description="Register a new inventory product"
                 icon="products"
                 onclick="window.openModal('quick-modal-product')"
             />
@@ -103,7 +103,7 @@
             <h2 class="text-xs font-bold text-gray-500 uppercase tracking-wider">Today's Key Performance Indicators</h2>
             <span class="text-[11px] text-gray-400">Live operational calculations</span>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             @foreach($kpis as $kpi)
                 <x-metric-card
                     :label="$kpi['label']"
@@ -114,7 +114,6 @@
                     :trendPositive="$kpi['trend_positive']"
                     :periodText="$kpi['period_text']"
                     :tooltip="$kpi['tooltip']"
-                    :sparkline="$kpi['sparkline']"
                 />
             @endforeach
         </div>
