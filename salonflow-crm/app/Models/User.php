@@ -116,4 +116,64 @@ class User extends Authenticatable
             $q->where('name', $permissionName);
         })->exists();
     }
+
+    public function isOwnerOfTenant(int $tenantId): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->tenants()
+            ->where('tenants.id', $tenantId)
+            ->wherePivot('is_owner', true)
+            ->wherePivot('status', 'active')
+            ->exists();
+    }
+
+    public function isCompanyAdmin(?int $tenantId = null): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        $tId = $tenantId ?? \App\Services\TenantContext::getTenantId();
+        if (!$tId) {
+            return false;
+        }
+
+        return $this->isOwnerOfTenant($tId)
+            || $this->hasRole('Salon Owner', $tId)
+            || $this->hasRole('Company Admin', $tId);
+    }
+
+    public function hasBranchAccess(int $branchId, ?int $tenantId = null): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        $tId = $tenantId ?? \App\Services\TenantContext::getTenantId();
+        if (!$tId) {
+            return false;
+        }
+
+        // Branch must belong to the active tenant
+        $branch = Branch::where('id', $branchId)->where('tenant_id', $tId)->first();
+        if (!$branch) {
+            return false;
+        }
+
+        // Company Admins/Owners have access to all branches in their company
+        if ($this->isCompanyAdmin($tId)) {
+            return true;
+        }
+
+        // Staff member branch assignments
+        $staff = $this->staff()->where('tenant_id', $tId)->first();
+        if ($staff) {
+            return $staff->branches()->where('branches.id', $branchId)->exists();
+        }
+
+        return false;
+    }
 }

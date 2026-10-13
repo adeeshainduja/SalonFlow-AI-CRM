@@ -2,17 +2,93 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
+use App\Models\Branch;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\Staff;
+use App\Models\Tenant;
+use App\Models\TenantSetting;
+use App\Models\User;
+use App\Services\AuditService;
 use App\Services\DemoDataProvider;
+use App\Services\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class AdminController extends Controller
 {
     protected function getContext(Request $request): array
     {
-        $tenantId = $request->query('tenant_id', 1);
-        $currentTenant = DemoDataProvider::getCurrentTenant($tenantId);
-        $branches = DemoDataProvider::getBranches($currentTenant['id']);
-        $currentBranch = $branches[0];
+        $tenant = TenantContext::getTenant();
+
+        if (!$tenant) {
+            $tenantId = $request->query('tenant_id', 1);
+            $tenant = Tenant::find($tenantId) ?? Tenant::first();
+            if ($tenant) {
+                TenantContext::setTenant($tenant);
+            }
+        }
+
+        if ($tenant) {
+            $currentTenant = [
+                'id' => $tenant->id,
+                'slug' => $tenant->name,
+                'name' => $tenant->business_name,
+                'domain' => $tenant->name . '.salonflow.io',
+                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
+                'currency_code' => $tenant->currency,
+                'timezone' => $tenant->timezone,
+                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
+                'email' => $tenant->email,
+                'address' => $tenant->address ?? '',
+                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+                'branches_count' => $tenant->branches()->count(),
+                'status' => $tenant->status,
+                'created_at' => $tenant->created_at->format('Y-m-d'),
+            ];
+
+            $branches = $tenant->branches()->get()->map(function ($b) {
+                return [
+                    'id' => $b->id,
+                    'tenant_id' => $b->tenant_id,
+                    'name' => $b->name,
+                    'code' => 'BR-' . $b->id,
+                    'address' => $b->address ?? '',
+                    'phone' => $b->phone ?? '',
+                    'email' => $b->email ?? '',
+                    'is_main' => (bool) $b->is_main_branch,
+                    'staff_count' => $b->staff()->count(),
+                    'chairs' => 8,
+                    'status' => $b->status,
+                    'hours' => '08:30 AM - 08:30 PM',
+                ];
+            })->toArray();
+
+            if (empty($branches)) {
+                $branches = DemoDataProvider::getBranches($tenant->id);
+            }
+        } else {
+            $currentTenant = DemoDataProvider::getCurrentTenant(1);
+            $branches = DemoDataProvider::getBranches(1);
+        }
+
+        // Active Branch resolution
+        $activeBranchId = session('active_branch_id');
+        $currentBranch = null;
+        if ($activeBranchId) {
+            foreach ($branches as $b) {
+                if ($b['id'] == $activeBranchId) {
+                    $currentBranch = $b;
+                    break;
+                }
+            }
+        }
+        if (!$currentBranch) {
+            $currentBranch = $branches[0] ?? ['id' => 1, 'name' => 'Main Branch'];
+        }
 
         return compact('currentTenant', 'branches', 'currentBranch');
     }
@@ -20,52 +96,268 @@ class AdminController extends Controller
     public function users(Request $request)
     {
         $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
 
-        $users = [
-            ['id' => 1, 'name' => 'Alice Alpha', 'email' => 'owner@salonalpha.fake', 'role' => 'Salon Owner', 'branch' => 'All Branches', 'status' => 'Active', 'last_active' => 'Active Now', 'avatar' => 'AA'],
-            ['id' => 2, 'name' => 'Sarah Stylist', 'email' => 'stylist@salonalpha.fake', 'role' => 'Master Stylist', 'branch' => 'Alpha Downtown Flagship', 'status' => 'Active', 'last_active' => '12m ago', 'avatar' => 'SS'],
-            ['id' => 3, 'name' => 'Marcus Vance', 'email' => 'marcus.v@salonalpha.fake', 'role' => 'Senior Colorist', 'branch' => 'Alpha Downtown Flagship', 'status' => 'Active', 'last_active' => '30m ago', 'avatar' => 'MV'],
-            ['id' => 4, 'name' => 'Chloe Bennett', 'email' => 'chloe.b@salonalpha.fake', 'role' => 'Lead Esthetician', 'branch' => 'Alpha Downtown Flagship', 'status' => 'Active', 'last_active' => '1h ago', 'avatar' => 'CB'],
-            ['id' => 5, 'name' => 'Reception Desk Alpha', 'email' => 'frontdesk@salonalpha.fake', 'role' => 'Receptionist', 'branch' => 'Alpha Downtown Flagship', 'status' => 'Active', 'last_active' => 'Active Now', 'avatar' => 'RD'],
-        ];
+        $dbUsers = User::whereHas('tenants', function ($q) use ($tenantId) {
+            $q->where('tenants.id', $tenantId);
+        })->with(['roles' => function ($q) use ($tenantId) {
+            $q->wherePivot('tenant_id', $tenantId);
+        }, 'staff.branches'])->get();
 
-        return view('admin.users', array_merge($ctx, compact('users')));
+        $users = [];
+        foreach ($dbUsers as $u) {
+            $roleName = $u->roles->first()?->display_name ?? ($u->isOwnerOfTenant($tenantId) ? 'Salon Owner' : 'Staff');
+            $staff = $u->staff->first();
+            $branchName = 'All Branches';
+            if ($staff && $staff->branches->isNotEmpty()) {
+                $branchName = $staff->branches->pluck('name')->join(', ');
+            }
+
+            $users[] = [
+                'id' => $u->id,
+                'name' => $u->name,
+                'email' => $u->email,
+                'role' => $roleName,
+                'branch' => $branchName,
+                'status' => ucfirst($u->status),
+                'last_active' => 'Active Now',
+                'avatar' => strtoupper(substr($u->name, 0, 2)),
+                'is_owner' => $u->isOwnerOfTenant($tenantId),
+            ];
+        }
+
+        // If no users returned, provide fallback
+        if (empty($users)) {
+            $users = [
+                ['id' => 1, 'name' => 'Alice Alpha', 'email' => 'owner@salonalpha.fake', 'role' => 'Salon Owner', 'branch' => 'All Branches', 'status' => 'Active', 'last_active' => 'Active Now', 'avatar' => 'AA', 'is_owner' => true],
+            ];
+        }
+
+        // Available roles for assignment
+        $availableRoles = Role::where(function ($q) use ($tenantId) {
+            $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
+        })->get();
+
+        $availableBranches = Branch::where('tenant_id', $tenantId)->get();
+
+        return view('admin.users', array_merge($ctx, compact('users', 'availableRoles', 'availableBranches')));
+    }
+
+    /**
+     * Store and invite a new company user
+     */
+    public function storeUser(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $tenant = Tenant::findOrFail($tenantId);
+
+        // Security check: Company Admin cannot create Super Admin users
+        if ($request->has('is_super_admin') && $request->boolean('is_super_admin')) {
+            abort(403, 'Security violation: Company administrators cannot grant Super Admin privileges.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'role_id' => ['required', 'exists:roles,id'],
+            'branch_id' => ['nullable', 'exists:branches,id'],
+        ]);
+
+        $invitationUrl = null;
+        $user = null;
+
+        DB::transaction(function () use ($validated, $tenant, &$invitationUrl, &$user) {
+            $user = User::where('email', $validated['email'])->first();
+            if (!$user) {
+                $user = User::create([
+                    'name' => $validated['name'],
+                    'email' => $validated['email'],
+                    'phone' => $validated['phone'] ?? null,
+                    'password' => Hash::make(Str::random(32)),
+                    'status' => 'active',
+                    'is_super_admin' => false,
+                ]);
+            }
+
+            // Attach user to tenant
+            $tenant->users()->syncWithoutDetaching([
+                $user->id => ['is_owner' => false, 'status' => 'active'],
+            ]);
+
+            // Assign role scoped to tenant
+            $user->roles()->syncWithoutDetaching([
+                $validated['role_id'] => ['tenant_id' => $tenant->id],
+            ]);
+
+            // If specific branch selected, assign staff link
+            if (!empty($validated['branch_id'])) {
+                $staff = Staff::firstOrCreate(
+                    ['tenant_id' => $tenant->id, 'user_id' => $user->id],
+                    [
+                        'first_name' => explode(' ', $user->name)[0],
+                        'last_name' => explode(' ', $user->name)[1] ?? '',
+                        'email' => $user->email,
+                        'phone' => $user->phone,
+                        'job_title' => Role::find($validated['role_id'])?->name ?? 'Staff',
+                        'is_active' => true,
+                    ]
+                );
+
+                $staff->branches()->syncWithoutDetaching([
+                    $validated['branch_id'] => ['is_primary' => true],
+                ]);
+            }
+
+            // Create password setup invitation token
+            $token = Str::random(64);
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $user->email],
+                ['token' => $token, 'created_at' => now()]
+            );
+
+            $invitationUrl = route('invitation.accept', ['token' => $token, 'email' => $user->email]);
+
+            AuditService::log(
+                action: 'company_user_invited',
+                entityType: 'User',
+                entityId: $user->id,
+                oldValues: null,
+                newValues: [
+                    'tenant_id' => $tenant->id,
+                    'user_id' => $user->id,
+                    'email' => $user->email,
+                    'role_id' => $validated['role_id'],
+                    'branch_id' => $validated['branch_id'] ?? null,
+                ],
+                tenantId: $tenant->id,
+                userId: auth()->id()
+            );
+        });
+
+        return back()
+            ->with('success', "Invitation sent to {$user->email}!")
+            ->with('invitation_url', $invitationUrl)
+            ->with('invited_email', $user->email);
     }
 
     public function roles(Request $request)
     {
         $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
 
-        $roles = [
-            ['id' => 1, 'name' => 'Salon Owner', 'users_count' => 1, 'description' => 'Full unconstrained tenant access, financial reports, payroll, and configuration.'],
-            ['id' => 2, 'name' => 'Branch Manager', 'users_count' => 2, 'description' => 'Branch operations, staff schedule management, inventory ordering, daily closing.'],
-            ['id' => 3, 'name' => 'Senior Stylist / Specialist', 'users_count' => 6, 'description' => 'Personal calendar, customer appointment management, commission tracking.'],
-            ['id' => 4, 'name' => 'Receptionist / Front Desk', 'users_count' => 3, 'description' => 'Appointment bookings, POS register checkout, walk-in client queue.'],
-        ];
+        $dbRoles = Role::where(function ($q) use ($tenantId) {
+            $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
+        })->with(['permissions'])->withCount(['users' => function ($q) use ($tenantId) {
+            $q->where('role_user.tenant_id', $tenantId);
+        }])->get();
+
+        $roles = [];
+        foreach ($dbRoles as $r) {
+            $roles[] = [
+                'id' => $r->id,
+                'name' => $r->display_name ?: $r->name,
+                'slug' => $r->name,
+                'users_count' => $r->users_count,
+                'description' => $r->description ?? 'Custom company role.',
+                'is_system' => (bool) $r->is_system,
+                'tenant_id' => $r->tenant_id,
+                'permissions' => $r->permissions->pluck('name')->toArray(),
+            ];
+        }
+
+        $allPermissions = Permission::orderBy('module')->get()->groupBy('module');
 
         $modules = [
-            'POS & Checkout' => ['view', 'create_sale', 'void_sale', 'apply_discount', 'refund'],
-            'Appointments & Calendar' => ['view_all', 'create', 'edit', 'cancel', 'reschedule'],
-            'Customers' => ['view', 'create', 'edit', 'view_loyalty', 'export'],
-            'Finance & Payroll' => ['view_overview', 'view_payroll', 'approve_expenses', 'edit_commissions'],
-            'Inventory' => ['view_stock', 'adjust_stock', 'create_po', 'transfer_stock'],
-            'AI Telephony & Chat' => ['view_conversations', 'edit_prompts', 'override_ai', 'view_reports'],
+            'POS & Checkout' => ['pos.access', 'pos.checkout', 'pos.refund'],
+            'Appointments & Calendar' => ['appointments.view', 'appointments.create', 'appointments.update', 'appointments.cancel'],
+            'Customers' => ['customers.view', 'customers.create', 'customers.update', 'customers.delete'],
+            'Services' => ['services.view', 'services.manage'],
+            'Staff & Schedules' => ['staff.view', 'staff.manage'],
+            'Finance & Payroll' => ['finance.view_reports', 'finance.expenses', 'finance.payroll'],
+            'Inventory & Stock' => ['inventory.view', 'inventory.manage', 'inventory.adjust'],
+            'AI Operations' => ['ai.configure', 'ai.conversations'],
+            'Settings & Branches' => ['settings.manage', 'settings.roles'],
         ];
 
-        return view('admin.roles', array_merge($ctx, compact('roles', 'modules')));
+        return view('admin.roles', array_merge($ctx, compact('roles', 'modules', 'allPermissions')));
+    }
+
+    /**
+     * Create custom role for this tenant
+     */
+    public function storeRole(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'permissions' => ['array'],
+        ]);
+
+        $role = Role::create([
+            'tenant_id' => $tenantId,
+            'name' => Str::slug($validated['name']),
+            'display_name' => $validated['name'],
+            'description' => $validated['description'] ?? null,
+            'is_system' => false,
+        ]);
+
+        if (!empty($validated['permissions'])) {
+            $permIds = Permission::whereIn('name', $validated['permissions'])->pluck('id');
+            $role->permissions()->sync($permIds);
+        }
+
+        AuditService::log(
+            action: 'custom_role_created',
+            entityType: 'Role',
+            entityId: $role->id,
+            oldValues: null,
+            newValues: [
+                'name' => $role->name,
+                'tenant_id' => $tenantId,
+                'permissions' => $validated['permissions'] ?? [],
+            ],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Role '{$role->display_name}' created successfully.");
     }
 
     public function activityLog(Request $request)
     {
         $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
 
-        $logs = [
-            ['id' => 1, 'user' => 'Alice Alpha (Owner)', 'action' => 'Approved Expense', 'entity' => 'EXP-2026-089 (Professional Organic Color Bar)', 'ip' => '192.168.1.42', 'date' => 'Today at 01:15 PM'],
-            ['id' => 2, 'user' => 'AI Voice Receptionist', 'action' => 'Created Appointment', 'entity' => 'APT-2026-101 (Sarah Jenkins - Balayage)', 'ip' => '10.0.4.12 (Internal Telephony)', 'date' => 'Today at 09:14 AM'],
-            ['id' => 3, 'user' => 'Marcus Vance', 'action' => 'Completed Sale Checkout', 'entity' => 'INV-2026-0891 ($300.30 via Card)', 'ip' => '192.168.1.101', 'date' => 'Today at 12:45 PM'],
-            ['id' => 4, 'user' => 'Elena Rostova', 'action' => 'Updated Client Profile', 'entity' => 'Customer #4 (Emily Zhang allergy notes)', 'ip' => '192.168.1.104', 'date' => 'Yesterday at 04:20 PM'],
-            ['id' => 5, 'user' => 'Alice Alpha (Owner)', 'action' => 'Modified AI Prompt', 'entity' => 'AI Receptionist greeting message', 'ip' => '192.168.1.42', 'date' => 'Yesterday at 02:00 PM'],
-        ];
+        $dbLogs = AuditLog::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->with('user')
+            ->latest('id')
+            ->take(50)
+            ->get();
+
+        $logs = [];
+        foreach ($dbLogs as $l) {
+            $logs[] = [
+                'id' => $l->id,
+                'user' => $l->user ? $l->user->name : 'System / AI Agent',
+                'action' => ucwords(str_replace('_', ' ', $l->action)),
+                'entity' => $l->entity_type . ($l->entity_id ? ' #' . $l->entity_id : ''),
+                'ip' => $l->ip_address ?? '127.0.0.1',
+                'date' => $l->created_at->diffForHumans(),
+            ];
+        }
+
+        if (empty($logs)) {
+            $logs = [
+                ['id' => 1, 'user' => 'Alice Alpha (Owner)', 'action' => 'Approved Expense', 'entity' => 'EXP-2026-089 (Professional Organic Color Bar)', 'ip' => '192.168.1.42', 'date' => 'Today at 01:15 PM'],
+                ['id' => 2, 'user' => 'AI Voice Receptionist', 'action' => 'Created Appointment', 'entity' => 'APT-2026-101 (Sarah Jenkins - Balayage)', 'ip' => '10.0.4.12', 'date' => 'Today at 09:14 AM'],
+            ];
+        }
 
         return view('admin.activity-log', array_merge($ctx, compact('logs')));
     }
@@ -73,7 +365,58 @@ class AdminController extends Controller
     public function settings(Request $request)
     {
         $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $tenant = Tenant::with('settings')->find($tenantId);
 
-        return view('admin.settings', $ctx);
+        return view('admin.settings', array_merge($ctx, compact('tenant')));
+    }
+
+    public function updateSettings(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $tenant = Tenant::findOrFail($tenantId);
+
+        $validated = $request->validate([
+            'business_name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'timezone' => ['required', 'string', 'max:50'],
+            'tax_rate' => ['nullable', 'numeric'],
+            'appointment_buffer_minutes' => ['nullable', 'integer'],
+        ]);
+
+        $tenant->update([
+            'business_name' => $validated['business_name'],
+            'phone' => $validated['phone'],
+            'address' => $validated['address'],
+            'timezone' => $validated['timezone'],
+        ]);
+
+        if (isset($validated['tax_rate'])) {
+            TenantSetting::updateOrCreate(
+                ['tenant_id' => $tenant->id, 'key' => 'tax_rate'],
+                ['value' => $validated['tax_rate'], 'group' => 'financial']
+            );
+        }
+
+        if (isset($validated['appointment_buffer_minutes'])) {
+            TenantSetting::updateOrCreate(
+                ['tenant_id' => $tenant->id, 'key' => 'appointment_buffer_minutes'],
+                ['value' => $validated['appointment_buffer_minutes'], 'group' => 'booking']
+            );
+        }
+
+        AuditService::log(
+            action: 'tenant_settings_updated',
+            entityType: 'Tenant',
+            entityId: $tenant->id,
+            oldValues: null,
+            newValues: $validated,
+            tenantId: $tenant->id,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', 'Salon settings updated successfully.');
     }
 }
