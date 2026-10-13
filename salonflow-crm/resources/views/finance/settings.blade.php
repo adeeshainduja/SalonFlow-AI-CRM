@@ -162,8 +162,8 @@
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Company Currency</label>
                         <select name="currency" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2.5 bg-white font-mono">
+                            <option value="LKR" {{ ($settings['currency'] ?? 'LKR') === 'LKR' ? 'selected' : '' }}>LKR (Rs.) — Sri Lankan Rupee</option>
                             <option value="USD" {{ ($settings['currency'] ?? '') === 'USD' ? 'selected' : '' }}>USD ($) — US Dollar</option>
-                            <option value="LKR" {{ ($settings['currency'] ?? '') === 'LKR' ? 'selected' : '' }}>LKR (Rs) — Sri Lankan Rupee</option>
                             <option value="EUR" {{ ($settings['currency'] ?? '') === 'EUR' ? 'selected' : '' }}>EUR (€) — Euro</option>
                             <option value="GBP" {{ ($settings['currency'] ?? '') === 'GBP' ? 'selected' : '' }}>GBP (£) — British Pound</option>
                             <option value="AUD" {{ ($settings['currency'] ?? '') === 'AUD' ? 'selected' : '' }}>AUD ($) — Australian Dollar</option>
@@ -494,16 +494,16 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
                     <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Standard Base Monthly ($)</label>
-                        <input type="number" step="10" min="0" name="standard_monthly_base" value="{{ $settings['standard_monthly_base'] ?? 1500 }}" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Standard Base Monthly (Rs.)</label>
+                        <input type="number" step="100" min="0" name="standard_monthly_base" value="{{ $settings['standard_monthly_base'] ?? 65000 }}" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Standard Allowance ($)</label>
-                        <input type="number" step="5" min="0" name="standard_allowance" value="{{ $settings['standard_allowance'] ?? 100 }}" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Standard Allowance (Rs.)</label>
+                        <input type="number" step="50" min="0" name="standard_allowance" value="{{ $settings['standard_allowance'] ?? 5000 }}" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Standard Deductions ($)</label>
-                        <input type="number" step="5" min="0" name="standard_deduction" value="{{ $settings['standard_deduction'] ?? 50 }}" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Standard Deductions (Rs.)</label>
+                        <input type="number" step="50" min="0" name="standard_deduction" value="{{ $settings['standard_deduction'] ?? 2500 }}" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Overtime Multiplier</label>
@@ -625,7 +625,7 @@
 
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Tax / VAT Registration Number</label>
-                        <input type="text" name="tax_number" value="{{ $settings['tax_number'] ?? '' }}" placeholder="e.g. VAT-8947291-TX" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono">
+                        <input type="text" name="tax_number" value="{{ $settings['tax_number'] ?? '' }}" placeholder="e.g. TIN: 123456789 or VAT: 123456789-7000" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono">
                     </div>
 
                     <div>
@@ -660,10 +660,10 @@
                 </div>
 
                 <div class="p-4 rounded-xl bg-gray-50 border border-gray-200 mb-4">
-                    <label class="block text-xs font-semibold text-gray-900 mb-1">Operating Expense Auto-Approval Threshold ($)</label>
+                    <label class="block text-xs font-semibold text-gray-900 mb-1">Operating Expense Auto-Approval Threshold (Rs.)</label>
                     <div class="relative w-full sm:w-1/3">
-                        <span class="absolute left-3 top-2.5 text-gray-400 text-xs">$</span>
-                        <input type="number" step="1" min="0" name="expense_approval_threshold" value="{{ $settings['expense_approval_threshold'] ?? 250 }}" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2.5 pl-6 font-mono font-bold text-gray-900" required>
+                        <span class="absolute left-3 top-2.5 text-gray-400 text-xs font-bold">Rs.</span>
+                        <input type="number" step="100" min="0" name="expense_approval_threshold" value="{{ $settings['expense_approval_threshold'] ?? 10000 }}" {{ !($canEdit ?? true) ? 'disabled' : '' }} class="w-full text-xs border border-gray-300 rounded-lg p-2.5 pl-9 font-mono font-bold text-gray-900" required>
                     </div>
                     <p class="text-[10px] text-gray-500 mt-1">Operating expenses above this amount automatically require authorized Manager approval before disbursement.</p>
                 </div>

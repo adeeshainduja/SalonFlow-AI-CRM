@@ -59,9 +59,9 @@ class FinanceController extends Controller
             'slug' => $tenant->name,
             'name' => $tenant->business_name,
             'domain' => $tenant->name . '.salonflow.io',
-            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-            'currency_code' => $tenant->currency ?: 'USD',
-            'timezone' => $tenant->timezone,
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'USD' ? '$' : 'Rs.')),
+            'currency_code' => $tenant->currency ?: 'LKR',
+            'timezone' => $tenant->timezone ?: 'Asia/Colombo',
             'phone' => $tenant->phone ?? '',
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
@@ -214,7 +214,7 @@ class FinanceController extends Controller
             'cash_drawer' => $cashDrawer,
             'card_total' => $cardTotal,
             'company_default_commission' => $financeSettings['default_commission_rate'] ?? 25.0,
-            'currency' => $financeSettings['currency'] ?? 'USD',
+            'currency' => $financeSettings['currency'] ?? 'LKR',
         ];
 
         // Sales table

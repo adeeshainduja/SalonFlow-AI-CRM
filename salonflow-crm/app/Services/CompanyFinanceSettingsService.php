@@ -24,19 +24,22 @@ class CompanyFinanceSettingsService
             // Configuration state indicator
             'is_configured' => false,
             // General Settings
-            'currency' => $tenant?->currency ?? 'USD',
-            'financial_year_start' => 1, // January
-            'default_tax_rate' => 8.5,
-            'tax_inclusive_pricing' => false,
+            'currency' => $tenant?->currency ?? 'LKR',
+            'financial_year_start' => 4, // April (Sri Lankan Financial Year typically April 1 - March 31, or configurable)
+            'default_tax_rate' => 0.0, // Configurable by Company Admin based on VAT/SSCL registration status
+            'tax_inclusive_pricing' => true,
             'tax_calculation_basis' => 'item_level',
             'tax_number' => '',
+            'tin_number' => '',
+            'vat_number' => '',
+            'tax_status' => 'not_registered',
             'invoice_prefix' => 'INV-' . date('Y') . '-',
             'payment_terms_days' => 0, // Due on receipt
             'decimal_precision' => 2,
             'rounding_policy' => 'half_up',
-            'payment_methods' => ['Cash', 'Credit Card', 'Debit Card', 'Bank Transfer', 'Store Credit'],
+            'payment_methods' => ['Cash', 'Credit Card', 'Debit Card', 'Bank Transfer', 'LankaQR'],
             'default_payment_status' => 'paid',
-            'expense_approval_threshold' => 250.00,
+            'expense_approval_threshold' => 50000.00,
 
             // Commission Settings
             'commission_enabled' => true,
@@ -60,9 +63,9 @@ class CompanyFinanceSettingsService
             'attendance_required' => true,
             'working_days_per_month' => 26,
             'overtime_multiplier' => 1.5,
-            'standard_monthly_base' => 1500.00,
-            'standard_allowance' => 100.00,
-            'standard_deduction' => 50.00,
+            'standard_monthly_base' => 75000.00,
+            'standard_allowance' => 10000.00,
+            'standard_deduction' => 0.00,
             'include_paid_commissions' => true,
             'payroll_approval_levels' => 2,
 
