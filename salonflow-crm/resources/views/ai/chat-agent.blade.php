@@ -15,24 +15,30 @@
         <div class="lg:col-span-4 salon-card p-4 space-y-3">
             <div class="flex items-center justify-between pb-2 border-b border-gray-100">
                 <h3 class="text-xs font-bold text-gray-700 uppercase tracking-wider">Active Inbound Chats</h3>
-                <span class="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-1.5 py-0.2 rounded border border-emerald-200">Online</span>
+                <span class="text-[10px] bg-gray-100 text-gray-600 font-bold px-1.5 py-0.5 rounded border border-gray-200">Not Connected</span>
             </div>
 
             <div class="space-y-2">
-                @foreach($conversations as $c)
+                @forelse($conversations as $c)
                     <div class="p-3 rounded-lg border border-gray-200 bg-gray-50/70 hover:bg-gray-100 cursor-pointer transition-colors"
-                         onclick="selectChatThread('{{ $c['caller'] }}', '{{ $c['intent'] }}')">
+                         onclick="selectChatThread('{{ $c['customer_name'] ?? ($c['caller'] ?? 'Client') }}', '{{ $c['intent'] ?? 'General' }}')">
                         <div class="flex items-center justify-between text-xs mb-1">
-                            <span class="font-bold text-gray-900 truncate">{{ $c['caller'] }}</span>
-                            <span class="text-[10px] text-gray-400">{{ $c['time'] }}</span>
+                            <span class="font-bold text-gray-900 truncate">{{ $c['customer_name'] ?? ($c['caller'] ?? 'Client') }}</span>
+                            <span class="text-[10px] text-gray-400">{{ $c['created_at'] ?? ($c['time'] ?? 'Recent') }}</span>
                         </div>
-                        <p class="text-[11px] text-gray-500 line-clamp-1">{{ $c['intent'] }}</p>
+                        <p class="text-[11px] text-gray-500 line-clamp-1">{{ $c['intent'] ?? 'Inquiry' }}</p>
                         <div class="mt-2 flex items-center justify-between">
                             <x-status-badge :status="$c['status']" />
                             <span class="text-[10px] font-mono text-indigo-700 font-semibold">{{ $c['channel'] }}</span>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <div class="py-12 text-center text-gray-400 text-xs">
+                        <x-icon name="chat" class="w-6 h-6 mx-auto mb-1 text-gray-300" />
+                        <p class="font-medium text-gray-600">No active chat sessions</p>
+                        <p class="text-[10px] text-gray-400 mt-0.5">Inbound website & messaging inquiries will appear here.</p>
+                    </div>
+                @endforelse
             </div>
         </div>
 
@@ -45,11 +51,11 @@
                         AI
                     </div>
                     <div>
-                        <h4 id="chat-active-name" class="font-bold text-gray-900 text-xs">Emily Zhang</h4>
+                        <h4 id="chat-active-name" class="font-bold text-gray-900 text-xs">AI Chatbot Test Console</h4>
                         <p id="chat-active-channel" class="text-[10px] text-gray-400">Website Widget • Inbound Client</p>
                     </div>
                 </div>
-                <button type="button" onclick="takeoverHumanDemo()" class="btn-secondary text-xs text-amber-800">
+                <button type="button" onclick="takeoverConversation()" class="btn-secondary text-xs text-amber-800">
                     Takeover as Human Agent
                 </button>
             </div>
@@ -59,30 +65,17 @@
                 <div class="flex items-start gap-2 max-w-md">
                     <div class="w-6 h-6 rounded-full bg-navy text-white text-[10px] flex items-center justify-center shrink-0">AI</div>
                     <div class="p-3 bg-gray-100 rounded-xl rounded-tl-none text-gray-800">
-                        Hello Emily! Welcome to Salon Alpha. I am your concierge. How can I assist your beauty routine today?
-                    </div>
-                </div>
-
-                <div class="flex items-start gap-2 max-w-md ml-auto justify-end">
-                    <div class="p-3 bg-navy text-white rounded-xl rounded-tr-none">
-                        Does the 24K Gold Cellular Anti-Aging Facial include extractions and LED canopy therapy?
-                    </div>
-                </div>
-
-                <div class="flex items-start gap-2 max-w-md">
-                    <div class="w-6 h-6 rounded-full bg-navy text-white text-[10px] flex items-center justify-center shrink-0">AI</div>
-                    <div class="p-3 bg-gray-100 rounded-xl rounded-tl-none text-gray-800">
-                        Yes! It includes deep ultrasonic cleansing, gentle extractions, pure micronized gold sheets, lymphatic drainage, and customized medical-grade LED canopy therapy. Would you like me to book this for you today at 1:00 PM with Chloe Bennett?
+                        Welcome to {{ $currentTenant['name'] }}! Telephony & AI messaging services are currently initialized in standby. Type a message below to test response generation.
                     </div>
                 </div>
             </div>
 
             <!-- Input Bar -->
             <div class="pt-3 border-t border-gray-200 flex items-center gap-2">
-                <input type="text" id="chat-input-field" placeholder="Type a demo customer reply or press Enter..."
-                       onkeydown="if(event.key === 'Enter') sendDemoChatMessage()"
+                <input type="text" id="chat-input-field" placeholder="Type a message or test query and press Enter..."
+                       onkeydown="if(event.key === 'Enter') sendChatMessage()"
                        class="flex-1 text-xs border border-gray-300 rounded-lg p-2.5 focus:ring-1 focus:ring-navy">
-                <button type="button" onclick="sendDemoChatMessage()" class="btn-primary text-xs px-4">
+                <button type="button" onclick="sendChatMessage()" class="btn-primary text-xs px-4">
                     Send
                 </button>
             </div>
@@ -98,11 +91,11 @@
             window.showToast(`Switched active chat to ${name}`, 'info', 1000);
         }
 
-        function takeoverHumanDemo() {
-            window.showToast('AI paused: You have taken over live conversation as Front Desk Manager.', 'warning');
+        function takeoverConversation() {
+            window.showToast('Human agent takeover active for this session.', 'warning');
         }
 
-        function sendDemoChatMessage() {
+        async function sendChatMessage() {
             const input = document.getElementById('chat-input-field');
             const val = input.value.trim();
             if (!val) return;
@@ -118,18 +111,35 @@
             input.value = '';
             container.scrollTop = container.scrollHeight;
 
-            // AI response delay
-            setTimeout(() => {
+            try {
+                const res = await fetch('{{ route('ai.chat') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({ message: val })
+                });
+                const data = await res.json();
                 container.innerHTML += `
                     <div class="flex items-start gap-2 max-w-md">
                         <div class="w-6 h-6 rounded-full bg-navy text-white text-[10px] flex items-center justify-center shrink-0">AI</div>
                         <div class="p-3 bg-gray-100 rounded-xl rounded-tl-none text-gray-800">
-                            I understand! I have reserved that time on the salon calendar and sent a confirmation SMS with directions to your phone. Let me know if you need anything else!
+                            ${data.reply || 'Integration standby.'}
                         </div>
                     </div>
                 `;
                 container.scrollTop = container.scrollHeight;
-            }, 600);
+            } catch (e) {
+                container.innerHTML += `
+                    <div class="flex items-start gap-2 max-w-md">
+                        <div class="w-6 h-6 rounded-full bg-red-600 text-white text-[10px] flex items-center justify-center shrink-0">!</div>
+                        <div class="p-3 bg-red-50 text-red-700 rounded-xl rounded-tl-none">
+                            Connection timeout. AI backend offline or credentials missing.
+                        </div>
+                    </div>
+                `;
+            }
         }
     </script>
     @endpush

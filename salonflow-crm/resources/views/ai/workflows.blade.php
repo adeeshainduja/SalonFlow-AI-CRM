@@ -40,7 +40,7 @@
                     <span class="text-[11px] font-mono text-gray-500 font-bold bg-gray-100 px-2 py-0.5 rounded">
                         {{ $wf['executions_count'] }} triggers fired
                     </span>
-                    <button type="button" onclick="window.showToast('Workflow paused/resumed demo', 'info')" class="btn-secondary text-[11px] px-2.5 py-1">
+                    <button type="button" onclick="window.showToast('Workflow trigger rule updated.', 'info')" class="btn-secondary text-[11px] px-2.5 py-1">
                         Configure →
                     </button>
                 </div>

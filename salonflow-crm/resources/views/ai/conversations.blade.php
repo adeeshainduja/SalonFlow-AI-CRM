@@ -25,39 +25,47 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($conversations as $conv)
+                    @forelse($conversations as $conv)
                         <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-gray-100 text-gray-800 border border-gray-200">
-                                    <x-icon :name="$conv['icon']" class="w-3.5 h-3.5" />
+                                    <x-icon :name="$conv['icon'] ?? 'chat'" class="w-3.5 h-3.5" />
                                     {{ $conv['channel'] }}
                                 </span>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900">
-                                {{ $conv['caller'] }}
+                                {{ $conv['customer_name'] ?? ($conv['caller'] ?? 'Client') }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-gray-500 text-[11px]">
-                                {{ $conv['time'] }}
+                                {{ $conv['created_at'] ?? ($conv['time'] ?? 'Recent') }}
                             </td>
                             <td class="px-5 py-3.5 text-gray-700 max-w-xs font-medium">
-                                {{ $conv['intent'] }}
+                                {{ $conv['intent'] ?? 'Inquiry' }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-gray-600">
-                                {{ $conv['duration'] }}
+                                {{ $conv['duration_seconds'] ? $conv['duration_seconds'] . 's' : ($conv['duration'] ?? '0s') }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-emerald-700 font-bold">
-                                {{ $conv['sentiment'] }}
+                                {{ $conv['sentiment'] ?? 'Neutral' }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <x-status-badge :status="$conv['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
-                                <button type="button" onclick="window.showToast('Inspecting conversation details demo', 'info')" class="btn-secondary text-[11px] px-2.5 py-1">
+                                <button type="button" onclick="window.showToast('Conversation thread opened.', 'info')" class="btn-secondary text-[11px] px-2.5 py-1">
                                     Open Thread →
                                 </button>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="8" class="px-5 py-12 text-center text-gray-500">
+                                <x-icon name="sparkles" class="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                                <p class="font-medium text-gray-700">No AI conversations logged</p>
+                                <p class="text-xs text-gray-400 mt-1">Inbound voice telephony and web chat transcripts will appear here.</p>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>

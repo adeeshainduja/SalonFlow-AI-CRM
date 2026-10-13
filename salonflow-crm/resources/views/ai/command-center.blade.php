@@ -82,31 +82,34 @@
             <a href="{{ route('ai.conversations') }}" class="text-xs text-navy font-semibold hover:underline">Unified Inbox →</a>
         </div>
         <div class="divide-y divide-gray-100 text-xs">
-            @foreach($conversations as $c)
+            @forelse($conversations as $c)
                 <div class="p-4 hover:bg-gray-50/75 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div class="flex items-start gap-3">
                         <div class="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
-                            <x-icon :name="$c['icon']" class="w-4 h-4" />
+                            <x-icon :name="$c['channel'] === 'Voice Call' ? 'phone' : 'chat'" class="w-4 h-4" />
                         </div>
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="font-bold text-gray-900 text-sm">{{ $c['caller'] }}</span>
-                                <span class="text-[11px] text-gray-400">• {{ $c['time'] }} ({{ $c['duration'] }})</span>
+                                <span class="font-bold text-gray-900 text-sm">{{ $c['customer_name'] }}</span>
+                                <span class="text-[11px] text-gray-400">• {{ $c['date'] }} ({{ $c['duration'] }})</span>
                             </div>
                             <p class="text-gray-600 mt-0.5"><strong>Intent:</strong> {{ $c['intent'] }}</p>
                         </div>
                     </div>
                     <div class="flex items-center gap-3 shrink-0">
                         <x-status-badge :status="$c['status']" />
-                        <span class="text-[11px] font-mono text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                            {{ $c['sentiment'] }}
-                        </span>
-                        <button type="button" onclick="previewTranscriptDemo({{ json_encode($c) }})" class="btn-secondary text-[11px] px-2.5 py-1">
+                        <button type="button" onclick="previewTranscript({{ json_encode($c) }})" class="btn-secondary text-[11px] px-2.5 py-1">
                             Transcript →
                         </button>
                     </div>
                 </div>
-            @endforeach
+            @empty
+                <div class="p-12 text-center text-gray-500">
+                    <x-icon name="sparkles" class="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                    <p class="font-medium text-gray-700">No live AI calls or chat sessions logged</p>
+                    <p class="text-xs text-gray-400 mt-1">Unified transcripts will stream here once client communications are received.</p>
+                </div>
+            @endforelse
         </div>
     </div>
 
@@ -120,10 +123,10 @@
                 </div>
                 <!-- Audio player mock -->
                 <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full border border-gray-200">
-                    <button type="button" onclick="window.showToast('Playing synthetic neural call audio...', 'info')" class="w-6 h-6 rounded-full bg-navy text-white flex items-center justify-center text-[10px]">
+                    <button type="button" onclick="window.showToast('Audio playback available for connected telephony recordings.', 'info')" class="w-6 h-6 rounded-full bg-navy text-white flex items-center justify-center text-[10px]">
                         ▶
                     </button>
-                    <span class="font-mono text-[10px] text-gray-500">0:42 / 2:18</span>
+                    <span class="font-mono text-[10px] text-gray-500">0:00</span>
                 </div>
             </div>
 
@@ -138,24 +141,24 @@
     </x-modal>
 
     <!-- Test Voice Agent Interactive Simulator Modal -->
-    <x-modal id="test-ai-agent-modal" title="Test Voice AI Receptionist" maxWidth="max-w-md" subtitle="Live interactive demo phone simulation">
+    <x-modal id="test-ai-agent-modal" title="Test Voice AI Receptionist" maxWidth="max-w-md" subtitle="Interactive telephony simulator">
         <div class="space-y-4 text-xs text-center p-2">
-            <div class="w-16 h-16 rounded-full bg-indigo-50 border-2 border-indigo-200 text-indigo-700 mx-auto flex items-center justify-center animate-pulse">
+            <div class="w-16 h-16 rounded-full bg-indigo-50 border-2 border-indigo-200 text-indigo-700 mx-auto flex items-center justify-center">
                 <x-icon name="phone" class="w-8 h-8 text-indigo-600" />
             </div>
             <div>
-                <h4 class="font-bold text-sm text-gray-900">Simulate Inbound Client Call</h4>
-                <p class="text-gray-500 text-[11px] mt-1">Speak into your microphone or choose a customer query prompt.</p>
+                <h4 class="font-bold text-sm text-gray-900">Inbound Call Simulator</h4>
+                <p class="text-gray-500 text-[11px] mt-1">Test telephony intent understanding with a simulated prompt.</p>
             </div>
 
             <div class="space-y-1.5 text-left">
-                <button type="button" onclick="simulateCallTest('I need an emergency balayage appointment with Marcus today at 2 PM')"
+                <button type="button" onclick="simulateCallTest('I need an appointment today at 2 PM')"
                         class="w-full p-2.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-left">
-                    "I need an emergency balayage appointment with Marcus today at 2 PM"
+                    "I need an appointment today at 2 PM"
                 </button>
-                <button type="button" onclick="simulateCallTest('Do you offer vegan facials and what is the pricing?')"
+                <button type="button" onclick="simulateCallTest('What are your business hours?')"
                         class="w-full p-2.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-left">
-                    "Do you offer vegan facials and what is the pricing?"
+                    "What are your business hours?"
                 </button>
             </div>
 
@@ -170,17 +173,12 @@
 
     @push('scripts')
     <script>
-        function previewTranscriptDemo(c) {
-            document.getElementById('trans-caller').innerText = c.caller;
-            document.getElementById('trans-intent').innerText = `Intent: ${c.intent}`;
+        function previewTranscript(c) {
+            document.getElementById('trans-caller').innerText = c.customer_name || 'Client';
+            document.getElementById('trans-intent').innerText = `Intent: ${c.intent || 'General'}`;
 
             const box = document.getElementById('trans-messages-box');
-            box.innerHTML = c.transcript.map(t => `
-                <div class="p-2.5 rounded-lg ${t.speaker === 'AI' ? 'bg-indigo-50/70 border border-indigo-100 text-indigo-950' : 'bg-gray-50 border border-gray-200 text-gray-900'}">
-                    <span class="font-bold text-[10px] uppercase tracking-wider block mb-0.5 ${t.speaker === 'AI' ? 'text-indigo-700' : 'text-gray-500'}">${t.speaker}:</span>
-                    <p class="leading-relaxed">${t.text}</p>
-                </div>
-            `).join('');
+            box.innerHTML = `<div class="p-3 text-center text-gray-400">Audio call completed. Duration: ${c.duration || '0s'}. Status: ${c.status || 'Resolved'}</div>`;
 
             window.openModal('transcript-modal');
         }
@@ -189,8 +187,7 @@
             const box = document.getElementById('sim-response-box');
             const text = document.getElementById('sim-response-text');
             box.classList.remove('hidden');
-            text.innerText = 'AI Concierge: "Hello! Marcus Vance has an opening for the Signature Balayage starting at 2:00 PM today. Shall I reserve that for you and text your confirmation code?"';
-            window.showToast('AI synthesized response in 420ms', 'success');
+            text.innerText = 'AI Concierge: "Thank you for contacting {{ $currentTenant['name'] }}. Telephony backend is configured in standby. Please verify your VoIP integration in Settings."';
         }
     </script>
     @endpush
