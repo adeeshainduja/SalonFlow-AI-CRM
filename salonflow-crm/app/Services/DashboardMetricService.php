@@ -12,108 +12,120 @@ use App\Models\Sale;
 use App\Models\Staff;
 use App\Models\StaffAttendance;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class DashboardMetricService
 {
     public static function getMetrics(int $tenantId, ?int $branchId = null, string $period = 'today'): array
     {
-        $now = Carbon::now();
-        switch ($period) {
-            case 'week':
-                $startDate = $now->copy()->startOfWeek();
-                $endDate = $now->copy()->endOfWeek();
-                $prevStart = $now->copy()->subWeek()->startOfWeek();
-                $prevEnd = $now->copy()->subWeek()->endOfWeek();
-                $periodLabel = 'this week';
-                break;
-            case 'month':
-                $startDate = $now->copy()->startOfMonth();
-                $endDate = $now->copy()->endOfMonth();
-                $prevStart = $now->copy()->subMonth()->startOfMonth();
-                $prevEnd = $now->copy()->subMonth()->endOfMonth();
-                $periodLabel = 'this month';
-                break;
-            case 'today':
-            default:
-                $startDate = $now->copy()->startOfDay();
-                $endDate = $now->copy()->endOfDay();
-                $prevStart = $now->copy()->subDay()->startOfDay();
-                $prevEnd = $now->copy()->subDay()->endOfDay();
-                $periodLabel = 'yesterday';
-                break;
-        }
+        $cacheKey = "metrics_t{$tenantId}_b" . ($branchId ?? 'all') . "_{$period}";
 
-        // 1. Sales Calculation (Net Sales)
-        $salesQuery = Sale::where('tenant_id', $tenantId)->where('status', 'completed');
-        if ($branchId) {
-            $salesQuery->where('branch_id', $branchId);
-        }
+        return cache()->remember($cacheKey, 60, function () use ($tenantId, $branchId, $period) {
+            $now = Carbon::now();
+            switch ($period) {
+                case 'week':
+                    $startDate = $now->copy()->startOfWeek();
+                    $endDate = $now->copy()->endOfWeek();
+                    $prevStart = $now->copy()->subWeek()->startOfWeek();
+                    $prevEnd = $now->copy()->subWeek()->endOfWeek();
+                    $periodLabel = 'this week';
+                    break;
+                case 'month':
+                    $startDate = $now->copy()->startOfMonth();
+                    $endDate = $now->copy()->endOfMonth();
+                    $prevStart = $now->copy()->subMonth()->startOfMonth();
+                    $prevEnd = $now->copy()->subMonth()->endOfMonth();
+                    $periodLabel = 'this month';
+                    break;
+                case 'today':
+                default:
+                    $startDate = $now->copy()->startOfDay();
+                    $endDate = $now->copy()->endOfDay();
+                    $prevStart = $now->copy()->subDay()->startOfDay();
+                    $prevEnd = $now->copy()->subDay()->endOfDay();
+                    $periodLabel = 'yesterday';
+                    break;
+            }
 
-        $currentSales = (float) (clone $salesQuery)->whereBetween('sale_date', [$startDate, $endDate])->sum('total_amount');
-        $refundQuery = Refund::where('tenant_id', $tenantId);
-        if ($branchId) {
-            $refundQuery->whereHas('sale', fn($q) => $q->where('branch_id', $branchId));
-        }
-        $currentRefunds = (float) (clone $refundQuery)->whereBetween('refund_date', [$startDate, $endDate])->sum('amount');
-        $netSales = max(0.0, $currentSales - $currentRefunds);
+            // 1. Sales Calculation (Net Sales)
+            $salesQuery = Sale::where('tenant_id', $tenantId)->where('status', 'completed');
+            if ($branchId) {
+                $salesQuery->where('branch_id', $branchId);
+            }
 
-        $prevSales = (float) (clone $salesQuery)->whereBetween('sale_date', [$prevStart, $prevEnd])->sum('total_amount');
-        $salesChange = $prevSales > 0 ? round((($netSales - $prevSales) / $prevSales) * 100, 1) : 0.0;
+            $currentSales = (float) (clone $salesQuery)->whereBetween('sale_date', [$startDate, $endDate])->sum('total_amount');
+            $refundQuery = Refund::where('tenant_id', $tenantId);
+            if ($branchId) {
+                $refundQuery->whereHas('sale', fn($q) => $q->where('branch_id', $branchId));
+            }
+            $currentRefunds = (float) (clone $refundQuery)->whereBetween('refund_date', [$startDate, $endDate])->sum('amount');
+            $netSales = max(0.0, $currentSales - $currentRefunds);
 
-        // 2. Operating Profit
-        $expensesQuery = Expense::where('tenant_id', $tenantId);
-        if ($branchId) {
-            $expensesQuery->where('branch_id', $branchId);
-        }
-        $currentExpenses = (float) (clone $expensesQuery)->whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
-        $operatingProfit = $netSales - $currentExpenses;
+            $prevSales = (float) (clone $salesQuery)->whereBetween('sale_date', [$prevStart, $prevEnd])->sum('total_amount');
+            $salesChange = $prevSales > 0 ? round((($netSales - $prevSales) / $prevSales) * 100, 1) : 0.0;
 
-        // 3. Total Appointments
-        $aptQuery = Appointment::where('tenant_id', $tenantId);
-        if ($branchId) {
-            $aptQuery->where('branch_id', $branchId);
-        }
-        $totalApts = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->count();
-        $completedApts = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->whereIn('status', ['Completed', 'completed'])->count();
-        $inProgressApts = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->whereIn('status', ['In Service', 'in_service'])->count();
-        $upcomingApts = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->whereIn('status', ['Confirmed', 'confirmed', 'Booked', 'booked'])->count();
+            // 2. Operating Profit
+            $expensesQuery = Expense::where('tenant_id', $tenantId);
+            if ($branchId) {
+                $expensesQuery->where('branch_id', $branchId);
+            }
+            $currentExpenses = (float) (clone $expensesQuery)->whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
+            $operatingProfit = $netSales - $currentExpenses;
 
-        // 4. New Customers
-        $newCustCount = Customer::where('tenant_id', $tenantId)->whereBetween('created_at', [$startDate, $endDate])->count();
+            // 3. Consolidated Single-Query Appointment Aggregations & Chair Utilization
+            $aptStats = DB::table('appointments')
+                ->where('tenant_id', $tenantId)
+                ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                ->whereBetween('starts_at', [$startDate, $endDate])
+                ->selectRaw("
+                    COUNT(*) as total,
+                    SUM(CASE WHEN LOWER(status) IN ('completed') THEN 1 ELSE 0 END) as completed,
+                    SUM(CASE WHEN LOWER(status) IN ('in_service', 'in service') THEN 1 ELSE 0 END) as in_progress,
+                    SUM(CASE WHEN LOWER(status) IN ('confirmed', 'booked') THEN 1 ELSE 0 END) as upcoming,
+                    SUM(CASE WHEN LOWER(status) IN ('cancelled') THEN 1 ELSE 0 END) as cancelled,
+                    SUM(CASE WHEN LOWER(status) IN ('confirmed', 'in_service', 'in service', 'completed') THEN 
+                        CASE WHEN ends_at IS NOT NULL THEN TIMESTAMPDIFF(MINUTE, starts_at, ends_at) ELSE 60 END
+                    ELSE 0 END) as booked_minutes
+                ")
+                ->first();
 
-        // 5. Average Sale Value
-        $completedCount = (clone $salesQuery)->whereBetween('sale_date', [$startDate, $endDate])->count();
-        $avgSale = $completedCount > 0 ? round($netSales / $completedCount, 2) : 0.00;
+            $totalApts = (int) ($aptStats?->total ?? 0);
+            $completedApts = (int) ($aptStats?->completed ?? 0);
+            $inProgressApts = (int) ($aptStats?->in_progress ?? 0);
+            $upcomingApts = (int) ($aptStats?->upcoming ?? 0);
+            $cancelledCount = (int) ($aptStats?->cancelled ?? 0);
+            $bookedMinutes = (int) ($aptStats?->booked_minutes ?? 0);
 
-        // 6. Chair Utilization
-        $bookedMinutes = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])
-            ->whereIn('status', ['Confirmed', 'confirmed', 'In Service', 'in_service', 'Completed', 'completed'])
-            ->get()
-            ->sum(function ($apt) {
-                return $apt->starts_at && $apt->ends_at ? $apt->starts_at->diffInMinutes($apt->ends_at) : 60;
-            });
-        $capacityMinutes = 4800; // Standard daily chair capacity
-        $chairUtil = $capacityMinutes > 0 ? min(100, round(($bookedMinutes / $capacityMinutes) * 100)) : 0;
+            // 4. New Customers
+            $newCustCount = Customer::where('tenant_id', $tenantId)->whereBetween('created_at', [$startDate, $endDate])->count();
 
-        // 7. Staff on Duty
-        $activeStaffCount = Staff::where('tenant_id', $tenantId)->where('is_active', true)->count();
-        $onDutyCount = StaffAttendance::where('tenant_id', $tenantId)->whereDate('work_date', $now->toDateString())->where('status', 'present')->count();
+            // 5. Average Sale Value
+            $completedCount = (clone $salesQuery)->whereBetween('sale_date', [$startDate, $endDate])->count();
+            $avgSale = $completedCount > 0 ? round($netSales / $completedCount, 2) : 0.00;
 
-        // 8. Low Stock Items
-        $lowStockCount = Product::where('tenant_id', $tenantId)
-            ->whereHas('branchStocks', function ($q) {
-                $q->whereColumn('current_stock', '<=', 'alert_threshold');
-            })->count();
+            // 6. Chair Utilization
+            $capacityMinutes = 4800; // Standard daily chair capacity
+            $chairUtil = $capacityMinutes > 0 ? min(100, round(($bookedMinutes / $capacityMinutes) * 100)) : 0;
 
-        // 9. AI Calls Handled
-        $aiCallsCount = AiConversation::where('tenant_id', $tenantId)
-            ->where('channel', 'Voice Call')
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->count();
+            // 7. Staff on Duty
+            $activeStaffCount = Staff::where('tenant_id', $tenantId)->where('is_active', true)->count();
+            $onDutyCount = StaffAttendance::where('tenant_id', $tenantId)->whereDate('work_date', $now->toDateString())->where('status', 'present')->count();
 
-        // 10. Cancellation Rate
-        $cancelledCount = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->whereIn('status', ['Cancelled', 'cancelled'])->count();
-        $cancRate = $totalApts > 0 ? round(($cancelledCount / $totalApts) * 100, 1) : 0.0;
+            // 8. Low Stock Items (Direct table count using composite index)
+            $lowStockCount = DB::table('branch_stock')
+                ->where('tenant_id', $tenantId)
+                ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                ->whereColumn('current_stock', '<=', 'alert_threshold')
+                ->count();
+
+            // 9. AI Calls Handled
+            $aiCallsCount = AiConversation::where('tenant_id', $tenantId)
+                ->where('channel', 'Voice Call')
+                ->whereBetween('created_at', [$startDate, $endDate])
+                ->count();
+
+            // 10. Cancellation Rate
+            $cancRate = $totalApts > 0 ? round(($cancelledCount / $totalApts) * 100, 1) : 0.0;
 
         return [
             [
@@ -247,5 +259,6 @@ class DashboardMetricService
                 'sparkline' => [0, 0, 0, 0, 0, 0, (float)$cancRate],
             ],
         ];
+        });
     }
 }
