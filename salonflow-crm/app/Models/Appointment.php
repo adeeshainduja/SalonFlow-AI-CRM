@@ -54,6 +54,11 @@ class Appointment extends Model
         return $this->hasMany(AppointmentService::class);
     }
 
+    public function staff(): \Illuminate\Database\Eloquent\Relations\HasOneThrough
+    {
+        return $this->hasOneThrough(Staff::class, AppointmentService::class, 'appointment_id', 'id', 'id', 'staff_id');
+    }
+
     public function services(): HasMany
     {
         return $this->hasMany(AppointmentService::class);

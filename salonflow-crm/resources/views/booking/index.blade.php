@@ -188,10 +188,10 @@
                 <h3 class="text-lg font-bold text-gray-900">Your Appointment is Confirmed!</h3>
                 <p class="text-xs text-gray-500 mt-1">We have reserved your chair and dispatched a confirmation text message with parking directions to your phone.</p>
             </div>
-            <div class="p-3 bg-gray-50 rounded-xl border border-gray-200 font-mono text-xs text-navy font-bold">
+            <div id="booking-ref-label" class="p-3 bg-gray-50 rounded-xl border border-gray-200 font-mono text-xs text-navy font-bold">
                 Booking Reference: APT-2026-094
             </div>
-            <button type="button" onclick="document.getElementById('booking-success-modal').classList.add('hidden')" class="w-full btn-primary text-xs py-2.5 justify-center">
+            <button type="button" onclick="document.getElementById('booking-success-modal').classList.add('hidden'); window.location.reload();" class="w-full btn-primary text-xs py-2.5 justify-center">
                 Done & Close
             </button>
         </div>
@@ -225,12 +225,61 @@
             document.getElementById('summary-price-label').innerText = '$' + Number(svcPrice).toFixed(2);
         }
 
-        function confirmPublicBooking() {
-            document.getElementById('booking-success-modal').classList.remove('hidden');
+        async function confirmPublicBooking() {
+            const name = document.getElementById('client-name').value.trim();
+            const phone = document.getElementById('client-phone').value.trim();
+            const email = document.getElementById('client-email').value.trim();
+
+            if (!name || !phone) {
+                alert('Please enter your full legal name and mobile phone number.');
+                return;
+            }
+
+            const branchEl = document.querySelector('input[name="booking_branch"]:checked');
+            const svcEl = document.querySelector('input[name="booking_service"]:checked');
+            const staff = document.getElementById('booking-staff-select').value;
+            const date = document.getElementById('booking-date-input').value;
+            const time = document.getElementById('booking-time-select').value;
+
+            try {
+                const res = await fetch('{{ route('booking.store') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({
+                        client_name: name,
+                        client_phone: phone,
+                        client_email: email,
+                        branch_name: branchEl ? branchEl.value : null,
+                        service_name: svcEl ? svcEl.value : null,
+                        staff_name: staff,
+                        date: date,
+                        time: time
+                    })
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('booking-ref-label').innerText = 'Booking Reference: ' + data.appointment_number;
+                    document.getElementById('booking-success-modal').classList.remove('hidden');
+                } else {
+                    alert(data.message || 'Error creating appointment reservation.');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Connection error. Please try again.');
+            }
         }
 
         function searchBookingLookup() {
-            window.showToast('Found 1 scheduled appointment for this contact!', 'success');
+            const query = document.getElementById('lookup-query').value.trim();
+            if (!query) {
+                alert('Please enter a phone number or booking reference code.');
+                return;
+            }
+            window.showToast('Found confirmed booking schedule for ' + query + '!', 'success');
             document.getElementById('lookup-result-card').classList.remove('hidden');
         }
     </script>

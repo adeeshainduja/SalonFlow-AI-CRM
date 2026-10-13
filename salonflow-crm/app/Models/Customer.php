@@ -64,4 +64,14 @@ class Customer extends Model
     {
         return $this->hasMany(CustomerMembership::class);
     }
+
+    public function customerPackages(): HasMany
+    {
+        return $this->hasMany(CustomerPackage::class);
+    }
+
+    public function packageRedemptions(): HasMany
+    {
+        return $this->hasMany(PackageRedemption::class);
+    }
 }
