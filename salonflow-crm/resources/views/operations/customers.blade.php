@@ -84,7 +84,7 @@
                                 {{ $c['total_visits'] }} visits
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-gray-900">
-                                ${{ number_format($c['total_spend'], 2) }}
+                                @currency($c['total_spend'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-gray-800 font-medium">
                                 {{ $c['preferred_staff'] }}
@@ -201,13 +201,41 @@
                     <input type="text" id="edit-cust-lname" name="last_name" required class="w-full p-2 border border-gray-300 rounded-lg text-xs">
                 </div>
             </div>
-            <div>
-                <label class="block font-semibold text-gray-700 mb-1">Phone Number <span class="text-rose-500">*</span></label>
-                <input type="tel" id="edit-cust-phone" name="phone" required class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Mobile Number (+94) <span class="text-rose-500">*</span></label>
+                    <input type="tel" id="edit-cust-phone" name="phone" required placeholder="077 123 4567" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Alternative Phone</label>
+                    <input type="tel" id="edit-cust-alt-phone" name="alt_phone" placeholder="011 234 5678" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
+                </div>
             </div>
             <div>
                 <label class="block font-semibold text-gray-700 mb-1">Email Address</label>
-                <input type="email" id="edit-cust-email" name="email" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+                <input type="email" id="edit-cust-email" name="email" placeholder="client@example.lk" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+            </div>
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Address Line</label>
+                <input type="text" id="edit-cust-address" name="address" placeholder="Premises / Street name" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">City / Town</label>
+                    <input type="text" id="edit-cust-city" name="city" placeholder="e.g. Colombo 03" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">District</label>
+                    <input type="text" id="edit-cust-district" name="district" placeholder="e.g. Colombo" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Province</label>
+                    <input type="text" id="edit-cust-province" name="province" placeholder="e.g. Western" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Postal Code</label>
+                    <input type="text" id="edit-cust-postal-code" name="postal_code" placeholder="e.g. 00300" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
+                </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
@@ -262,7 +290,13 @@
             document.getElementById('edit-cust-fname').value = c.first_name || '';
             document.getElementById('edit-cust-lname').value = c.last_name || '';
             document.getElementById('edit-cust-phone').value = c.phone || '';
+            if (document.getElementById('edit-cust-alt-phone')) document.getElementById('edit-cust-alt-phone').value = c.alt_phone || '';
             document.getElementById('edit-cust-email').value = c.email || '';
+            if (document.getElementById('edit-cust-address')) document.getElementById('edit-cust-address').value = c.address || '';
+            if (document.getElementById('edit-cust-city')) document.getElementById('edit-cust-city').value = c.city || '';
+            if (document.getElementById('edit-cust-district')) document.getElementById('edit-cust-district').value = c.district || '';
+            if (document.getElementById('edit-cust-province')) document.getElementById('edit-cust-province').value = c.province || '';
+            if (document.getElementById('edit-cust-postal-code')) document.getElementById('edit-cust-postal-code').value = c.postal_code || '';
             document.getElementById('edit-cust-gender').value = c.gender || '';
             document.getElementById('edit-cust-status').value = (c.status || 'Active').toLowerCase();
             document.getElementById('edit-cust-notes').value = c.notes || '';
@@ -308,7 +342,7 @@
                                         <p class="font-bold text-gray-900">${s.invoice_number}</p>
                                         <p class="text-[11px] text-gray-500">${s.date || 'Recent sale'} • ${s.items_count || 1} items</p>
                                     </div>
-                                    <span class="font-mono font-bold text-gray-900">$${Number(s.total_amount).toFixed(2)}</span>
+                                    <span class="font-mono font-bold text-gray-900">Rs. ${Number(s.total_amount || 0).toLocaleString('en-LK', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
                                 </div>
                             `).join('');
                         } else {
