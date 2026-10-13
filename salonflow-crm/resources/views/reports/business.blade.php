@@ -16,8 +16,8 @@
             <div class="text-xl font-bold text-gray-900 font-mono mt-1">{{ $summary['gross_revenue'] }}</div>
         </div>
         <div class="salon-card p-4">
-            <span class="text-[11px] font-semibold text-gray-500">Net Operating Profit</span>
-            <div class="text-xl font-bold text-emerald-700 font-mono mt-1">{{ $summary['net_profit'] }}</div>
+            <span class="text-[11px] font-semibold text-gray-500">Operating Margin (Sales - Exp)</span>
+            <div class="text-xl font-bold text-emerald-700 font-mono mt-1">{{ $summary['net_operating_margin'] ?? $summary['gross_revenue'] }}</div>
         </div>
         <div class="salon-card p-4">
             <span class="text-[11px] font-semibold text-gray-500">Completed Bookings</span>
@@ -37,10 +37,19 @@
         </div>
     </div>
 
+    @if(!$hasData)
+        <div class="bg-blue-50 border border-blue-200 text-blue-800 rounded-lg p-4 mb-6 text-xs flex items-center gap-3">
+            <x-icon name="information-circle" class="w-5 h-5 text-blue-500 flex-shrink-0" />
+            <div>
+                <span class="font-bold">No Historical Transactions:</span> There are no completed sales or approved expense records for the selected company/branch in this period. Charts reflect current real zero state.
+            </div>
+        </div>
+    @endif
+
     <!-- Monthly Velocity Chart -->
     <div class="salon-card p-5 mb-6">
-        <h3 class="text-sm font-bold text-gray-900 tracking-tight mb-2">Quarterly Revenue & Appointment Growth</h3>
-        <p class="text-xs text-gray-500 mb-4">Historical progression over the last 6 months</p>
+        <h3 class="text-sm font-bold text-gray-900 tracking-tight mb-2">Quarterly Revenue & Expense Velocity</h3>
+        <p class="text-xs text-gray-500 mb-4">Historical progression over the last 6 months ({{ $currentTenant->name ?? 'Company' }})</p>
         <div class="h-64 w-full relative">
             <canvas id="business-report-chart"></canvas>
         </div>
@@ -50,21 +59,26 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const canvas = document.getElementById('business-report-chart');
+            const currencySymbol = @json($curr ?? '$');
+            const chartLabels = @json($chartLabels ?? []);
+            const chartRevenue = @json($chartRevenue ?? []);
+            const chartExpenses = @json($chartExpenses ?? []);
+
             if (canvas && window.Chart) {
                 new window.Chart(canvas, {
                     type: 'bar',
                     data: {
-                        labels: ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct (Current)'],
+                        labels: chartLabels,
                         datasets: [
                             {
-                                label: 'Monthly Net Revenue ($)',
-                                data: [88400, 96200, 112000, 124500, 138000, 142500],
+                                label: 'Monthly Completed Sales (' + currencySymbol + ')',
+                                data: chartRevenue,
                                 backgroundColor: '#161E54',
                                 borderRadius: 6
                             },
                             {
-                                label: 'Operating Costs ($)',
-                                data: [34000, 36000, 42000, 46000, 48000, 48300],
+                                label: 'Operating Expenses (' + currencySymbol + ')',
+                                data: chartExpenses,
                                 backgroundColor: '#94A3B8',
                                 borderRadius: 6
                             }
@@ -76,7 +90,7 @@
                         scales: {
                             y: {
                                 beginAtZero: true,
-                                ticks: { callback: v => '$' + v.toLocaleString() }
+                                ticks: { callback: v => currencySymbol + ' ' + v.toLocaleString() }
                             }
                         }
                     }

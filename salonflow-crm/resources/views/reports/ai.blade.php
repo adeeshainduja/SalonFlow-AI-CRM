@@ -9,6 +9,15 @@
         </x-slot>
     </x-page-header>
 
+    @if(!$hasAiData)
+        <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-4 mb-6 text-xs flex items-center gap-3">
+            <x-icon name="information-circle" class="w-5 h-5 text-amber-600 flex-shrink-0" />
+            <div>
+                <span class="font-bold">Telephony Carrier Not Connected:</span> No genuine AI inbound calls or autonomous bookings recorded. Synthetic mock data has been disabled. Real metrics will populate automatically when AI voice trunk is activated.
+            </div>
+        </div>
+    @endif
+
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-6">
         <div class="salon-card p-4">
             <span class="text-[11px] font-semibold text-gray-500">Monthly AI Calls</span>
@@ -39,7 +48,7 @@
     <!-- AI Call Deflection & Conversion Chart -->
     <div class="salon-card p-5 mb-6">
         <h3 class="text-sm font-bold text-gray-900 tracking-tight mb-2">Hourly Inbound Call Traffic & Autonomous Resolution</h3>
-        <p class="text-xs text-gray-500 mb-4">Total calls vs bookings autonomously confirmed by AI Receptionist</p>
+        <p class="text-xs text-gray-500 mb-4">Total calls vs bookings autonomously confirmed by AI Receptionist ({{ $currentTenant->name ?? 'Company' }})</p>
         <div class="h-64 w-full relative">
             <canvas id="ai-telephony-chart"></canvas>
         </div>
@@ -49,15 +58,19 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const canvas = document.getElementById('ai-telephony-chart');
+            const hourlyLabels = @json($hourlyLabels);
+            const hourlyCalls = @json($hourlyCalls);
+            const hourlyBookings = @json($hourlyBookings);
+
             if (canvas && window.Chart) {
                 new window.Chart(canvas, {
                     type: 'line',
                     data: {
-                        labels: ['08:00 AM', '10:00 AM', '12:00 PM', '02:00 PM', '04:00 PM', '06:00 PM', '08:00 PM'],
+                        labels: hourlyLabels,
                         datasets: [
                             {
                                 label: 'Total Inbound Calls',
-                                data: [6, 18, 14, 16, 22, 12, 8],
+                                data: hourlyCalls,
                                 borderColor: '#161E54',
                                 backgroundColor: 'rgba(22, 30, 84, 0.08)',
                                 fill: true,
@@ -66,7 +79,7 @@
                             },
                             {
                                 label: 'Appointments Autonomously Booked',
-                                data: [4, 12, 9, 11, 15, 8, 5],
+                                data: hourlyBookings,
                                 borderColor: '#10B981',
                                 backgroundColor: 'transparent',
                                 tension: 0.35,
@@ -76,7 +89,13 @@
                     },
                     options: {
                         responsive: true,
-                        maintainAspectRatio: false
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: { precision: 0 }
+                            }
+                        }
                     }
                 });
             }

@@ -45,4 +45,9 @@ class Expense extends Model
     {
         return $this->belongsTo(User::class, 'approved_by');
     }
+
+    public function getStatusAttribute(): string
+    {
+        return $this->approved_by ? 'approved' : 'pending';
+    }
 }
