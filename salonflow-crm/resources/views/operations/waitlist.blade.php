@@ -81,7 +81,7 @@
 
     <!-- Add to Waitlist Modal -->
     <x-modal id="add-waitlist-modal" title="Add Guest to Waitlist" maxWidth="max-w-md" subtitle="Enqueue walk-in client and trigger SMS notifications">
-        <form action="{{ route('waitlist.store') }}" method="POST" class="space-y-3">
+        <form action="{{ route('operations.waitlist.store') }}" method="POST" class="space-y-3">
             @csrf
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Customer <span class="text-red-500">*</span></label>

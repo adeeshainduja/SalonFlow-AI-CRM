@@ -157,7 +157,7 @@
     </div>
 
     <!-- Modal 1: Create Company Admin -->
-    <x-modal id="create-admin-modal" title="Create Company Administrator" maxWidth="max-w-lg" subtitle="Create administrator user and issue single-use setup link">
+    <x-modal id="create-admin-modal" title="Create Company Administrator" maxWidth="max-w-lg" subtitle="Create administrator user account with immediate email and password login">
         <form method="POST" action="{{ route('super-admin.company-admins.store') }}" class="space-y-4 text-xs">
             @csrf
             <div>
@@ -172,10 +172,20 @@
                        class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
             </div>
 
-            <div>
-                <label class="block font-semibold text-gray-900 mb-1">Phone Number</label>
-                <input type="text" name="phone" placeholder="+1 (555) 234-5678"
-                       class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Phone Number</label>
+                    <input type="text" name="phone" placeholder="+1 (555) 234-5678"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Account Status <span class="text-rose-500">*</span></label>
+                    <select name="status" required class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <option value="active">Active (Can log in immediately)</option>
+                        <option value="inactive">Inactive</option>
+                    </select>
+                </div>
             </div>
 
             <div>
@@ -188,13 +198,51 @@
                 </select>
             </div>
 
-            <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg text-[11px] text-gray-600">
-                <span>🛡️ <strong>Single-Use Invitation:</strong> No password is required now. The user will be emailed an expiring token link to securely configure their password upon first access.</span>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Password <span class="text-rose-500">*</span></label>
+                    <div class="relative">
+                        <input type="password"
+                               id="modal_admin_pwd"
+                               name="password"
+                               required
+                               minlength="8"
+                               placeholder="Min 8 characters"
+                               class="w-full pr-10 px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <button type="button"
+                                onclick="const inp = document.getElementById('modal_admin_pwd'); inp.type = inp.type === 'password' ? 'text' : 'password'; this.innerText = inp.type === 'password' ? 'Show' : 'Hide';"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xs font-semibold focus:outline-none cursor-pointer">
+                            Show
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Confirm Password <span class="text-rose-500">*</span></label>
+                    <div class="relative">
+                        <input type="password"
+                               id="modal_admin_pwd_confirm"
+                               name="password_confirmation"
+                               required
+                               minlength="8"
+                               placeholder="Confirm password"
+                               class="w-full pr-10 px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <button type="button"
+                                onclick="const inp = document.getElementById('modal_admin_pwd_confirm'); inp.type = inp.type === 'password' ? 'text' : 'password'; this.innerText = inp.type === 'password' ? 'Show' : 'Hide';"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xs font-semibold focus:outline-none cursor-pointer">
+                            Show
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-[11px] text-emerald-800">
+                <span>🛡️ <strong>Instant Login:</strong> The newly created Company Administrator will be able to log in immediately using this email and password at <code class="font-mono bg-white px-1 py-0.5 rounded border border-emerald-200">/login</code>.</span>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-2">
                 <button type="button" onclick="window.closeModal('create-admin-modal')" class="btn-secondary text-xs">Cancel</button>
-                <button type="submit" class="btn-primary text-xs">Create Administrator & Generate Link</button>
+                <button type="submit" class="btn-primary text-xs">Create Administrator Account</button>
             </div>
         </form>
     </x-modal>

@@ -56,16 +56,36 @@
                     </div>
                 </div>
 
-                <!-- Footer -->
-                <div class="pt-3 border-t border-gray-100 flex items-center justify-between">
-                    @if($currentBranch && $b['id'] == $currentBranch['id'])
-                        <span class="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Currently Active
-                        </span>
-                    @else
-                        <span class="text-[11px] text-gray-500 font-medium">Branch Location</span>
-                    @endif
-                    <span class="text-xs text-navy font-semibold">Active Studio</span>
+                <!-- Footer & Actions -->
+                <div class="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5">
+                        @if($currentBranch && $b['id'] == $currentBranch['id'])
+                            <span class="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Current Active
+                            </span>
+                        @else
+                            <form method="POST" action="{{ route('switch-branch', $b['id']) }}" class="inline">
+                                @csrf
+                                <button type="submit" class="text-[11px] text-navy font-semibold hover:underline">
+                                    Switch Branch →
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="openEditBranchModal({{ json_encode($b) }})"
+                                class="px-2 py-1 text-[11px] rounded border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium">
+                            Edit
+                        </button>
+                        <form method="POST" action="{{ route('operations.branches.toggle-status', $b['id']) }}" class="inline"
+                              onsubmit="return confirm('{{ ($b['status'] ?? 'active') === 'active' ? 'Deactivate' : 'Activate' }} this branch location?');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="px-2 py-1 text-[11px] rounded border {{ ($b['status'] ?? 'active') === 'active' ? 'border-rose-200 text-rose-600 hover:bg-rose-50' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50' }} font-medium">
+                                {{ ($b['status'] ?? 'active') === 'active' ? 'Deactivate' : 'Activate' }}
+                            </button>
+                        </form>
+                    </div>
                 </div>
             </div>
         @empty
@@ -112,4 +132,47 @@
             </div>
         </form>
     </x-modal>
+
+    <!-- Edit Branch Modal -->
+    <x-modal id="edit-branch-modal" title="Edit Salon Location" maxWidth="max-w-md" subtitle="Update branch address, contact details and configuration">
+        <form id="edit-branch-form" method="POST" class="space-y-3">
+            @csrf
+            @method('PUT')
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Branch Name <span class="text-red-500">*</span></label>
+                <input type="text" id="edit-branch-name" name="name" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Street Address</label>
+                <input type="text" id="edit-branch-address" name="address" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Phone Number</label>
+                    <input type="tel" id="edit-branch-phone" name="phone" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Branch Email</label>
+                    <input type="email" id="edit-branch-email" name="email" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                </div>
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+                <button type="button" onclick="window.closeModal('edit-branch-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">Update Branch</button>
+            </div>
+        </form>
+    </x-modal>
+
+    @push('scripts')
+    <script>
+        function openEditBranchModal(b) {
+            document.getElementById('edit-branch-form').action = `/operations/branches/${b.id}`;
+            document.getElementById('edit-branch-name').value = b.name || '';
+            document.getElementById('edit-branch-address').value = b.address || '';
+            document.getElementById('edit-branch-phone').value = b.phone || '';
+            document.getElementById('edit-branch-email').value = b.email || '';
+            window.openModal('edit-branch-modal');
+        }
+    </script>
+    @endpush
 </x-layouts.app>

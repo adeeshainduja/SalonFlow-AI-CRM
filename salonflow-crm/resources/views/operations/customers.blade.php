@@ -92,7 +92,10 @@
                             <td class="px-5 py-3.5 whitespace-nowrap text-gray-500 font-mono text-[11px]">
                                 {{ $c['last_visit'] }}
                             </td>
-                            <td class="px-5 py-3.5 whitespace-nowrap text-right">
+                            <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1.5">
+                                <button type="button" onclick="event.stopPropagation(); openEditCustomerModal({{ json_encode($c) }})" class="btn-secondary text-[11px] px-2 py-1">
+                                    Edit
+                                </button>
                                 <button type="button" class="btn-secondary text-[11px] px-2 py-1">
                                     Profile →
                                 </button>
@@ -104,7 +107,7 @@
                                 <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">👤</div>
                                 <p class="text-xs font-semibold text-gray-900 mb-1">No customers yet. Add your first customer.</p>
                                 <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Create client profiles to track appointment history, custom preferences, and loyalty points.</p>
-                                <button type="button" onclick="window.openModal('new-customer-modal')" class="btn-primary text-xs">
+                                <button type="button" onclick="window.openModal('quick-modal-customer')" class="btn-primary text-xs">
                                     <span>➕</span> Add Customer
                                 </button>
                             </td>
@@ -201,6 +204,58 @@
         </x-slot>
     </x-modal>
 
+    <!-- Edit Customer Modal -->
+    <x-modal id="edit-customer-modal" title="Edit Customer Profile" maxWidth="max-w-md" subtitle="Update client personal details, contact information, and preferences">
+        <form id="edit-customer-form" method="POST" class="space-y-3 text-xs">
+            @csrf
+            @method('PUT')
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">First Name <span class="text-rose-500">*</span></label>
+                    <input type="text" id="edit-cust-fname" name="first_name" required class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Last Name <span class="text-rose-500">*</span></label>
+                    <input type="text" id="edit-cust-lname" name="last_name" required class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+                </div>
+            </div>
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Phone Number <span class="text-rose-500">*</span></label>
+                <input type="tel" id="edit-cust-phone" name="phone" required class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+            </div>
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Email Address</label>
+                <input type="email" id="edit-cust-email" name="email" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Gender</label>
+                    <select id="edit-cust-gender" name="gender" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+                        <option value="">Unspecified</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Non-Binary">Non-Binary</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Status</label>
+                    <select id="edit-cust-status" name="status" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Special Notes & Sensitivities</label>
+                <textarea id="edit-cust-notes" name="notes" rows="2" placeholder="Sensitivities, favorite refreshments..." class="w-full p-2 border border-gray-300 rounded-lg text-xs"></textarea>
+            </div>
+            <div class="pt-2 flex justify-end gap-2 border-t border-gray-100">
+                <button type="button" onclick="window.closeModal('edit-customer-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">Update Profile</button>
+            </div>
+        </form>
+    </x-modal>
+
     @push('scripts')
     <script>
         function filterCustomers() {
@@ -220,13 +275,68 @@
             });
         }
 
+        function openEditCustomerModal(c) {
+            document.getElementById('edit-customer-form').action = `/operations/customers/${c.id}`;
+            document.getElementById('edit-cust-fname').value = c.first_name || '';
+            document.getElementById('edit-cust-lname').value = c.last_name || '';
+            document.getElementById('edit-cust-phone').value = c.phone || '';
+            document.getElementById('edit-cust-email').value = c.email || '';
+            document.getElementById('edit-cust-gender').value = c.gender || '';
+            document.getElementById('edit-cust-status').value = (c.status || 'Active').toLowerCase();
+            document.getElementById('edit-cust-notes').value = c.notes || '';
+            window.openModal('edit-customer-modal');
+        }
+
         function openCustomerProfile(c) {
             document.getElementById('prof-avatar-letter').innerText = c.name.charAt(0);
             document.getElementById('prof-name').innerText = c.name;
-            document.getElementById('prof-contact').innerText = `${c.email} • ${c.phone}`;
+            document.getElementById('prof-contact').innerText = `${c.email || 'No email'} • ${c.phone || 'No phone'}`;
             document.getElementById('prof-badge').innerText = c.membership;
-            document.getElementById('prof-points').innerText = Number(c.loyalty_points).toLocaleString();
+            document.getElementById('prof-points').innerText = Number(c.loyalty_points || 0).toLocaleString();
             document.getElementById('prof-notes').innerText = c.notes || 'No special sensitivities recorded.';
+
+            // Fetch real customer history from database
+            fetch(`/pos/customers/${c.id}/history`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success && data.customer) {
+                        const cust = data.customer;
+                        // Populate real appointments
+                        const histEl = document.getElementById('prof-tab-history');
+                        if (cust.recent_appointments && cust.recent_appointments.length > 0) {
+                            histEl.innerHTML = cust.recent_appointments.map(a => `
+                                <div class="p-3 bg-white border border-gray-200 rounded-lg flex items-center justify-between">
+                                    <div>
+                                        <p class="font-bold text-gray-900">${a.services_summary || 'Salon Appointment'}</p>
+                                        <p class="text-[11px] text-gray-500">${a.formatted_date || a.date} with ${a.staff_name || 'Staff'}</p>
+                                    </div>
+                                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded ${a.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-700'}">${a.status}</span>
+                                </div>
+                            `).join('');
+                        } else {
+                            histEl.innerHTML = '<div class="p-4 text-center text-gray-400 text-xs">No appointment history on file.</div>';
+                        }
+
+                        // Populate real sales/purchases
+                        const purchEl = document.getElementById('prof-tab-purchases');
+                        if (cust.recent_sales && cust.recent_sales.length > 0) {
+                            purchEl.innerHTML = cust.recent_sales.map(s => `
+                                <div class="p-3 bg-white border border-gray-200 rounded-lg flex justify-between items-center">
+                                    <div>
+                                        <p class="font-bold text-gray-900">${s.invoice_number}</p>
+                                        <p class="text-[11px] text-gray-500">${s.date || 'Recent sale'} • ${s.items_count || 1} items</p>
+                                    </div>
+                                    <span class="font-mono font-bold text-gray-900">$${Number(s.total_amount).toFixed(2)}</span>
+                                </div>
+                            `).join('');
+                        } else {
+                            purchEl.innerHTML = '<div class="p-4 text-center text-gray-400 text-xs">No purchase transactions recorded yet.</div>';
+                        }
+                    }
+                })
+                .catch(err => {
+                    console.log('History fetch notice:', err);
+                });
 
             window.openModal('customer-profile-modal');
         }

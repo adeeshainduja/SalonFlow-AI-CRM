@@ -87,9 +87,21 @@ Route::prefix('operations')->name('operations.')->group(function () {
     Route::get('/staff/{staff}/edit', [OperationsController::class, 'editStaff'])->name('staff.edit');
     Route::put('/staff/{staff}', [OperationsController::class, 'updateStaff'])->name('staff.update');
     Route::patch('/staff/{staff}/toggle-status', [OperationsController::class, 'toggleStaffStatus'])->name('staff.toggle-status');
+    // Branches
     Route::get('/branches', [OperationsController::class, 'branches'])->name('branches');
     Route::post('/branches', [OperationsController::class, 'storeBranch'])->name('branches.store');
+    Route::put('/branches/{branch}', [OperationsController::class, 'updateBranch'])->name('branches.update');
+    Route::patch('/branches/{branch}/toggle-status', [OperationsController::class, 'toggleBranchStatus'])->name('branches.toggle-status');
+
+    // Customers
+    Route::put('/customers/{customer}', [OperationsController::class, 'updateCustomer'])->name('customers.update');
+
+    // Services
+    Route::put('/services/{service}', [OperationsController::class, 'updateService'])->name('services.update');
+
+    // Appointments
     Route::post('/appointments', [OperationsController::class, 'storeAppointment'])->name('appointments.store');
+    Route::put('/appointments/{appointment}', [OperationsController::class, 'updateAppointment'])->name('appointments.update');
     Route::post('/appointments/{appointment}/status', [OperationsController::class, 'updateAppointmentStatus'])->name('appointments.status');
     Route::get('/rooms-resources', [OperationsController::class, 'roomsResources'])->name('rooms-resources');
     Route::post('/rooms', [OperationsController::class, 'storeRoom'])->name('rooms.store');
@@ -146,7 +158,7 @@ Route::prefix('ai')->name('ai.')->group(function () {
     Route::get('/receptionist', [AiAutomationController::class, 'receptionist'])->name('receptionist');
     Route::get('/call-agent', [AiAutomationController::class, 'callAgent'])->name('call-agent');
     Route::get('/chat-agent', [AiAutomationController::class, 'chatAgent'])->name('chat-agent');
-    Route::post('/chat', [AiAutomationController::class, 'chat'])->name('chat.post');
+    Route::post('/chat', [AiAutomationController::class, 'chat'])->name('chat');
     Route::post('/call-webhook', [AiAutomationController::class, 'callWebhook'])->name('call-webhook');
     Route::get('/conversations', [AiAutomationController::class, 'conversations'])->name('conversations');
     Route::get('/workflows', [AiAutomationController::class, 'workflows'])->name('workflows');
@@ -176,6 +188,9 @@ Route::prefix('reports')->name('reports.')->group(function () {
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/users', [AdminController::class, 'users'])->name('users');
     Route::post('/users', [AdminController::class, 'storeUser'])->name('users.store');
+    Route::put('/users/{user}', [AdminController::class, 'updateUser'])->name('users.update');
+    Route::patch('/users/{user}/toggle-status', [AdminController::class, 'toggleUserStatus'])->name('users.toggle-status');
+    Route::post('/users/{user}/reset-password', [AdminController::class, 'resetUserPassword'])->name('users.reset-password');
     Route::get('/roles', [AdminController::class, 'roles'])->name('roles');
     Route::post('/roles', [AdminController::class, 'storeRole'])->name('roles.store');
     Route::get('/activity-log', [AdminController::class, 'activityLog'])->name('activity-log');

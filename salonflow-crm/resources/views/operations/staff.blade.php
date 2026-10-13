@@ -143,7 +143,7 @@
                 <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">👥</div>
                 <p class="text-xs font-semibold text-gray-900 mb-1">No employees found. Add your first staff member.</p>
                 <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Register hair stylists, colorists, therapists, and receptionists to assign appointment schedules and commissions.</p>
-                <button type="button" onclick="openNewStaffModal()" class="btn-primary text-xs">
+                <button type="button" onclick="window.openModal('add-staff-modal')" class="btn-primary text-xs">
                     <span>➕</span> Add Staff Member
                 </button>
             </div>
@@ -1209,6 +1209,10 @@
             }
 
             window.openModal('staff-profile-modal');
+        }
+
+        function openNewStaffModal() {
+            window.openModal('add-staff-modal');
         }
     </script>
     @endpush

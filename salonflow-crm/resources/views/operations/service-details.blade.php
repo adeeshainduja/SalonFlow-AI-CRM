@@ -33,6 +33,11 @@
                     <span class="text-[10px] uppercase font-semibold text-gray-400 block">Standard Duration</span>
                     <span class="text-xl font-bold text-gray-800 font-mono">{{ $service->duration_minutes }}m</span>
                 </div>
+                <div class="pl-2">
+                    <button type="button" onclick="window.openModal('edit-service-modal')" class="btn-secondary text-xs py-1.5 px-3">
+                        Edit Service
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -270,6 +275,44 @@
             <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
                 <button type="button" onclick="window.closeModal('add-value-modal')" class="btn-secondary text-xs">Cancel</button>
                 <button type="submit" class="btn-primary text-xs">Add Value</button>
+            </div>
+        </form>
+    </x-modal>
+
+    <!-- Edit Service Modal -->
+    <x-modal id="edit-service-modal" title="Edit Service" maxWidth="max-w-md" subtitle="Update name, pricing, duration, and status">
+        <form action="{{ route('operations.services.update', $service->id) }}" method="POST" class="space-y-3 text-xs">
+            @csrf
+            @method('PUT')
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Service Name *</label>
+                <input type="text" name="name" required value="{{ $service->name }}" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Base Price ({{ $currentTenant['currency'] }}) *</label>
+                    <input type="number" step="0.01" name="price" required value="{{ $service->price }}" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Estimated Cost ({{ $currentTenant['currency'] }})</label>
+                    <input type="number" step="0.01" name="cost" value="{{ $service->cost }}" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
+                </div>
+            </div>
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Standard Duration (minutes) *</label>
+                <input type="number" name="duration_minutes" required value="{{ $service->duration_minutes }}" min="5" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
+            </div>
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Description</label>
+                <textarea name="description" rows="2" class="w-full p-2 border border-gray-300 rounded-lg text-xs">{{ $service->description }}</textarea>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+                <input type="checkbox" id="svc-active-check" name="is_active" value="1" {{ $service->is_active ? 'checked' : '' }} class="rounded border-gray-300 text-navy focus:ring-navy">
+                <label for="svc-active-check" class="text-xs text-gray-700">Active (visible in booking and POS menu)</label>
+            </div>
+            <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="window.closeModal('edit-service-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">Update Service</button>
             </div>
         </form>
     </x-modal>

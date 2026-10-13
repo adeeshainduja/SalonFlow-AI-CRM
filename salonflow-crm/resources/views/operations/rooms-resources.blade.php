@@ -56,7 +56,7 @@
 
     <!-- Add Room Modal -->
     <x-modal id="add-room-modal" title="Add Facility Room / Suite" maxWidth="max-w-md" subtitle="Create room or add specialized equipment">
-        <form action="{{ route('rooms.store') }}" method="POST" class="space-y-3">
+        <form action="{{ route('operations.rooms.store') }}" method="POST" class="space-y-3">
             @csrf
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Room / Resource Name <span class="text-red-500">*</span></label>
