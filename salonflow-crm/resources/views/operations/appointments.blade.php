@@ -85,7 +85,7 @@
                     </tr>
                 </thead>
                 <tbody id="appointments-tbody" class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($appointments as $apt)
+                    @forelse($appointments as $apt)
                         <tr class="apt-row hover:bg-gray-50/75 transition-colors"
                             data-customer="{{ strtolower($apt['customer_name']) }}"
                             data-code="{{ strtolower($apt['code']) }}"

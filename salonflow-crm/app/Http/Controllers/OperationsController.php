@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Appointment;
-use App\Models\AppointmentService;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerPackage;
@@ -23,9 +22,11 @@ use App\Models\StaffSchedule;
 use App\Models\StylistLevel;
 use App\Models\Tenant;
 use App\Models\WaitlistEntry;
+use App\Services\AppointmentService;
 use App\Services\AuditService;
 use App\Services\BookingService;
 use App\Services\DemoDataProvider;
+use App\Services\StaffService;
 use App\Services\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -70,12 +71,15 @@ class OperationsController extends Controller
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
             'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-            'branches_count' => $tenant->branches()->count(),
+            'branches_count' => 0,
             'status' => $tenant->status,
             'created_at' => $tenant->created_at->format('Y-m-d'),
         ];
 
-        $branches = $tenant->branches()->get()->map(function ($b) {
+        $branchModels = $tenant->branches()->withCount('staff')->get();
+        $currentTenant['branches_count'] = $branchModels->count();
+
+        $branches = $branchModels->map(function (Branch $b): array {
             return [
                 'id' => $b->id,
                 'tenant_id' => $b->tenant_id,
@@ -85,7 +89,7 @@ class OperationsController extends Controller
                 'phone' => $b->phone ?? '',
                 'email' => $b->email ?? '',
                 'is_main' => (bool) $b->is_main_branch,
-                'staff_count' => $b->staff()->count(),
+                'staff_count' => (int) ($b->staff_count ?? 0),
                 'chairs' => 8,
                 'status' => $b->status,
                 'hours' => '08:30 AM - 08:30 PM',
@@ -109,43 +113,14 @@ class OperationsController extends Controller
         return compact('currentTenant', 'branches', 'currentBranch');
     }
 
-    public function calendar(Request $request)
+    public function calendar(Request $request, ?AppointmentService $appointmentService = null)
     {
+        $appointmentService ??= app(AppointmentService::class);
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
         $branchId = $ctx['currentBranch']['id'] ?? null;
 
-        $dbAppointments = $branchId
-            ? Appointment::withoutGlobalScopes()
-                ->where('tenant_id', $tenantId)
-                ->where('branch_id', $branchId)
-                ->with(['customer', 'services.service', 'services.staff'])
-                ->latest('starts_at')
-                ->get()
-            : collect();
-
-        if ($dbAppointments->isNotEmpty()) {
-            $appointments = $dbAppointments->map(function ($apt) {
-                $firstSvc = $apt->services->first();
-                $staff = $firstSvc?->staff;
-                $service = $firstSvc?->service;
-                return [
-                    'id' => $apt->id,
-                    'code' => $apt->appointment_number,
-                    'customer_name' => $apt->customer ? "{$apt->customer->first_name} {$apt->customer->last_name}" : 'Walk-in Guest',
-                    'customer_phone' => $apt->customer?->phone ?? '',
-                    'service' => $service?->name ?? 'General Service',
-                    'staff' => $staff ? "{$staff->first_name} {$staff->last_name}" : 'Staff Specialist',
-                    'date' => $apt->starts_at ? $apt->starts_at->format('Y-m-d') : date('Y-m-d'),
-                    'time' => $apt->starts_at ? $apt->starts_at->format('h:i A') : '10:00 AM',
-                    'duration' => $firstSvc?->duration_minutes ?? 60,
-                    'status' => ucfirst(str_replace('_', ' ', $apt->status)),
-                    'status_class' => in_array(strtolower($apt->status), ['completed', 'confirmed']) ? 'success' : (in_array(strtolower($apt->status), ['in_service', 'checked_in']) ? 'info' : 'warning'),
-                ];
-            })->toArray();
-        } else {
-            $appointments = [];
-        }
+        $appointments = $appointmentService->getCalendarAppointments($tenantId, $branchId);
 
         $dbStaff = Staff::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->get();
         $staff = $dbStaff->map(fn($s) => ['id' => $s->id, 'name' => "{$s->first_name} {$s->last_name}", 'role' => $s->job_title, 'category' => $s->job_title ?? 'Stylist', 'color' => $s->color_code])->toArray();
@@ -159,72 +134,19 @@ class OperationsController extends Controller
         return view('operations.calendar', array_merge($ctx, compact('appointments', 'staff', 'services', 'customers')));
     }
 
-    public function appointments(Request $request)
+    public function appointments(Request $request, ?AppointmentService $appointmentService = null)
     {
+        $appointmentService ??= app(AppointmentService::class);
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $ctx['currentBranch']['id'] ?? null;
+        $branchId = $request->filled('branch_id') ? (int) $request->branch_id : ($ctx['currentBranch']['id'] ?? null);
 
-        $query = Appointment::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)
-            ->with(['customer', 'branch', 'services.service', 'services.staff', 'services.room']);
-
-        if ($request->filled('branch_id')) {
-            $query->where('branch_id', $request->branch_id);
-        } elseif ($branchId) {
-            $query->where('branch_id', $branchId);
-        }
-
-        if ($request->filled('status') && $request->status !== 'all') {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('date')) {
-            $query->whereDate('starts_at', $request->date);
-        }
-
-        $dbAppointments = $query->latest('starts_at')->get();
-
-        if ($dbAppointments->isNotEmpty()) {
-            $appointments = $dbAppointments->map(function ($apt) {
-                $firstSvc = $apt->services->first();
-                $staff = $firstSvc?->staff;
-                $service = $firstSvc?->service;
-                $room = $firstSvc?->room;
-                $totalPrice = (float) $apt->services->sum('price');
-                if ($totalPrice <= 0 && $service) {
-                    $totalPrice = (float) $service->price;
-                }
-
-                $statusMap = [
-                    'confirmed' => 'success',
-                    'checked_in' => 'info',
-                    'in_service' => 'primary',
-                    'completed' => 'success',
-                    'cancelled' => 'danger',
-                    'no_show' => 'warning',
-                ];
-
-                return [
-                    'id' => $apt->id,
-                    'code' => $apt->appointment_number,
-                    'customer_name' => $apt->customer ? "{$apt->customer->first_name} {$apt->customer->last_name}" : 'Walk-in Guest',
-                    'customer_phone' => $apt->customer?->phone ?? 'Unspecified',
-                    'service' => $service?->name ?? 'Specialist Treatment',
-                    'room' => $room?->name ?? 'Main Suite',
-                    'staff' => $staff ? "{$staff->first_name} {$staff->last_name}" : 'Salon Specialist',
-                    'date' => $apt->starts_at ? $apt->starts_at->format('M d, Y') : date('M d, Y'),
-                    'time' => $apt->starts_at ? ($apt->starts_at->format('h:i A') . ' - ' . ($apt->ends_at ? $apt->ends_at->format('h:i A') : '')) : '10:00 AM',
-                    'duration' => ($firstSvc?->duration_minutes ?? 60) . ' min',
-                    'price' => $totalPrice,
-                    'booking_source' => $apt->booking_source ?? 'Reception POS',
-                    'status' => ucfirst(str_replace('_', ' ', $apt->status)),
-                    'status_class' => $statusMap[strtolower($apt->status)] ?? 'info',
-                ];
-            })->toArray();
-        } else {
-            $appointments = [];
-        }
+        $appointments = $appointmentService->getAppointmentsList(
+            $tenantId,
+            $branchId,
+            $request->input('status'),
+            $request->input('date')
+        );
 
         $dbStaff = Staff::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->get();
         $staff = $dbStaff->map(fn($s) => ['id' => $s->id, 'name' => "{$s->first_name} {$s->last_name}", 'role' => $s->job_title, 'category' => $s->job_title ?? 'Stylist'])->toArray();
@@ -495,84 +417,13 @@ class OperationsController extends Controller
         return back()->with('success', "Service category '{$category->name}' created successfully.");
     }
 
-    public function staff(Request $request)
+    public function staff(Request $request, ?StaffService $staffService = null)
     {
+        $staffService ??= app(StaffService::class);
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
-        $dbStaff = Staff::where('tenant_id', $tenantId)
-            ->with(['branches', 'stylistLevel', 'services', 'schedules', 'leaves', 'priceRules'])
-            ->get();
-
-        if ($dbStaff->isNotEmpty()) {
-            $staff = $dbStaff->map(function ($st) {
-                $initials = strtoupper(substr($st->first_name, 0, 1) . substr($st->last_name, 0, 1));
-                $primaryBranch = $st->branches->where('pivot.is_primary', 1)->first() ?: $st->branches->first();
-                $level = $st->stylistLevel;
-                $levelPremium = (float) ($level?->default_premium ?? 0.00);
-                $indPremium = (float) ($st->individual_premium ?? 0.00);
-                $activePremium = $indPremium > 0 ? $indPremium : $levelPremium;
-
-                return [
-                    'id' => $st->id,
-                    'name' => $st->full_name,
-                    'first_name' => $st->first_name,
-                    'last_name' => $st->last_name,
-                    'email' => $st->email ?? '',
-                    'phone' => $st->phone ?? '',
-                    'employee_code' => $st->employee_code ?: ('EMP-' . str_pad((string)$st->id, 4, '0', STR_PAD_LEFT)),
-                    'address' => $st->address ?? '',
-                    'profile_photo' => $st->profile_photo ?? null,
-                    'role' => $level?->name ?? ($st->job_title ?: 'Stylist'),
-                    'job_title' => $st->job_title ?: 'Stylist',
-                    'stylist_level_id' => $st->stylist_level_id,
-                    'stylist_level_name' => $level?->name ?? 'Standard Stylist',
-                    'stylist_level_premium' => $levelPremium,
-                    'individual_premium' => $indPremium,
-                    'effective_premium' => $activePremium,
-                    'employment_type' => $st->employment_type ?: 'Full-Time',
-                    'joining_date' => $st->joining_date ?: ($st->created_at ? $st->created_at->format('Y-m-d') : date('Y-m-d')),
-                    'working_status' => $st->working_status ?: ($st->is_active ? 'Active' : 'Inactive'),
-                    'category' => 'Hair',
-                    'branches' => $st->branches->pluck('name')->toArray() ?: ['Main Branch'],
-                    'branch_ids' => $st->branches->pluck('id')->toArray(),
-                    'primary_branch_id' => $primaryBranch ? $primaryBranch->id : 1,
-                    'branch_id' => $primaryBranch ? $primaryBranch->id : 1,
-                    'branch_name' => $primaryBranch ? $primaryBranch->name : 'Main Branch',
-                    'avatar' => $st->profile_photo,
-                    'initials' => $initials ?: 'ST',
-                    'color' => $st->color_code ?? '#4F46E5',
-                    'color_code' => $st->color_code ?? '#4F46E5',
-                    'is_active' => (bool) $st->is_active,
-                    'status' => $st->is_active ? 'On Duty' : 'Inactive',
-                    'status_class' => $st->is_active ? 'success' : 'neutral',
-                    'rating' => 0.00,
-                    'reviews_count' => 0,
-                    'weekly_hours' => 40,
-                    'commission_type' => $st->commission_type ?: 'percentage',
-                    'commission_rate' => (float) ($st->commission_rate ?: 35.00),
-                    'commission_amount' => (float) ($st->commission_amount ?: 0.00),
-                    'today_appointments' => 0,
-                    'today_revenue' => 0.00,
-                    'utilization' => 0,
-                    'bio' => $st->bio ?? '',
-                    'assigned_service_ids' => $st->services->pluck('id')->toArray(),
-                    'assigned_services' => $st->services->map(fn($svc) => [
-                        'id' => $svc->id,
-                        'name' => $svc->name,
-                        'base_price' => (float) $svc->price,
-                        'custom_price' => $svc->pivot->custom_price !== null ? (float) $svc->pivot->custom_price : null,
-                        'custom_duration_minutes' => $svc->pivot->custom_duration_minutes,
-                    ])->toArray(),
-                    'service_prices' => $st->services->pluck('pivot.custom_price', 'id')->toArray(),
-                    'service_durations' => $st->services->pluck('pivot.custom_duration_minutes', 'id')->toArray(),
-                    'service_premiums' => $st->priceRules->whereNotNull('premium_override')->pluck('premium_override', 'service_id')->toArray(),
-                    'schedules' => $st->schedules->keyBy('day_of_week')->toArray(),
-                ];
-            })->toArray();
-        } else {
-            $staff = [];
-        }
+        $staff = $staffService->getStaffRoster($tenantId);
 
         $dbServices = Service::where('tenant_id', $tenantId)
             ->where('is_active', true)
@@ -589,24 +440,14 @@ class OperationsController extends Controller
         ])->toArray();
 
         $dbBranches = Branch::where('tenant_id', $tenantId)->get();
-        $branches = $dbBranches->map(fn($b) => [
+        $branches = $dbBranches->map(fn(Branch $b) => [
             'id' => $b->id,
             'name' => $b->name,
             'code' => 'BR-' . $b->id,
             'is_main' => (bool) $b->is_main_branch,
         ])->toArray();
 
-        $stylistLevels = StylistLevel::where('tenant_id', $tenantId)
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->get()
-            ->map(fn($l) => [
-                'id' => $l->id,
-                'name' => $l->name,
-                'code' => $l->code,
-                'default_premium' => (float) $l->default_premium,
-                'description' => $l->description,
-            ])->toArray();
+        $stylistLevels = $staffService->getStylistLevels($tenantId);
 
         // Check if active user has company admin permissions
         $user = auth()->user();
@@ -676,7 +517,8 @@ class OperationsController extends Controller
             $staff->joining_date = $validated['joining_date'] ?? date('Y-m-d');
             $staff->working_status = $validated['working_status'] ?? 'Active';
             $staff->commission_type = $validated['commission_type'] ?? 'percentage';
-            $staff->commission_rate = isset($validated['commission_rate']) ? (float) $validated['commission_rate'] : 30.00;
+            $defaultCompanyRate = (new \App\Services\CompanyFinanceSettingsService())->getCommissionRate($tenantId);
+            $staff->commission_rate = (isset($validated['commission_rate']) && $validated['commission_rate'] !== null && $validated['commission_rate'] !== '') ? (float) $validated['commission_rate'] : $defaultCompanyRate;
             $staff->commission_amount = isset($validated['commission_amount']) ? (float) $validated['commission_amount'] : 0.00;
             if (!empty($validated['bio'])) {
                 $staff->bio = $validated['bio'];
@@ -1136,9 +978,9 @@ class OperationsController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
-        $dbBranches = Branch::where('tenant_id', $tenantId)->get();
+        $dbBranches = Branch::where('tenant_id', $tenantId)->withCount('staff')->get();
         if ($dbBranches->isNotEmpty()) {
-            $ctx['branches'] = $dbBranches->map(function ($b) {
+            $ctx['branches'] = $dbBranches->map(function (Branch $b): array {
                 return [
                     'id' => $b->id,
                     'tenant_id' => $b->tenant_id,
@@ -1148,7 +990,7 @@ class OperationsController extends Controller
                     'phone' => $b->phone ?? '',
                     'email' => $b->email ?? '',
                     'is_main' => (bool) $b->is_main_branch,
-                    'staff_count' => $b->staff()->count(),
+                    'staff_count' => (int) ($b->staff_count ?? 0),
                     'chairs' => 8,
                     'status' => $b->status,
                     'hours' => '08:30 AM - 08:30 PM',

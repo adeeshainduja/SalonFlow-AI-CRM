@@ -21,7 +21,7 @@ class BookingPortalController extends Controller
         $tenant = Tenant::find($tenantId) ?? Tenant::first();
 
         if ($tenant) {
-            $branches = $tenant->branches()->get()->map(function ($b) {
+            $branches = $tenant->branches()->get()->map(function (Branch $b): array {
                 return [
                     'id' => $b->id,
                     'name' => $b->name,
