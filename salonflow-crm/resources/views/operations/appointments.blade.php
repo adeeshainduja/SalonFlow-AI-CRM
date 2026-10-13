@@ -3,12 +3,16 @@
 
     <x-page-header title="Appointments Management" subtitle="Manage client bookings, staff allocation, and scheduling statuses">
         <x-slot name="actions">
+            @if(auth()->user()?->hasPermission('appointments.export'))
             <button type="button" onclick="window.exportTableToCSV('appointments-table', 'appointments-report.csv')" class="btn-secondary text-xs">
                 <x-icon name="download" class="w-3.5 h-3.5" /> Export CSV
             </button>
+            @endif
+            @if(auth()->user()?->hasPermission('appointments.create'))
             <button type="button" onclick="window.openModal('quick-modal-appointment')" class="btn-primary text-xs">
                 <x-icon name="plus" class="w-3.5 h-3.5" /> New Appointment
             </button>
+            @endif
         </x-slot>
     </x-page-header>
 
@@ -111,7 +115,7 @@
                                 <span class="block text-[11px] text-gray-500 font-mono">{{ $apt['time'] }}</span>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900 font-mono">
-                                ${{ number_format($apt['price'], 2) }}
+                                @currency($apt['price'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <span class="text-[10px] bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-medium border border-gray-200">
@@ -122,18 +126,22 @@
                                 <x-status-badge :status="$apt['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
+                                @if(auth()->user()?->hasPermission('appointments.edit'))
                                 <button type="button" onclick="openEditAppointmentModal({{ $apt['id'] }}, '{{ $apt['code'] }}', '{{ $apt['staff_id'] ?? '' }}', '{{ $apt['raw_date'] ?? '' }}', '{{ $apt['raw_time'] ?? '' }}', '{{ $apt['raw_status'] ?? '' }}', '{{ addslashes($apt['notes'] ?? '') }}')"
                                         class="p-1 rounded text-gray-500 hover:text-navy hover:bg-gray-100" title="Edit / Reschedule">
                                     <x-icon name="edit" class="w-4 h-4" />
                                 </button>
+                                @endif
                                 <button type="button" onclick="viewAppointmentDrawer({{ $apt['id'] }}, '{{ $apt['code'] }}', '{{ addslashes($apt['customer_name']) }}', '{{ addslashes($apt['service']) }}', '{{ addslashes($apt['staff']) }}', '{{ $apt['time'] }}', '{{ $apt['status'] }}')"
                                         class="p-1 rounded text-gray-500 hover:text-navy hover:bg-gray-100" title="View Details">
                                     <x-icon name="dashboard" class="w-4 h-4" />
                                 </button>
+                                @if(auth()->user()?->hasPermission('appointments.delete'))
                                 <button type="button" onclick="cancelAppointment({{ $apt['id'] }}, '{{ $apt['code'] }}')"
                                         class="p-1 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50" title="Cancel Booking">
                                     <x-icon name="x" class="w-4 h-4" />
                                 </button>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -142,9 +150,11 @@
                                 <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">📅</div>
                                 <p class="text-xs font-semibold text-gray-900 mb-1">No appointments scheduled.</p>
                                 <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Book your first client appointment or schedule visits directly on the calendar.</p>
+                                @if(auth()->user()?->hasPermission('appointments.create'))
                                 <button type="button" onclick="window.openModal('quick-modal-appointment')" class="btn-primary text-xs">
                                     <span>➕</span> New Appointment
                                 </button>
+                                @endif
                             </td>
                         </tr>
                     @endforelse

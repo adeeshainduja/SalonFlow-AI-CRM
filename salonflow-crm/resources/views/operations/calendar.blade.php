@@ -588,7 +588,7 @@
             }
 
             document.getElementById('apt-modal-datetime').innerText = `${apt.date} at ${apt.time}`;
-            document.getElementById('apt-modal-price').innerText = apt.price || '$0.00';
+            document.getElementById('apt-modal-price').innerText = apt.price || 'Rs. 0.00';
             document.getElementById('apt-modal-status').innerHTML = `<span class="px-2 py-0.5 rounded text-[10px] font-bold ${getStatusBadge(apt.status_raw)}">${apt.status}</span>`;
 
             const notesBox = document.getElementById('apt-modal-notes-box');

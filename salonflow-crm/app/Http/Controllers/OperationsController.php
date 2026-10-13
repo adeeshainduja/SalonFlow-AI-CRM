@@ -64,9 +64,9 @@ class OperationsController extends Controller
             'slug' => $tenant->name,
             'name' => $tenant->business_name,
             'domain' => $tenant->name . '.salonflow.io',
-            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-            'currency_code' => $tenant->currency ?: 'USD',
-            'timezone' => $tenant->timezone,
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'USD' ? '$' : 'Rs.')),
+            'currency_code' => $tenant->currency ?: 'LKR',
+            'timezone' => $tenant->timezone ?: 'Asia/Colombo',
             'phone' => $tenant->phone ?? '',
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
@@ -321,6 +321,13 @@ class OperationsController extends Controller
                     'last_name' => $c->last_name,
                     'email' => $c->email ?? '',
                     'phone' => $c->phone ?? '',
+                    'formatted_phone' => \App\Services\SriLankanLocalizationService::formatPhone($c->phone),
+                    'alt_phone' => $c->alt_phone ?? '',
+                    'address' => $c->address ?? '',
+                    'city' => $c->city ?? '',
+                    'district' => $c->district ?? '',
+                    'province' => $c->province ?? '',
+                    'postal_code' => $c->postal_code ?? '',
                     'membership' => 'Classic Client',
                     'loyalty_points' => 100,
                     'total_visits' => 1,
@@ -341,13 +348,17 @@ class OperationsController extends Controller
                 'id' => $a->id,
                 'customer_name' => $a->customer ? "{$a->customer->first_name} {$a->customer->last_name}" : 'Client',
                 'service' => $a->services->first()?->service?->name ?? 'Service',
-                'date' => $a->starts_at?->format('Y-m-d') ?? date('Y-m-d'),
+                'date' => $a->starts_at?->format('d/m/Y') ?? date('d/m/Y'),
                 'time' => $a->starts_at?->format('h:i A') ?? '10:00 AM',
                 'status' => $a->status,
             ];
         })->toArray();
 
-        return view('operations.customers', array_merge($ctx, compact('customers', 'appointments')));
+        $provinces = \App\Services\SriLankanLocalizationService::getProvinces();
+        $districts = \App\Services\SriLankanLocalizationService::getAllDistricts();
+        $provincesAndDistricts = \App\Services\SriLankanLocalizationService::PROVINCES_AND_DISTRICTS;
+
+        return view('operations.customers', array_merge($ctx, compact('customers', 'appointments', 'provinces', 'districts', 'provincesAndDistricts')));
     }
 
     public function storeCustomer(Request $request)
@@ -360,17 +371,41 @@ class OperationsController extends Controller
             'last_name' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'alt_phone' => ['nullable', 'string', 'max:50'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'district' => ['nullable', 'string', 'max:100'],
+            'province' => ['nullable', 'string', 'max:100'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
             'gender' => ['nullable', 'string', 'max:20'],
+            'birth_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        if (!empty($validated['phone']) && !\App\Services\SriLankanLocalizationService::isValidPhoneNumber($validated['phone'])) {
+            return back()->withInput()->withErrors(['phone' => 'Please provide a valid Sri Lankan phone number (e.g. 0771234567 or +94771234567).']);
+        }
+        $validated['phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['phone'] ?? null);
+
+        if (!empty($validated['alt_phone']) && !\App\Services\SriLankanLocalizationService::isValidPhoneNumber($validated['alt_phone'])) {
+            return back()->withInput()->withErrors(['alt_phone' => 'Please provide a valid Sri Lankan alternative phone number.']);
+        }
+        $validated['alt_phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['alt_phone'] ?? null);
 
         $customer = Customer::create([
             'tenant_id' => $tenantId,
             'first_name' => $validated['first_name'],
             'last_name' => $validated['last_name'] ?? '',
             'email' => $validated['email'] ?? null,
-            'phone' => $validated['phone'] ?? null,
+            'phone' => $validated['phone'],
+            'alt_phone' => $validated['alt_phone'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'city' => $validated['city'] ?? null,
+            'district' => $validated['district'] ?? null,
+            'province' => $validated['province'] ?? null,
+            'postal_code' => $validated['postal_code'] ?? null,
             'gender' => $validated['gender'] ?? null,
+            'birth_date' => $validated['birth_date'] ?? null,
             'notes' => $validated['notes'] ?? null,
             'status' => 'active',
         ]);
@@ -410,12 +445,29 @@ class OperationsController extends Controller
             'last_name' => ['required', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'alt_phone' => ['nullable', 'string', 'max:50'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'district' => ['nullable', 'string', 'max:100'],
+            'province' => ['nullable', 'string', 'max:100'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
             'gender' => ['nullable', 'string', 'max:20'],
+            'birth_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'status' => ['nullable', 'in:active,inactive'],
         ]);
 
-        $oldValues = $customer->only(['first_name', 'last_name', 'email', 'phone', 'gender', 'notes', 'status']);
+        if (!empty($validated['phone']) && !\App\Services\SriLankanLocalizationService::isValidPhoneNumber($validated['phone'])) {
+            return back()->withInput()->withErrors(['phone' => 'Please provide a valid Sri Lankan phone number (e.g. 0771234567 or +94771234567).']);
+        }
+        $validated['phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['phone'] ?? null);
+
+        if (!empty($validated['alt_phone']) && !\App\Services\SriLankanLocalizationService::isValidPhoneNumber($validated['alt_phone'])) {
+            return back()->withInput()->withErrors(['alt_phone' => 'Please provide a valid Sri Lankan alternative phone number.']);
+        }
+        $validated['alt_phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['alt_phone'] ?? null);
+
+        $oldValues = $customer->only(['first_name', 'last_name', 'email', 'phone', 'alt_phone', 'address', 'city', 'district', 'province', 'postal_code', 'gender', 'birth_date', 'notes', 'status']);
         $customer->update($validated);
 
         AuditService::log(
@@ -662,10 +714,15 @@ class OperationsController extends Controller
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
+            'nic' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'employee_code' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'district' => ['nullable', 'string', 'max:100'],
+            'province' => ['nullable', 'string', 'max:100'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
             'job_title' => ['required', 'string', 'max:100'],
             'stylist_level_id' => ['nullable', \Illuminate\Validation\Rule::exists('stylist_levels', 'id')->where('tenant_id', $tenantId)],
             'individual_premium' => ['nullable', 'numeric', 'min:0'],
@@ -688,6 +745,13 @@ class OperationsController extends Controller
             'service_premiums' => ['nullable', 'array'],
             'schedules' => ['nullable', 'array'],
         ]);
+
+        if (!empty($validated['phone'])) {
+            $validated['phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['phone']);
+        }
+        if (!empty($validated['nic'])) {
+            $validated['nic'] = strtoupper(trim($validated['nic']));
+        }
 
         $selectedBranches = $validated['branches'] ?? [];
         if (!empty($validated['branch_id']) && !in_array($validated['branch_id'], $selectedBranches)) {
@@ -712,6 +776,7 @@ class OperationsController extends Controller
                 'tenant_id' => $tenantId,
                 'first_name' => $validated['first_name'],
                 'last_name' => $validated['last_name'],
+                'nic' => $validated['nic'] ?? null,
                 'email' => $validated['email'] ?? null,
                 'phone' => $validated['phone'] ?? null,
                 'job_title' => $validated['job_title'],
@@ -723,6 +788,10 @@ class OperationsController extends Controller
 
             $staff->employee_code = $validated['employee_code'] ?? null;
             $staff->address = $validated['address'] ?? null;
+            $staff->city = $validated['city'] ?? null;
+            $staff->district = $validated['district'] ?? null;
+            $staff->province = $validated['province'] ?? null;
+            $staff->postal_code = $validated['postal_code'] ?? null;
             $staff->employment_type = $validated['employment_type'] ?? 'Full-Time';
             $staff->joining_date = $validated['joining_date'] ?? date('Y-m-d');
             $staff->working_status = $validated['working_status'] ?? 'Active';
@@ -937,10 +1006,15 @@ class OperationsController extends Controller
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
+            'nic' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'employee_code' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'district' => ['nullable', 'string', 'max:100'],
+            'province' => ['nullable', 'string', 'max:100'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
             'job_title' => ['required', 'string', 'max:100'],
             'stylist_level_id' => ['nullable', 'exists:stylist_levels,id'],
             'individual_premium' => ['nullable', 'numeric', 'min:0'],
@@ -964,6 +1038,13 @@ class OperationsController extends Controller
             'schedules' => ['nullable', 'array'],
         ]);
 
+        if (!empty($validated['phone'])) {
+            $validated['phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['phone']);
+        }
+        if (!empty($validated['nic'])) {
+            $validated['nic'] = strtoupper(trim($validated['nic']));
+        }
+
         DB::transaction(function () use ($staff, $validated, $tenantId) {
             $oldValues = $staff->toArray();
             $isActive = isset($validated['is_active']) ? (bool) $validated['is_active'] : $staff->is_active;
@@ -971,6 +1052,7 @@ class OperationsController extends Controller
             $staff->fill([
                 'first_name' => $validated['first_name'],
                 'last_name' => $validated['last_name'],
+                'nic' => $validated['nic'] ?? $staff->nic,
                 'email' => $validated['email'] ?? null,
                 'phone' => $validated['phone'] ?? null,
                 'job_title' => $validated['job_title'],
@@ -982,13 +1064,18 @@ class OperationsController extends Controller
 
             $staff->employee_code = $validated['employee_code'] ?? null;
             $staff->address = $validated['address'] ?? null;
+            $staff->city = $validated['city'] ?? null;
+            $staff->district = $validated['district'] ?? null;
+            $staff->province = $validated['province'] ?? null;
+            $staff->postal_code = $validated['postal_code'] ?? null;
             $staff->employment_type = $validated['employment_type'] ?? 'Full-Time';
             if (!empty($validated['joining_date'])) {
                 $staff->joining_date = $validated['joining_date'];
             }
             $staff->working_status = $validated['working_status'] ?? ($isActive ? 'Active' : 'Inactive');
             $staff->commission_type = $validated['commission_type'] ?? 'percentage';
-            $staff->commission_rate = isset($validated['commission_rate']) ? (float) $validated['commission_rate'] : 30.00;
+            $defaultCompanyRate = (new \App\Services\CompanyFinanceSettingsService())->getCommissionRate($tenantId);
+            $staff->commission_rate = (isset($validated['commission_rate']) && $validated['commission_rate'] !== null && $validated['commission_rate'] !== '') ? (float) $validated['commission_rate'] : ($staff->commission_rate ?: $defaultCompanyRate);
             $staff->commission_amount = isset($validated['commission_amount']) ? (float) $validated['commission_amount'] : 0.00;
             if (isset($validated['bio'])) {
                 $staff->bio = $validated['bio'];
@@ -1189,8 +1276,13 @@ class OperationsController extends Controller
             'last_name' => $st->last_name,
             'email' => $st->email ?? '',
             'phone' => $st->phone ?? '',
+            'nic' => $st->nic ?? '',
             'employee_code' => $st->employee_code ?: ('EMP-' . str_pad((string)$st->id, 4, '0', STR_PAD_LEFT)),
             'address' => $st->address ?? '',
+            'city' => $st->city ?? '',
+            'district' => $st->district ?? '',
+            'province' => $st->province ?? '',
+            'postal_code' => $st->postal_code ?? '',
             'profile_photo' => $st->profile_photo ?? null,
             'role' => $level?->name ?? ($st->job_title ?: 'Stylist'),
             'job_title' => $st->job_title ?: 'Stylist',
