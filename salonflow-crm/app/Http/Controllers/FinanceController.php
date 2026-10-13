@@ -391,9 +391,14 @@ class FinanceController extends Controller
         $threshold = (float) ($financeSettings['expense_approval_threshold'] ?? 250.00);
         $initialStatus = ((float) $validated['amount'] <= $threshold) ? 'approved' : 'submitted';
 
+        $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
+        if (!$branchId || !Branch::where('tenant_id', $tenantId)->where('id', $branchId)->exists()) {
+            $branchId = Branch::where('tenant_id', $tenantId)->value('id');
+        }
+
         $expense = Expense::create([
             'tenant_id' => $tenantId,
-            'branch_id' => $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null),
+            'branch_id' => $branchId,
             'expense_category_id' => $validated['category_id'],
             'amount' => $validated['amount'],
             'payment_method' => $validated['payment_method'],
@@ -401,7 +406,7 @@ class FinanceController extends Controller
             'description' => $validated['description'],
             'receipt_path' => $receiptPath,
             'status' => $initialStatus,
-            'approved_by' => auth()->id() ?? 1,
+            'approved_by' => auth()->id(),
         ]);
 
         AuditService::log(
@@ -414,14 +419,23 @@ class FinanceController extends Controller
             userId: auth()->id()
         );
 
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Operating expense of \${$validated['amount']} recorded (Status: " . ucfirst($initialStatus) . ").",
+                'expense' => $expense,
+            ]);
+        }
+
         return back()->with('success', "Operating expense of \${$validated['amount']} recorded (Status: " . ucfirst($initialStatus) . ").");
     }
 
     public function updateExpenseStatus(Request $request, Expense $expense)
     {
-        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
-        if ($expense->tenant_id !== $tenant->id) {
-            abort(403);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        if ($expense->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized expense access attempt.');
         }
 
         $validated = $request->validate([
@@ -431,7 +445,7 @@ class FinanceController extends Controller
         $oldStatus = $expense->status;
         $expense->update([
             'status' => $validated['status'],
-            'approved_by' => auth()->id() ?? 1,
+            'approved_by' => auth()->id(),
         ]);
 
         AuditService::log(
@@ -443,6 +457,14 @@ class FinanceController extends Controller
             tenantId: $expense->tenant_id,
             userId: auth()->id()
         );
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Expense marked as " . ucfirst($validated['status']) . ".",
+                'status' => $validated['status'],
+            ]);
+        }
 
         return back()->with('success', "Expense marked as " . ucfirst($validated['status']) . ".");
     }
@@ -804,7 +826,7 @@ class FinanceController extends Controller
                 'payment_id' => $payment?->id,
                 'amount' => $validated['amount'],
                 'reason' => $validated['reason'],
-                'processed_by' => auth()->id() ?? 1,
+                'processed_by' => auth()->id(),
                 'refund_date' => now(),
             ]);
 

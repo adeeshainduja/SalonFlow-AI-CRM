@@ -115,15 +115,6 @@ class CompanyFinanceSettingsService
     }
 
     /**
-     * Get commission rate for a tenant
-     */
-    public function getCommissionRate(int $tenantId): float
-    {
-        $settings = $this->getSettings($tenantId);
-        return (float) ($settings['default_commission_rate'] ?? 30.00);
-    }
-
-    /**
      * Update and persist company finance settings
      */
     public function saveSettings(int $tenantId, array $newSettings, ?int $userId = null, ?string $reason = null): array

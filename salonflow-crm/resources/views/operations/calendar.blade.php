@@ -244,7 +244,7 @@
                 emptyBanner = `
                     <div class="p-8 text-center bg-[#F7F8FB] border-b border-[#E5E7EB]">
                         <div class="w-12 h-12 mx-auto mb-2 rounded-full bg-white border border-[#E5E7EB] flex items-center justify-center text-xl shadow-2xs">📅</div>
-                        <h3 class="text-sm font-bold text-[#111111] mb-1">No appointments scheduled for this period.</h3>
+                        <h3 class="text-sm font-bold text-[#111111] mb-1">No appointments scheduled.</h3>
                         <p class="text-xs text-[#4A4A4A] mb-3">There are no bookings on this date. Click below to add a reservation.</p>
                         <button type="button" onclick="window.openModal('quick-modal-appointment')" class="btn-primary text-xs inline-flex items-center gap-1.5">
                             + New Booking
@@ -385,7 +385,17 @@
                 `;
             });
 
+            let emptyWeekBanner = '';
+            if (weekAppointments.length === 0) {
+                emptyWeekBanner = `
+                    <div class="p-4 text-center bg-[#F7F8FB] border-b border-[#E5E7EB]">
+                        <h3 class="text-xs font-bold text-[#111111]">No appointments scheduled.</h3>
+                    </div>
+                `;
+            }
+
             container.innerHTML = `
+                ${emptyWeekBanner}
                 ${headerHtml}
                 <div class="divide-y divide-gray-100 text-xs">
                     ${rowsHtml}
