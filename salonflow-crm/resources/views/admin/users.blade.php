@@ -86,8 +86,16 @@
                                           onsubmit="return confirm('{{ ($u['raw_status'] ?? 'active') === 'active' ? 'Deactivate' : 'Activate' }} user {{ $u['name'] }}?');">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="px-2 py-1 text-[11px] rounded border {{ ($u['raw_status'] ?? 'active') === 'active' ? 'border-rose-200 text-rose-600 hover:bg-rose-50' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50' }} font-medium">
+                                        <button type="submit" class="px-2 py-1 text-[11px] rounded border {{ ($u['raw_status'] ?? 'active') === 'active' ? 'border-amber-200 text-amber-700 hover:bg-amber-50' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50' }} font-medium">
                                             {{ ($u['raw_status'] ?? 'active') === 'active' ? 'Deactivate' : 'Activate' }}
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{{ route('admin.users.destroy', $u['id']) }}" class="inline"
+                                          onsubmit="return confirm('Remove user {{ $u['name'] }} from this company? All activity logs and transactions will be preserved.');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="px-2 py-1 text-[11px] rounded border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium">
+                                            Remove
                                         </button>
                                     </form>
                                 @endif

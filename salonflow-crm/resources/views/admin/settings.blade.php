@@ -62,24 +62,21 @@
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Currency Code</label>
                         <select class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white font-mono">
-                            <option selected>USD ($) - US Dollar</option>
+                            <option selected>LKR (Rs.) - Sri Lankan Rupee</option>
+                            <option>USD ($) - US Dollar</option>
                             <option>EUR (€) - Euro</option>
                             <option>GBP (£) - British Pound</option>
-                            <option>CAD ($) - Canadian Dollar</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Timezone</label>
                         <select class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
-                            <option selected>America/New_York (EST)</option>
-                            <option>America/Chicago (CST)</option>
-                            <option>America/Los_Angeles (PST)</option>
-                            <option>Europe/London (GMT)</option>
+                            <option selected>Asia/Colombo (Sri Lanka Standard Time)</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Default VAT / Sales Tax Rate (%)</label>
-                        <input type="number" step="0.1" value="10.0" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
+                        <input type="number" step="0.1" value="0.0" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
                     </div>
                 </div>
             </div>
@@ -99,7 +96,7 @@
                     </label>
                     <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700">
                         <input type="checkbox" checked class="rounded text-navy">
-                        <span>Require card hold for high-value chemical or bridal services (>$150)</span>
+                        <span>Require advance deposit for high-value chemical or bridal services (> Rs. 15,000)</span>
                     </label>
                 </div>
             </div>
@@ -144,7 +141,7 @@
                 <h4 class="text-xs font-bold text-gray-700 uppercase tracking-wider">Telephony SIP Trunk</h4>
                 <div class="flex items-center justify-between text-xs">
                     <span class="text-gray-500">AI Phone Number:</span>
-                    <strong class="font-mono text-gray-900">+1 (555) 111-2222</strong>
+                    <strong class="font-mono text-gray-900">{{ !empty($currentTenant['phone']) ? format_phone($currentTenant['phone']) : '+94 11 234 5678' }}</strong>
                 </div>
                 <div class="flex items-center justify-between text-xs">
                     <span class="text-gray-500">Telephony Status:</span>
