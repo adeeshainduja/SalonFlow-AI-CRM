@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Models\TenantSetting;
 use App\Models\User;
 use App\Services\AuditService;
+use App\Services\CompanyFinanceSettingsService;
 use App\Services\DemoDataProvider;
 use App\Services\TenantContext;
 use Illuminate\Http\Request;
@@ -418,5 +419,100 @@ class AdminController extends Controller
         );
 
         return back()->with('success', 'Salon settings updated successfully.');
+    }
+
+    public function financeSettings(Request $request, CompanyFinanceSettingsService $financeService)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $settings = $financeService->getSettings($tenantId);
+
+        return view('admin.finance-settings', array_merge($ctx, compact('settings')));
+    }
+
+    public function updateFinanceSettings(Request $request, CompanyFinanceSettingsService $financeService)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $validated = $request->validate([
+            // General
+            'currency' => ['required', 'string', 'max:10'],
+            'financial_year_start' => ['required', 'integer', 'between:1,12'],
+            'default_tax_rate' => ['required', 'numeric', 'min:0', 'max:100'],
+            'tax_inclusive_pricing' => ['nullable', 'boolean'],
+            'invoice_prefix' => ['required', 'string', 'max:20'],
+            'payment_terms_days' => ['required', 'integer', 'min:0'],
+            'decimal_precision' => ['required', 'integer', 'between:0,4'],
+            'rounding_policy' => ['required', 'string'],
+            'default_payment_status' => ['required', 'string'],
+            'expense_approval_threshold' => ['required', 'numeric', 'min:0'],
+
+            // Commission
+            'commission_enabled' => ['nullable', 'boolean'],
+            'default_commission_method' => ['required', 'string'],
+            'default_commission_rate' => ['required', 'numeric', 'min:0', 'max:100'],
+            'commission_calculation_basis' => ['required', 'string'],
+            'commission_trigger' => ['required', 'string'],
+            'commission_approval_required' => ['nullable', 'boolean'],
+            'commission_payout_frequency' => ['required', 'string'],
+            'refund_adjustment_policy' => ['required', 'string'],
+            'treatment_of_discounts' => ['required', 'string'],
+            'treatment_of_charges' => ['required', 'string'],
+            'treatment_of_taxes' => ['required', 'string'],
+            'treatment_of_tips' => ['required', 'string'],
+            'treatment_of_packages' => ['required', 'string'],
+
+            // Payroll
+            'payroll_method' => ['required', 'string'],
+            'payroll_frequency' => ['required', 'string'],
+            'default_salary_type' => ['required', 'string'],
+            'attendance_required' => ['nullable', 'boolean'],
+            'working_days_per_month' => ['required', 'integer', 'min:1', 'max:31'],
+            'overtime_multiplier' => ['required', 'numeric', 'min:1'],
+            'standard_monthly_base' => ['required', 'numeric', 'min:0'],
+            'standard_allowance' => ['required', 'numeric', 'min:0'],
+            'standard_deduction' => ['required', 'numeric', 'min:0'],
+            'include_paid_commissions' => ['nullable', 'boolean'],
+
+            // Profit Calculation
+            'revenue_recognition_basis' => ['required', 'string'],
+            'cogs_method' => ['required', 'string'],
+            'service_consumable_cost_treatment' => ['required', 'string'],
+            'operational_expense_allocation' => ['required', 'string'],
+            'labor_cost_treatment' => ['required', 'string'],
+            'refund_profit_treatment' => ['required', 'string'],
+            'tax_profit_treatment' => ['required', 'string'],
+
+            // Permissions
+            'role_approve_discounts' => ['required', 'string'],
+            'role_override_prices' => ['required', 'string'],
+            'role_edit_commissions' => ['required', 'string'],
+            'role_approve_refunds' => ['required', 'string'],
+            'role_finalize_payroll' => ['required', 'string'],
+            'role_approve_expenses' => ['required', 'string'],
+            'role_change_finance_settings' => ['required', 'string'],
+
+            // Effective date & reason
+            'effective_date' => ['nullable', 'date'],
+            'change_reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $validated['commission_enabled'] = $request->boolean('commission_enabled');
+        $validated['commission_approval_required'] = $request->boolean('commission_approval_required');
+        $validated['tax_inclusive_pricing'] = $request->boolean('tax_inclusive_pricing');
+        $validated['attendance_required'] = $request->boolean('attendance_required');
+        $validated['include_paid_commissions'] = $request->boolean('include_paid_commissions');
+        $validated['effective_date'] = $validated['effective_date'] ?? now()->format('Y-m-d');
+
+        $financeService->saveSettings(
+            tenantId: $tenantId,
+            newSettings: $validated,
+            userId: auth()->id(),
+            reason: $validated['change_reason'] ?? 'Company Finance Settings updated'
+        );
+
+        return back()->with('success', "Company finance calculation policies successfully updated and effective from {$validated['effective_date']}.");
     }
 }

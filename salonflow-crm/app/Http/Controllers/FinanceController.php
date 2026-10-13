@@ -725,6 +725,8 @@ class FinanceController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
+        $financeSettings = $this->financeService->getSettings($tenantId);
+
         $dbRefunds = Refund::where('tenant_id', $tenantId)
             ->with(['sale.customer', 'payment', 'processor'])
             ->latest('refund_date')
@@ -745,7 +747,15 @@ class FinanceController extends Controller
             ];
         })->toArray();
 
-        return view('finance.refunds', array_merge($ctx, compact('refunds')));
+        $totalRefundAmount = collect($refunds)->sum('amount');
+        $recentSales = Sale::where('tenant_id', $tenantId)
+            ->whereIn('payment_status', ['paid', 'partially_refunded'])
+            ->with(['customer', 'payments'])
+            ->latest()
+            ->limit(50)
+            ->get();
+
+        return view('finance.refunds', array_merge($ctx, compact('refunds', 'financeSettings', 'totalRefundAmount', 'recentSales')));
     }
 
     public function storeRefund(Request $request)
