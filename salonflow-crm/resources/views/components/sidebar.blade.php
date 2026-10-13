@@ -3,6 +3,18 @@
 @php
     $tenant = $currentTenant ?? \App\Services\DemoDataProvider::getCurrentTenant();
     $currentRoute = request()->route() ? request()->route()->getName() : '';
+    $tenantId = is_array($tenant) ? ($tenant['id'] ?? 1) : ($tenant->id ?? 1);
+
+    // Resolve public booking website URL from current company configuration
+    $customWebsiteSetting = \App\Models\TenantSetting::where('tenant_id', $tenantId)
+        ->whereIn('key', ['custom_website_url', 'website_url', 'booking_website_url'])
+        ->whereNotNull('value')
+        ->where('value', '!=', '')
+        ->value('value');
+
+    $portalUrl = !empty($customWebsiteSetting)
+        ? $customWebsiteSetting
+        : route('booking.index', ['tenant_id' => $tenantId]);
 @endphp
 
 <!-- Sidebar Backdrop for Mobile -->
@@ -267,11 +279,17 @@
                 <a href="{{ route('admin.activity-log') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.activity-log') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="activity" class="w-3.5 h-3.5 opacity-80" /> Activity Log
                 </a>
-                <a href="{{ route('admin.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.settings') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                <a href="{{ route('admin.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.settings') && !request()->routeIs('admin.website-settings') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="settings" class="w-3.5 h-3.5 opacity-80" /> Settings
                 </a>
-                <a href="{{ route('admin.finance-settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.finance-settings') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
-                    <x-icon name="dollar" class="w-3.5 h-3.5 opacity-80" /> Finance Settings
+                <a href="{{ route('admin.website-settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.website-settings*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="globe" class="w-3.5 h-3.5 opacity-80" /> Website Settings
+                </a>
+                <a href="{{ $portalUrl }}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between px-3 py-1.5 rounded-md text-xs text-gray-300 hover:text-white hover:bg-white/10 transition-all group">
+                    <span class="flex items-center gap-2.5">
+                        <x-icon name="external-link" class="w-3.5 h-3.5 opacity-80 group-hover:text-indigo-300" /> Client Portal
+                    </span>
+                    <x-icon name="external-link" class="w-3 h-3 text-gray-400 group-hover:text-white opacity-70" />
                 </a>
             </div>
         </div>
@@ -290,15 +308,6 @@
             <span class="text-[10px] bg-amber-400/20 text-amber-300 border border-amber-400/30 px-1 py-0.2 rounded font-mono">ROOT</span>
         </a>
         @endif
-
-        <a href="{{ route('booking.index') }}" target="_blank"
-           class="flex items-center justify-between px-3 py-1.5 rounded-md text-xs text-emerald-200/90 hover:text-emerald-100 hover:bg-white/5 transition-colors">
-            <span class="flex items-center gap-2">
-                <x-icon name="calendar" class="w-3.5 h-3.5 text-emerald-300" />
-                Client Portal
-            </span>
-            <span class="text-[10px] bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 px-1 py-0.2 rounded font-mono">WEB</span>
-        </a>
 
         <form method="POST" action="{{ route('logout') }}" onsubmit="event.preventDefault(); window.showToast('Demo session logged out.', 'info');">
             @csrf

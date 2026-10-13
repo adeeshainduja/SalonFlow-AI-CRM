@@ -169,6 +169,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::post('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
     Route::get('/settings/finance', [AdminController::class, 'financeSettings'])->name('finance-settings');
     Route::post('/settings/finance', [AdminController::class, 'updateFinanceSettings'])->name('finance-settings.update');
+    Route::get('/settings/website', [AdminController::class, 'websiteSettings'])->name('website-settings');
+    Route::post('/settings/website', [AdminController::class, 'updateWebsiteSettings'])->name('website-settings.update');
 });
 
 // Platform Super Admin Routes
