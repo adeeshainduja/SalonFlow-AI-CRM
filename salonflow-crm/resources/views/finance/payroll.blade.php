@@ -6,9 +6,12 @@
             <button type="button" onclick="window.exportTableToCSV('payroll-table', 'payroll-october.csv')" class="btn-secondary text-xs">
                 <x-icon name="download" class="w-3.5 h-3.5" /> Export Payroll Sheet
             </button>
-            <button type="button" onclick="window.showToast('Payroll run finalized & sent for direct deposit!', 'success')" class="btn-primary text-xs">
-                Run Payroll Batch
-            </button>
+            <form method="POST" action="{{ route('finance.payroll.run') }}" class="inline" onsubmit="return confirm('Finalize and process this payroll batch for active staff?');">
+                @csrf
+                <button type="submit" class="btn-primary text-xs">
+                    Run Payroll Batch
+                </button>
+            </form>
         </x-slot>
     </x-page-header>
 

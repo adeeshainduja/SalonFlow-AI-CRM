@@ -60,26 +60,27 @@
 
     <!-- New Refund Modal -->
     <x-modal id="new-refund-modal" title="Initiate Transaction Refund" maxWidth="max-w-md" subtitle="Process reverse refund or store credit">
-        <form onsubmit="event.preventDefault(); window.closeModal('new-refund-modal'); window.showToast('Refund processed successfully!', 'success');" class="space-y-3">
+        <form method="POST" action="{{ route('finance.refunds.store') }}" class="space-y-3">
+            @csrf
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Original Invoice #</label>
-                <input type="text" placeholder="INV-2026-0891" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
+                <input type="text" name="invoice_number" placeholder="INV-2026-1001" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Refund Amount ($)</label>
-                <input type="number" step="0.01" placeholder="45.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                <input type="number" step="0.01" name="amount" placeholder="45.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Return Method</label>
-                <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                    <option>Original Credit Card (Automatic)</option>
-                    <option>Store Credit (Salon Points Balance)</option>
-                    <option>Cash from Drawer</option>
+                <select name="payment_method" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    <option value="Card">Original Credit Card</option>
+                    <option value="Store Credit">Store Credit (Salon Points Balance)</option>
+                    <option value="Cash">Cash from Drawer</option>
                 </select>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Reason for Adjustment</label>
-                <textarea rows="2" placeholder="e.g. Returned unopened serum, booking deposit refund..." class="w-full text-xs border border-gray-300 rounded-lg p-2" required></textarea>
+                <textarea name="reason" rows="2" placeholder="e.g. Returned unopened serum, booking deposit refund..." class="w-full text-xs border border-gray-300 rounded-lg p-2" required></textarea>
             </div>
             <div class="pt-2 flex justify-end gap-2">
                 <button type="button" onclick="window.closeModal('new-refund-modal')" class="btn-secondary text-xs">Cancel</button>

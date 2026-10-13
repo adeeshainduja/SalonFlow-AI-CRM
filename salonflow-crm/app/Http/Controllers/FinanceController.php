@@ -2,97 +2,824 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
+use App\Models\Commission;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
+use App\Models\Payment;
+use App\Models\PayrollItem;
+use App\Models\PayrollRun;
+use App\Models\Refund;
+use App\Models\Sale;
+use App\Models\SaleItem;
+use App\Models\Staff;
+use App\Models\Tenant;
+use App\Services\AuditService;
+use App\Services\CommissionCalculationService;
+use App\Services\CompanyFinanceSettingsService;
 use App\Services\DemoDataProvider;
+use App\Services\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class FinanceController extends Controller
 {
+    public function __construct(
+        protected CompanyFinanceSettingsService $financeService = new CompanyFinanceSettingsService(),
+        protected CommissionCalculationService $commissionService = new CommissionCalculationService()
+    ) {}
     protected function getContext(Request $request): array
     {
-        $tenantId = $request->query('tenant_id', 1);
-        $currentTenant = DemoDataProvider::getCurrentTenant($tenantId);
-        $branches = DemoDataProvider::getBranches($currentTenant['id']);
-        $currentBranch = $branches[0];
+        $tenant = TenantContext::getTenant();
+
+        if (!$tenant) {
+            $tenantId = $request->query('tenant_id', 1);
+            $tenant = Tenant::find($tenantId) ?? Tenant::first();
+            if ($tenant) {
+                TenantContext::setTenant($tenant);
+            }
+        }
+
+        if ($tenant) {
+            $currentTenant = [
+                'id' => $tenant->id,
+                'slug' => $tenant->name,
+                'name' => $tenant->business_name,
+                'domain' => $tenant->name . '.salonflow.io',
+                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
+                'currency_code' => $tenant->currency,
+                'timezone' => $tenant->timezone,
+                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
+                'email' => $tenant->email,
+                'address' => $tenant->address ?? '',
+                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+                'branches_count' => $tenant->branches()->count(),
+                'status' => $tenant->status,
+                'created_at' => $tenant->created_at->format('Y-m-d'),
+            ];
+
+            $branches = $tenant->branches()->get()->map(function ($b) {
+                return [
+                    'id' => $b->id,
+                    'tenant_id' => $b->tenant_id,
+                    'name' => $b->name,
+                    'code' => 'BR-' . $b->id,
+                    'address' => $b->address ?? '',
+                    'phone' => $b->phone ?? '',
+                    'email' => $b->email ?? '',
+                    'is_main' => (bool) $b->is_main_branch,
+                    'staff_count' => $b->staff()->count(),
+                    'chairs' => 8,
+                    'status' => $b->status,
+                    'hours' => '08:30 AM - 08:30 PM',
+                ];
+            })->toArray();
+
+            if (empty($branches)) {
+                $branches = DemoDataProvider::getBranches($tenant->id);
+            }
+        } else {
+            $currentTenant = DemoDataProvider::getCurrentTenant(1);
+            $branches = DemoDataProvider::getBranches(1);
+        }
+
+        $activeBranchId = session('active_branch_id');
+        $currentBranch = null;
+        if ($activeBranchId) {
+            foreach ($branches as $b) {
+                if ($b['id'] == $activeBranchId) {
+                    $currentBranch = $b;
+                    break;
+                }
+            }
+        }
+        if (!$currentBranch) {
+            $currentBranch = $branches[0] ?? ['id' => 1, 'name' => 'Main Branch'];
+        }
 
         return compact('currentTenant', 'branches', 'currentBranch');
+    }
+
+    protected function applyDateFilter($query, Request $request, string $dateColumn = 'created_at')
+    {
+        $range = $request->query('range', 'this_month');
+        return match ($range) {
+            'today' => $query->whereDate($dateColumn, now()->toDateString()),
+            'yesterday' => $query->whereDate($dateColumn, now()->subDay()->toDateString()),
+            'this_week' => $query->whereBetween($dateColumn, [now()->startOfWeek(), now()->endOfWeek()]),
+            'this_month' => $query->whereBetween($dateColumn, [now()->startOfMonth(), now()->endOfMonth()]),
+            'custom' => ($request->filled('start_date') && $request->filled('end_date'))
+                ? $query->whereBetween($dateColumn, [$request->query('start_date'), $request->query('end_date')])
+                : $query,
+            'all' => $query,
+            default => $query->whereBetween($dateColumn, [now()->startOfMonth(), now()->endOfMonth()]),
+        };
     }
 
     public function overview(Request $request)
     {
         $ctx = $this->getContext($request);
-        $sales = DemoDataProvider::getSales();
-        $expenses = DemoDataProvider::getExpenses();
+        $tenantId = $ctx['currentTenant']['id'];
+        $branchFilter = $request->query('branch_id');
+        $range = $request->query('range', 'this_month');
+
+        $financeSettings = $this->financeService->getSettings($tenantId);
+
+        // Base sales query
+        $salesQuery = Sale::where('tenant_id', $tenantId);
+        if ($branchFilter) {
+            $salesQuery->where('branch_id', $branchFilter);
+        }
+        $salesQuery = $this->applyDateFilter($salesQuery, $request, 'sale_date');
+
+        // Total revenue
+        $totalRevenue = (float) (clone $salesQuery)->where('status', 'completed')->sum('total_amount');
+
+        // Filtered sale IDs
+        $filteredSaleIds = (clone $salesQuery)->pluck('id');
+
+        // Payments query
+        $paymentsQuery = Payment::where('tenant_id', $tenantId);
+        if ($filteredSaleIds->isNotEmpty()) {
+            $paymentsQuery->whereIn('sale_id', $filteredSaleIds);
+        } else {
+            $paymentsQuery = $this->applyDateFilter($paymentsQuery, $request, 'payment_date');
+        }
+        $collectedPayments = (float) (clone $paymentsQuery)->sum('amount');
+
+        // Outstanding receivables
+        $outstandingReceivables = (float) (clone $salesQuery)
+            ->whereIn('payment_status', ['unpaid', 'partially_paid'])
+            ->selectRaw('COALESCE(SUM(total_amount - paid_amount), 0) as balance')
+            ->value('balance');
+
+        // Expenses query
+        $expensesQuery = Expense::where('tenant_id', $tenantId);
+        if ($branchFilter) {
+            $expensesQuery->where('branch_id', $branchFilter);
+        }
+        $expensesQuery = $this->applyDateFilter($expensesQuery, $request, 'expense_date');
+        $totalExpenses = (float) (clone $expensesQuery)->sum('amount');
+
+        // COGS (estimated from product sale items or direct catalog costs)
+        $cogs = 0.0;
+        if ($filteredSaleIds->isNotEmpty()) {
+            $cogs = (float) SaleItem::whereIn('sale_id', $filteredSaleIds)
+                ->where('item_type', 'product')
+                ->sum('subtotal') * 0.40;
+        }
+
+        // Staff commissions
+        $commissionsQuery = Commission::where('tenant_id', $tenantId);
+        if ($filteredSaleIds->isNotEmpty()) {
+            $commissionsQuery->whereIn('sale_id', $filteredSaleIds);
+        }
+        $commissionExpense = (float) (clone $commissionsQuery)->sum('total_commission');
+
+        // Payroll expense
+        $payrollRunsQuery = PayrollRun::where('tenant_id', $tenantId)->whereIn('status', ['approved', 'finalized', 'paid']);
+        $payrollRunsQuery = $this->applyDateFilter($payrollRunsQuery, $request, 'period_end');
+        $payrollExpense = (float) (clone $payrollRunsQuery)->sum('total_net');
+
+        // Refunds query
+        $refundsQuery = Refund::where('tenant_id', $tenantId);
+        $refundsQuery = $this->applyDateFilter($refundsQuery, $request, 'refund_date');
+        $refundsTotal = (float) (clone $refundsQuery)->sum('amount');
+
+        // Net Operating Profit
+        $netProfit = $totalRevenue - ($totalExpenses + $cogs + $commissionExpense + $refundsTotal);
+
+        // Cash vs Card breakdown
+        $cashDrawer = (float) (clone $paymentsQuery)->where('payment_method', 'Cash')->sum('amount');
+        $cardTotal = (float) (clone $paymentsQuery)->whereIn('payment_method', ['Card', 'credit_card', 'debit_card'])->sum('amount');
 
         $metrics = [
-            'total_revenue' => 4850.00,
-            'total_expenses' => 1640.00,
-            'net_profit' => 3210.00,
-            'cash_drawer' => 1370.00,
-            'card_total' => 3480.00,
-            'uncollected' => 0.00,
+            'total_revenue' => $totalRevenue,
+            'collected_payments' => $collectedPayments,
+            'outstanding_receivables' => $outstandingReceivables,
+            'total_expenses' => $totalExpenses,
+            'cogs' => $cogs,
+            'commission_expense' => $commissionExpense,
+            'payroll_expense' => $payrollExpense,
+            'refunds_total' => $refundsTotal,
+            'net_profit' => $netProfit,
+            'cash_drawer' => $cashDrawer,
+            'card_total' => $cardTotal,
+            'company_default_commission' => $financeSettings['default_commission_rate'] ?? 25.0,
+            'currency' => $financeSettings['currency'] ?? 'USD',
         ];
 
-        return view('finance.overview', array_merge($ctx, compact('sales', 'expenses', 'metrics')));
+        // Sales table
+        $dbSales = (clone $salesQuery)->with(['customer', 'payments', 'items'])->latest('sale_date')->take(10)->get();
+        $sales = $dbSales->map(function ($s) {
+            return [
+                'id' => $s->id,
+                'invoice_no' => $s->invoice_number,
+                'customer' => $s->customer?->full_name ?? 'Walk-in Guest',
+                'total' => (float) $s->total_amount,
+                'payment_method' => $s->payments->pluck('payment_method')->unique()->implode(', ') ?: 'Cash',
+                'status' => ucfirst($s->status),
+            ];
+        })->toArray();
+
+        // Expenses table
+        $dbExpenses = (clone $expensesQuery)->with(['category', 'branch'])->latest('expense_date')->take(10)->get();
+        $expenses = $dbExpenses->map(function ($e) {
+            return [
+                'id' => $e->id,
+                'title' => $e->description ?: ($e->category?->name ?? 'Operating Expense'),
+                'category' => $e->category?->name ?? 'Supplies',
+                'vendor' => 'Authorized Vendor',
+                'branch' => $e->branch?->name ?? 'Main Branch',
+                'date' => $e->expense_date?->format('Y-m-d') ?? now()->format('Y-m-d'),
+                'amount' => (float) $e->amount,
+                'status' => ucfirst($e->status ?? 'Approved'),
+                'receipt' => $e->receipt_path,
+            ];
+        })->toArray();
+
+        // Branch Performance
+        $branchPerformance = Branch::where('tenant_id', $tenantId)->get()->map(function ($b) use ($salesQuery) {
+            $branchSales = Sale::where('tenant_id', $b->tenant_id)->where('branch_id', $b->id)->where('status', 'completed')->sum('total_amount');
+            return [
+                'name' => $b->name,
+                'sales_count' => Sale::where('tenant_id', $b->tenant_id)->where('branch_id', $b->id)->count(),
+                'revenue' => (float) $branchSales,
+            ];
+        })->toArray();
+
+        // Sales by Service & Product
+        $salesByService = SaleItem::where('tenant_id', $tenantId)
+            ->where('item_type', 'service')
+            ->select('name', DB::raw('SUM(total_amount) as revenue'), DB::raw('COUNT(*) as volume'))
+            ->groupBy('name')
+            ->orderByDesc('revenue')
+            ->take(5)
+            ->get()
+            ->toArray();
+
+        $salesByProduct = SaleItem::where('tenant_id', $tenantId)
+            ->where('item_type', 'product')
+            ->select('name', DB::raw('SUM(total_amount) as revenue'), DB::raw('COUNT(*) as volume'))
+            ->groupBy('name')
+            ->orderByDesc('revenue')
+            ->take(5)
+            ->get()
+            ->toArray();
+
+        return view('finance.overview', array_merge($ctx, compact(
+            'sales', 'expenses', 'metrics', 'branchPerformance', 'salesByService', 'salesByProduct', 'range', 'branchFilter'
+        )));
     }
 
     public function sales(Request $request)
     {
         $ctx = $this->getContext($request);
-        $sales = DemoDataProvider::getSales();
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $dbSales = Sale::where('tenant_id', $tenantId)
+            ->with(['customer', 'payments', 'items', 'cashier'])
+            ->latest('sale_date')
+            ->get();
+
+        $sales = $dbSales->map(function ($s) {
+            $itemsSummary = $s->items->map(fn($it) => ($it->stylist_name ? "{$it->name} ({$it->stylist_name})" : $it->name))->implode(', ');
+            return [
+                'id' => $s->id,
+                'invoice_no' => $s->invoice_number,
+                'customer' => $s->customer?->full_name ?? 'Walk-in Guest',
+                'customer_phone' => $s->customer?->phone ?? 'N/A',
+                'items_summary' => $itemsSummary ?: 'Salon Services & Products',
+                'subtotal' => (float) $s->subtotal,
+                'discount' => (float) $s->discount_amount,
+                'tax' => (float) $s->tax_amount,
+                'total' => (float) $s->total_amount,
+                'paid_amount' => (float) $s->paid_amount,
+                'outstanding' => max(0, (float) $s->total_amount - (float) $s->paid_amount),
+                'payment_method' => $s->payments->pluck('payment_method')->unique()->implode(', ') ?: 'Cash',
+                'payment_status' => ucfirst(str_replace('_', ' ', $s->payment_status ?? 'paid')),
+                'status' => ucfirst($s->status),
+                'date' => $s->sale_date?->format('Y-m-d H:i') ?? $s->created_at->format('Y-m-d H:i'),
+                'cashier' => $s->cashier?->name ?? 'Front Desk',
+                'items' => $s->items->map(fn($it) => [
+                    'name' => $it->name,
+                    'type' => $it->item_type,
+                    'stylist' => $it->stylist_name,
+                    'quantity' => $it->quantity,
+                    'price' => (float) $it->unit_price,
+                    'total' => (float) $it->total_amount,
+                ])->toArray(),
+                'payments' => $s->payments->map(fn($p) => [
+                    'method' => $p->payment_method,
+                    'amount' => (float) $p->amount,
+                    'date' => $p->payment_date?->format('Y-m-d H:i') ?? '',
+                ])->toArray(),
+            ];
+        })->toArray();
 
         return view('finance.sales', array_merge($ctx, compact('sales')));
-    }
-
-    public function payroll(Request $request)
-    {
-        $ctx = $this->getContext($request);
-        $staff = DemoDataProvider::getStaff($ctx['currentTenant']['id']);
-
-        $payrollPeriod = 'Oct 01, 2026 - Oct 15, 2026';
-        $payrollList = [
-            ['staff' => 'Elena Rostova', 'role' => 'Master Stylist', 'base' => 1800.00, 'commissions' => 1240.00, 'bonuses' => 200.00, 'deductions' => 150.00, 'net' => 3090.00, 'status' => 'Pending Review'],
-            ['staff' => 'Marcus Vance', 'role' => 'Senior Colorist', 'base' => 1600.00, 'commissions' => 980.00, 'bonuses' => 150.00, 'deductions' => 120.00, 'net' => 2610.00, 'status' => 'Pending Review'],
-            ['staff' => 'Chloe Bennett', 'role' => 'Lead Esthetician', 'base' => 1500.00, 'commissions' => 840.00, 'bonuses' => 100.00, 'deductions' => 110.00, 'net' => 2330.00, 'status' => 'Pending Review'],
-            ['staff' => 'Liam Chen', 'role' => 'Nail Artisan', 'base' => 1400.00, 'commissions' => 620.00, 'bonuses' => 50.00, 'deductions' => 95.00, 'net' => 1975.00, 'status' => 'Pending Review'],
-            ['staff' => 'David Miller', 'role' => 'Barber', 'base' => 1400.00, 'commissions' => 450.00, 'bonuses' => 0.00, 'deductions' => 80.00, 'net' => 1770.00, 'status' => 'Pending Review'],
-        ];
-
-        return view('finance.payroll', array_merge($ctx, compact('staff', 'payrollPeriod', 'payrollList')));
     }
 
     public function expenses(Request $request)
     {
         $ctx = $this->getContext($request);
-        $expenses = DemoDataProvider::getExpenses();
+        $tenantId = $ctx['currentTenant']['id'];
 
-        return view('finance.expenses', array_merge($ctx, compact('expenses')));
+        $dbExpenses = Expense::where('tenant_id', $tenantId)
+            ->with(['category', 'branch', 'approver'])
+            ->latest('expense_date')
+            ->get();
+
+        $expenses = $dbExpenses->map(function ($e) {
+            return [
+                'id' => $e->id,
+                'title' => $e->description ?: ($e->category?->name ?? 'Operating Expense'),
+                'category' => $e->category?->name ?? 'General Supplies',
+                'vendor' => 'Direct Vendor',
+                'branch' => $e->branch?->name ?? 'Main Branch',
+                'date' => $e->expense_date?->format('Y-m-d') ?? now()->format('Y-m-d'),
+                'amount' => (float) $e->amount,
+                'payment_method' => $e->payment_method ?? 'Cash',
+                'recorded_by' => $e->approver?->name ?? 'Manager',
+                'status' => ucfirst($e->status ?? 'Approved'),
+                'raw_status' => strtolower($e->status ?? 'approved'),
+                'receipt' => $e->receipt_path,
+            ];
+        })->toArray();
+
+        $categories = ExpenseCategory::where('tenant_id', $tenantId)->get();
+
+        return view('finance.expenses', array_merge($ctx, compact('expenses', 'categories')));
+    }
+
+    public function storeExpense(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $financeSettings = $this->financeService->getSettings($tenantId);
+
+        $validated = $request->validate([
+            'description' => ['required', 'string', 'max:500'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'category_id' => ['nullable', 'exists:expense_categories,id'],
+            'payment_method' => ['required', 'string', 'max:50'],
+            'expense_date' => ['required', 'date'],
+            'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'], // 5MB limit
+        ]);
+
+        if (empty($validated['category_id'])) {
+            $cat = ExpenseCategory::firstOrCreate(
+                ['tenant_id' => $tenantId, 'name' => 'General Salon Supplies'],
+                ['description' => 'Standard operating expenses', 'is_active' => true]
+            );
+            $validated['category_id'] = $cat->id;
+        }
+
+        $receiptPath = null;
+        if ($request->hasFile('receipt')) {
+            $receiptPath = $request->file('receipt')->store("tenants/{$tenantId}/receipts", 'public');
+        }
+
+        $threshold = (float) ($financeSettings['expense_approval_threshold'] ?? 250.00);
+        $initialStatus = ((float) $validated['amount'] <= $threshold) ? 'approved' : 'submitted';
+
+        $expense = Expense::create([
+            'tenant_id' => $tenantId,
+            'branch_id' => $ctx['currentBranch']['id'] ?? 1,
+            'expense_category_id' => $validated['category_id'],
+            'amount' => $validated['amount'],
+            'payment_method' => $validated['payment_method'],
+            'expense_date' => $validated['expense_date'],
+            'description' => $validated['description'],
+            'receipt_path' => $receiptPath,
+            'status' => $initialStatus,
+            'approved_by' => auth()->id() ?? 1,
+        ]);
+
+        AuditService::log(
+            action: 'expense_logged',
+            entityType: 'Expense',
+            entityId: $expense->id,
+            oldValues: null,
+            newValues: $expense->toArray(),
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Operating expense of \${$validated['amount']} recorded (Status: " . ucfirst($initialStatus) . ").");
+    }
+
+    public function updateExpenseStatus(Request $request, Expense $expense)
+    {
+        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
+        if ($expense->tenant_id !== $tenant->id) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:approved,paid,rejected,cancelled'],
+        ]);
+
+        $oldStatus = $expense->status;
+        $expense->update([
+            'status' => $validated['status'],
+            'approved_by' => auth()->id() ?? 1,
+        ]);
+
+        AuditService::log(
+            action: 'expense_status_updated',
+            entityType: 'Expense',
+            entityId: $expense->id,
+            oldValues: ['status' => $oldStatus],
+            newValues: ['status' => $validated['status']],
+            tenantId: $expense->tenant_id,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Expense marked as " . ucfirst($validated['status']) . ".");
     }
 
     public function commissions(Request $request)
     {
         $ctx = $this->getContext($request);
-        $staff = DemoDataProvider::getStaff($ctx['currentTenant']['id']);
+        $tenantId = $ctx['currentTenant']['id'];
 
-        $rules = [
-            ['service_tier' => 'Hair Coloring & Balayage', 'commission_rate' => '35%', 'min_threshold' => '$2,000 / period', 'accelerator' => '+5% over $5,000'],
-            ['service_tier' => 'Facials & Skin Treatments', 'commission_rate' => '30%', 'min_threshold' => '$1,500 / period', 'accelerator' => '+3% over $4,000'],
-            ['service_tier' => 'Nails & Pedicures', 'commission_rate' => '28%', 'min_threshold' => '$1,000 / period', 'accelerator' => '+4% over $3,000'],
-            ['service_tier' => 'Retail Product Sales', 'commission_rate' => '15%', 'min_threshold' => '$0', 'accelerator' => '+5% over $1,000 retail'],
+        $financeSettings = $this->financeService->getSettings($tenantId);
+        $companyDefaultRate = (float) ($financeSettings['default_commission_rate'] ?? 25.0);
+        $rules = $this->commissionService->getRules($tenantId);
+
+        $dbStaff = Staff::where('tenant_id', $tenantId)->with(['commissions'])->get();
+
+        $staff = $dbStaff->map(function ($s) use ($companyDefaultRate) {
+            $assignedRate = (float) ($s->commission_rate > 0 ? $s->commission_rate : $companyDefaultRate);
+            $totalEarned = (float) $s->commissions->sum('total_commission');
+            $pending = (float) $s->commissions->where('status', 'pending')->sum('total_commission');
+            $paid = (float) $s->commissions->where('status', 'paid')->sum('total_commission');
+
+            return [
+                'id' => $s->id,
+                'name' => $s->full_name,
+                'category' => $s->job_title ?? 'Stylist',
+                'commission_rate' => $assignedRate,
+                'is_company_default' => empty($s->commission_rate) || (float) $s->commission_rate === $companyDefaultRate,
+                'total_earned' => $totalEarned,
+                'pending' => $pending,
+                'paid' => $paid,
+            ];
+        })->toArray();
+
+        // Commission metrics
+        $metrics = [
+            'total_earned' => (float) Commission::where('tenant_id', $tenantId)->sum('total_commission'),
+            'pending_approval' => (float) Commission::where('tenant_id', $tenantId)->where('status', 'pending')->sum('total_commission'),
+            'approved_for_payout' => (float) Commission::where('tenant_id', $tenantId)->where('status', 'approved')->sum('total_commission'),
+            'total_paid' => (float) Commission::where('tenant_id', $tenantId)->where('status', 'paid')->sum('total_commission'),
+            'company_default_rate' => $companyDefaultRate,
+            'rules_count' => count($rules),
         ];
 
-        return view('finance.commissions', array_merge($ctx, compact('staff', 'rules')));
+        // Recent transaction history
+        $transactions = Commission::where('tenant_id', $tenantId)
+            ->with(['staff', 'sale', 'saleItem'])
+            ->latest()
+            ->take(25)
+            ->get()
+            ->map(function ($c) {
+                return [
+                    'id' => $c->id,
+                    'staff_name' => $c->staff?->full_name ?? 'Stylist',
+                    'invoice_no' => $c->sale?->invoice_number ?? 'INV-N/A',
+                    'item_name' => $c->saleItem?->name ?? 'Salon Service',
+                    'rate' => (float) $c->rate_percentage,
+                    'fixed_amount' => (float) $c->fixed_amount,
+                    'earned' => (float) $c->total_commission,
+                    'status' => ucfirst($c->status),
+                    'raw_status' => strtolower($c->status),
+                    'date' => $c->created_at->format('Y-m-d H:i'),
+                ];
+            })->toArray();
+
+        return view('finance.commissions', array_merge($ctx, compact('staff', 'rules', 'metrics', 'transactions', 'financeSettings')));
+    }
+
+    public function storeCommissionRule(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'rule_type' => ['required', 'in:service,staff,tiered,staff_service'],
+            'target_id' => ['nullable', 'string', 'max:255'],
+            'staff_id' => ['nullable', 'exists:staff,id'],
+            'method' => ['required', 'in:percentage,fixed,tiered'],
+            'rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'fixed_amount' => ['nullable', 'numeric', 'min:0'],
+            'min_threshold' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $rules = $this->commissionService->getRules($tenantId);
+        $newId = count($rules) ? (max(array_column($rules, 'id')) + 1) : 1;
+
+        $newRule = [
+            'id' => $newId,
+            'name' => $validated['name'],
+            'rule_type' => $validated['rule_type'],
+            'target_id' => $validated['target_id'] ?? '',
+            'staff_id' => $validated['staff_id'] ?? null,
+            'method' => $validated['method'],
+            'rate' => (float) ($validated['rate'] ?? 0),
+            'fixed_amount' => (float) ($validated['fixed_amount'] ?? 0),
+            'min_threshold' => (float) ($validated['min_threshold'] ?? 0),
+            'notes' => $validated['notes'] ?? '',
+        ];
+
+        $rules[] = $newRule;
+        $this->commissionService->saveRules($tenantId, $rules);
+
+        return back()->with('success', "Commission rule '{$newRule['name']}' saved.");
+    }
+
+    public function updateCommissionStatus(Request $request, Commission $commission)
+    {
+        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
+        if ($commission->tenant_id !== $tenant->id) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:approved,paid,cancelled'],
+        ]);
+
+        $updateData = ['status' => $validated['status']];
+        if ($validated['status'] === 'approved') {
+            $updateData['approved_by'] = auth()->id() ?? 1;
+        } elseif ($validated['status'] === 'paid') {
+            $updateData['paid_at'] = now();
+        }
+
+        $commission->update($updateData);
+
+        return back()->with('success', "Commission status updated to " . ucfirst($validated['status']) . ".");
+    }
+
+    public function payoutCommissions(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $staffId = $request->input('staff_id');
+
+        $query = Commission::where('tenant_id', $tenantId)->whereIn('status', ['pending', 'approved']);
+        if ($staffId) {
+            $query->where('staff_id', $staffId);
+        }
+
+        $count = $query->count();
+        $query->update([
+            'status' => 'paid',
+            'paid_at' => now(),
+            'approved_by' => auth()->id() ?? 1,
+        ]);
+
+        return back()->with('success', "Successfully settled and marked {$count} commissions as Paid.");
+    }
+
+    public function payroll(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $financeSettings = $this->financeService->getSettings($tenantId);
+        $baseSalary = (float) ($financeSettings['standard_monthly_base'] ?? 1500.00);
+        $standardAllowance = (float) ($financeSettings['standard_allowance'] ?? 100.00);
+        $standardDeduction = (float) ($financeSettings['standard_deduction'] ?? 50.00);
+
+        $dbStaff = Staff::where('tenant_id', $tenantId)->with(['commissions'])->get();
+        $payrollPeriod = now()->startOfMonth()->format('M 01, Y') . ' - ' . now()->format('M t, Y');
+
+        $payrollList = $dbStaff->map(function ($s) use ($baseSalary, $standardAllowance, $standardDeduction) {
+            $commissions = (float) $s->commissions->where('status', '!=', 'cancelled')->sum('total_commission');
+            $gross = $baseSalary + $commissions + $standardAllowance;
+            $net = $gross - $standardDeduction;
+
+            return [
+                'id' => $s->id,
+                'staff' => $s->full_name,
+                'role' => $s->job_title ?? 'Salon Specialist',
+                'base' => $baseSalary,
+                'commissions' => $commissions,
+                'bonuses' => $standardAllowance,
+                'deductions' => $standardDeduction,
+                'gross' => $gross,
+                'net' => $net,
+                'status' => 'Ready for Review',
+            ];
+        })->toArray();
+
+        $runs = PayrollRun::where('tenant_id', $tenantId)->with(['processor'])->latest()->take(10)->get();
+
+        return view('finance.payroll', array_merge($ctx, compact('payrollPeriod', 'payrollList', 'runs', 'financeSettings')));
+    }
+
+    public function runPayroll(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $financeSettings = $this->financeService->getSettings($tenantId);
+
+        $dbStaff = Staff::where('tenant_id', $tenantId)->with(['commissions'])->get();
+
+        if ($dbStaff->isEmpty()) {
+            return back()->with('error', 'No staff found for this salon to process payroll.');
+        }
+
+        $baseSalary = (float) ($financeSettings['standard_monthly_base'] ?? 1500.00);
+        $standardAllowance = (float) ($financeSettings['standard_allowance'] ?? 100.00);
+        $standardDeduction = (float) ($financeSettings['standard_deduction'] ?? 50.00);
+
+        DB::transaction(function () use ($tenantId, $dbStaff, $baseSalary, $standardAllowance, $standardDeduction) {
+            $run = PayrollRun::create([
+                'tenant_id' => $tenantId,
+                'period_start' => now()->startOfMonth(),
+                'period_end' => now()->endOfMonth(),
+                'total_gross' => 0.00,
+                'total_net' => 0.00,
+                'total_deductions' => 0.00,
+                'status' => 'finalized',
+                'processed_by' => auth()->id() ?? 1,
+                'processed_at' => now(),
+            ]);
+
+            $totalGross = 0;
+            $totalNet = 0;
+            $totalDed = 0;
+
+            foreach ($dbStaff as $st) {
+                $comm = (float) $st->commissions->where('status', 'approved')->sum('total_commission');
+                $gross = $baseSalary + $comm + $standardAllowance;
+                $net = $gross - $standardDeduction;
+
+                PayrollItem::create([
+                    'payroll_run_id' => $run->id,
+                    'staff_id' => $st->id,
+                    'base_salary' => $baseSalary,
+                    'commission_amount' => $comm,
+                    'bonuses' => $standardAllowance,
+                    'deductions' => $standardDeduction,
+                    'net_salary' => $net,
+                    'notes' => 'Payroll calculation based on saved company policy',
+                ]);
+
+                Commission::where('staff_id', $st->id)->where('status', 'approved')->update([
+                    'status' => 'paid',
+                    'paid_at' => now(),
+                ]);
+
+                $totalGross += $gross;
+                $totalNet += $net;
+                $totalDed += $standardDeduction;
+            }
+
+            $run->update([
+                'total_gross' => $totalGross,
+                'total_net' => $totalNet,
+                'total_deductions' => $totalDed,
+            ]);
+
+            AuditService::log(
+                action: 'payroll_executed',
+                entityType: 'PayrollRun',
+                entityId: $run->id,
+                oldValues: null,
+                newValues: ['total_net' => $totalNet, 'staff_count' => $dbStaff->count()],
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+        });
+
+        return back()->with('success', 'Payroll batch run finalized and settled successfully.');
+    }
+
+    public function approvePayroll(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $runId = $request->input('payroll_run_id');
+        $run = PayrollRun::where('tenant_id', $tenantId)->findOrFail($runId);
+
+        $run->update([
+            'status' => 'paid',
+            'processed_at' => now(),
+            'processed_by' => auth()->id() ?? 1,
+        ]);
+
+        return back()->with('success', "Payroll batch for period {$run->period_start?->format('M d')} - {$run->period_end?->format('M d')} marked as Approved & Paid.");
     }
 
     public function refunds(Request $request)
     {
         $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
 
-        $refunds = [
-            ['id' => 1, 'refund_no' => 'REF-2026-004', 'invoice_no' => 'INV-2026-0812', 'customer' => 'Amanda Brooks', 'amount' => 48.00, 'reason' => 'Product unopened return (Allergy to fragrance)', 'payment_method' => 'Original Card', 'processed_by' => 'Alice Alpha', 'status' => 'Completed', 'date' => '2026-10-08'],
-            ['id' => 2, 'refund_no' => 'REF-2026-003', 'invoice_no' => 'INV-2026-0795', 'customer' => 'Rachel Green', 'amount' => 35.00, 'reason' => 'Service satisfaction guarantee adjustment', 'payment_method' => 'Store Credit', 'processed_by' => 'Alice Alpha', 'status' => 'Completed', 'date' => '2026-10-04'],
-            ['id' => 3, 'refund_no' => 'REF-2026-005', 'invoice_no' => 'INV-2026-0880', 'customer' => 'Victoria Hayes', 'amount' => 65.00, 'reason' => 'Deposit refund for rescheduled wedding trial', 'payment_method' => 'Pending Card', 'processed_by' => 'Alice Alpha', 'status' => 'Pending Approval', 'date' => '2026-10-11'],
-        ];
+        $dbRefunds = Refund::where('tenant_id', $tenantId)
+            ->with(['sale.customer', 'payment', 'processor'])
+            ->latest('refund_date')
+            ->get();
+
+        $refunds = $dbRefunds->map(function ($r) {
+            return [
+                'id' => $r->id,
+                'refund_no' => 'REF-' . str_pad($r->id, 5, '0', STR_PAD_LEFT),
+                'invoice_no' => $r->sale?->invoice_number ?? 'INV-N/A',
+                'customer' => $r->sale?->customer?->full_name ?? 'Walk-in Guest',
+                'amount' => (float) $r->amount,
+                'reason' => $r->reason ?? 'Customer return / adjustment',
+                'payment_method' => $r->payment?->payment_method ?? 'Original Tender',
+                'processed_by' => $r->processor?->name ?? 'Front Desk',
+                'status' => 'Completed',
+                'date' => $r->refund_date?->format('Y-m-d') ?? now()->format('Y-m-d'),
+            ];
+        })->toArray();
 
         return view('finance.refunds', array_merge($ctx, compact('refunds')));
+    }
+
+    public function storeRefund(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $financeSettings = $this->financeService->getSettings($tenantId);
+
+        $validated = $request->validate([
+            'invoice_number' => ['required', 'string'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'payment_method' => ['required', 'string'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $sale = Sale::where('tenant_id', $tenantId)
+            ->where('invoice_number', trim($validated['invoice_number']))
+            ->with(['payments', 'refunds', 'commissions'])
+            ->first();
+
+        if (!$sale) {
+            return back()->with('error', "Invoice '{$validated['invoice_number']}' not found for this salon.");
+        }
+
+        $totalPaid = (float) $sale->payments->sum('amount');
+        $alreadyRefunded = (float) $sale->refunds->sum('amount');
+        $eligibleRefund = max(0.0, $totalPaid - $alreadyRefunded);
+
+        if ((float) $validated['amount'] > $eligibleRefund) {
+            return back()->with('error', "Refund of \${$validated['amount']} exceeds maximum eligible balance of \${$eligibleRefund} on this invoice.");
+        }
+
+        DB::transaction(function () use ($tenantId, $sale, $validated, $alreadyRefunded, $financeSettings) {
+            $payment = $sale->payments->first();
+
+            $refund = Refund::create([
+                'tenant_id' => $tenantId,
+                'sale_id' => $sale->id,
+                'payment_id' => $payment?->id,
+                'amount' => $validated['amount'],
+                'reason' => $validated['reason'],
+                'processed_by' => auth()->id() ?? 1,
+                'refund_date' => now(),
+            ]);
+
+            $newTotalRefunded = $alreadyRefunded + (float) $validated['amount'];
+            if ($newTotalRefunded >= (float) $sale->total_amount) {
+                $sale->payment_status = 'refunded';
+            } else {
+                $sale->payment_status = 'partially_refunded';
+            }
+            $sale->save();
+
+            // Commission Clawback adjustment if configured by company
+            $clawbackPolicy = $financeSettings['refund_adjustment_policy'] ?? 'clawback_full';
+            if ($clawbackPolicy !== 'no_clawback') {
+                foreach ($sale->commissions as $comm) {
+                    if ($comm->status !== 'paid') {
+                        $comm->update(['status' => 'cancelled']);
+                    }
+                }
+            }
+
+            AuditService::log(
+                action: 'refund_processed',
+                entityType: 'Refund',
+                entityId: $refund->id,
+                oldValues: ['previous_refunded' => $alreadyRefunded],
+                newValues: ['refund_amount' => $validated['amount'], 'status' => $sale->payment_status],
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+        });
+
+        return back()->with('success', "Refund of \${$validated['amount']} for invoice '{$sale->invoice_number}' recorded successfully.");
     }
 }
