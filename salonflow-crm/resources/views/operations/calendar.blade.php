@@ -180,7 +180,7 @@
                         class="w-full btn-primary text-xs justify-center">
                     Send to POS Checkout
                 </button>
-                <button type="button" onclick="window.closeModal('appointment-detail-modal'); window.showToast('Appointment rescheduled demo', 'info');"
+                <button type="button" onclick="window.closeModal('appointment-detail-modal'); window.showToast('Appointment reschedule request opened.', 'info');"
                         class="w-full text-center text-xs text-gray-500 hover:text-gray-700 py-1">
                     Reschedule Appointment
                 </button>

@@ -9,7 +9,6 @@ use App\Models\Service;
 use App\Models\Staff;
 use App\Models\Tenant;
 use App\Services\BookingService;
-use App\Services\DemoDataProvider;
 use App\Services\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -56,10 +55,14 @@ class BookingPortalController extends Controller
                 'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
             ];
         } else {
-            $tenantData = DemoDataProvider::getCurrentTenant(1);
-            $branches = DemoDataProvider::getBranches(1);
-            $services = DemoDataProvider::getServices();
-            $staff = DemoDataProvider::getStaff(1);
+            $tenantData = [
+                'id' => null,
+                'name' => 'SalonFlow Booking',
+                'currency' => '$',
+            ];
+            $branches = [];
+            $services = [];
+            $staff = [];
         }
 
         return view('booking.index', [
@@ -72,8 +75,12 @@ class BookingPortalController extends Controller
 
     public function book(Request $request, BookingService $bookingService)
     {
-        $tenantId = $request->input('tenant_id', 1);
-        $tenant = Tenant::find($tenantId) ?? Tenant::first();
+        $tenantId = $request->input('tenant_id');
+        $tenant = $tenantId ? Tenant::find($tenantId) : Tenant::first();
+
+        if (!$tenant) {
+            return redirect()->back()->with('error', 'Booking portal is currently offline. No salon found.');
+        }
 
         $validated = $request->validate([
             'client_name' => ['required', 'string', 'max:255'],

@@ -38,55 +38,59 @@ class OperationsController extends Controller
         $tenant = TenantContext::getTenant();
 
         if (!$tenant) {
-            $tenantId = $request->query('tenant_id', 1);
-            $tenant = Tenant::find($tenantId) ?? Tenant::first();
-            if ($tenant) {
-                TenantContext::setTenant($tenant);
+            $tenantId = session('active_tenant_id') ?? session('impersonated_tenant_id') ?? $request->query('tenant_id');
+            if ($tenantId) {
+                $tenant = Tenant::find($tenantId);
             }
         }
 
-        if ($tenant) {
-            $currentTenant = [
-                'id' => $tenant->id,
-                'slug' => $tenant->name,
-                'name' => $tenant->business_name,
-                'domain' => $tenant->name . '.salonflow.io',
-                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
-                'currency_code' => $tenant->currency,
-                'timezone' => $tenant->timezone,
-                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
-                'email' => $tenant->email,
-                'address' => $tenant->address ?? '',
-                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-                'branches_count' => $tenant->branches()->count(),
-                'status' => $tenant->status,
-                'created_at' => $tenant->created_at->format('Y-m-d'),
+        if (!$tenant && auth()->check() && !auth()->user()->isSuperAdmin()) {
+            $tenant = auth()->user()->tenants()->wherePivot('status', 'active')->first();
+        }
+
+        if (!$tenant && auth()->check() && auth()->user()->isSuperAdmin()) {
+            $tenant = Tenant::first();
+        }
+
+        if (!$tenant) {
+            abort(403, 'No company context selected or available.');
+        }
+
+        TenantContext::setTenant($tenant);
+
+        $currentTenant = [
+            'id' => $tenant->id,
+            'slug' => $tenant->name,
+            'name' => $tenant->business_name,
+            'domain' => $tenant->name . '.salonflow.io',
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
+            'currency_code' => $tenant->currency ?: 'USD',
+            'timezone' => $tenant->timezone,
+            'phone' => $tenant->phone ?? '',
+            'email' => $tenant->email,
+            'address' => $tenant->address ?? '',
+            'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+            'branches_count' => $tenant->branches()->count(),
+            'status' => $tenant->status,
+            'created_at' => $tenant->created_at->format('Y-m-d'),
+        ];
+
+        $branches = $tenant->branches()->get()->map(function ($b) {
+            return [
+                'id' => $b->id,
+                'tenant_id' => $b->tenant_id,
+                'name' => $b->name,
+                'code' => 'BR-' . $b->id,
+                'address' => $b->address ?? '',
+                'phone' => $b->phone ?? '',
+                'email' => $b->email ?? '',
+                'is_main' => (bool) $b->is_main_branch,
+                'staff_count' => $b->staff()->count(),
+                'chairs' => 8,
+                'status' => $b->status,
+                'hours' => '08:30 AM - 08:30 PM',
             ];
-
-            $branches = $tenant->branches()->get()->map(function ($b) {
-                return [
-                    'id' => $b->id,
-                    'tenant_id' => $b->tenant_id,
-                    'name' => $b->name,
-                    'code' => 'BR-' . $b->id,
-                    'address' => $b->address ?? '',
-                    'phone' => $b->phone ?? '',
-                    'email' => $b->email ?? '',
-                    'is_main' => (bool) $b->is_main_branch,
-                    'staff_count' => $b->staff()->count(),
-                    'chairs' => 8,
-                    'status' => $b->status,
-                    'hours' => '08:30 AM - 08:30 PM',
-                ];
-            })->toArray();
-
-            if (empty($branches)) {
-                $branches = DemoDataProvider::getBranches($tenant->id);
-            }
-        } else {
-            $currentTenant = DemoDataProvider::getCurrentTenant(1);
-            $branches = DemoDataProvider::getBranches(1);
-        }
+        })->toArray();
 
         $activeBranchId = session('active_branch_id');
         $currentBranch = null;
@@ -98,8 +102,8 @@ class OperationsController extends Controller
                 }
             }
         }
-        if (!$currentBranch) {
-            $currentBranch = $branches[0] ?? ['id' => 1, 'name' => 'Main Branch'];
+        if (!$currentBranch && !empty($branches)) {
+            $currentBranch = $branches[0];
         }
 
         return compact('currentTenant', 'branches', 'currentBranch');
@@ -109,14 +113,16 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $ctx['currentBranch']['id'];
+        $branchId = $ctx['currentBranch']['id'] ?? null;
 
-        $dbAppointments = Appointment::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)
-            ->where('branch_id', $branchId)
-            ->with(['customer', 'services.service', 'services.staff'])
-            ->latest('starts_at')
-            ->get();
+        $dbAppointments = $branchId
+            ? Appointment::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->with(['customer', 'services.service', 'services.staff'])
+                ->latest('starts_at')
+                ->get()
+            : collect();
 
         if ($dbAppointments->isNotEmpty()) {
             $appointments = $dbAppointments->map(function ($apt) {
@@ -138,17 +144,17 @@ class OperationsController extends Controller
                 ];
             })->toArray();
         } else {
-            $appointments = DemoDataProvider::getAppointments();
+            $appointments = [];
         }
 
         $dbStaff = Staff::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->get();
-        $staff = $dbStaff->isNotEmpty() ? $dbStaff->map(fn($s) => ['id' => $s->id, 'name' => "{$s->first_name} {$s->last_name}", 'role' => $s->job_title, 'category' => $s->job_title ?? 'Master Stylist', 'color' => $s->color_code])->toArray() : DemoDataProvider::getStaff($tenantId);
+        $staff = $dbStaff->map(fn($s) => ['id' => $s->id, 'name' => "{$s->first_name} {$s->last_name}", 'role' => $s->job_title, 'category' => $s->job_title ?? 'Stylist', 'color' => $s->color_code])->toArray();
 
         $dbServices = Service::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->get();
-        $services = $dbServices->isNotEmpty() ? $dbServices->map(fn($s) => ['id' => $s->id, 'name' => $s->name, 'price' => (float)$s->price, 'duration' => $s->duration_minutes])->toArray() : DemoDataProvider::getServices();
+        $services = $dbServices->map(fn($s) => ['id' => $s->id, 'name' => $s->name, 'price' => (float)$s->price, 'duration' => $s->duration_minutes])->toArray();
 
         $dbCustomers = Customer::withoutGlobalScopes()->where('tenant_id', $tenantId)->get();
-        $customers = $dbCustomers->isNotEmpty() ? $dbCustomers->map(fn($c) => ['id' => $c->id, 'name' => "{$c->first_name} {$c->last_name}", 'phone' => $c->phone])->toArray() : DemoDataProvider::getCustomers();
+        $customers = $dbCustomers->map(fn($c) => ['id' => $c->id, 'name' => "{$c->first_name} {$c->last_name}", 'phone' => $c->phone])->toArray();
 
         return view('operations.calendar', array_merge($ctx, compact('appointments', 'staff', 'services', 'customers')));
     }
@@ -157,7 +163,7 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $ctx['currentBranch']['id'];
+        $branchId = $ctx['currentBranch']['id'] ?? null;
 
         $query = Appointment::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
@@ -165,7 +171,7 @@ class OperationsController extends Controller
 
         if ($request->filled('branch_id')) {
             $query->where('branch_id', $request->branch_id);
-        } else {
+        } elseif ($branchId) {
             $query->where('branch_id', $branchId);
         }
 
@@ -217,17 +223,17 @@ class OperationsController extends Controller
                 ];
             })->toArray();
         } else {
-            $appointments = DemoDataProvider::getAppointments();
+            $appointments = [];
         }
 
         $dbStaff = Staff::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->get();
-        $staff = $dbStaff->isNotEmpty() ? $dbStaff->map(fn($s) => ['id' => $s->id, 'name' => "{$s->first_name} {$s->last_name}", 'role' => $s->job_title, 'category' => $s->job_title ?? 'Master Stylist'])->toArray() : DemoDataProvider::getStaff($tenantId);
+        $staff = $dbStaff->map(fn($s) => ['id' => $s->id, 'name' => "{$s->first_name} {$s->last_name}", 'role' => $s->job_title, 'category' => $s->job_title ?? 'Stylist'])->toArray();
 
         $dbServices = Service::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->get();
-        $services = $dbServices->isNotEmpty() ? $dbServices->map(fn($s) => ['id' => $s->id, 'name' => $s->name, 'price' => (float)$s->price, 'duration' => $s->duration_minutes])->toArray() : DemoDataProvider::getServices();
+        $services = $dbServices->map(fn($s) => ['id' => $s->id, 'name' => $s->name, 'price' => (float)$s->price, 'duration' => $s->duration_minutes])->toArray();
 
         $dbCustomers = Customer::withoutGlobalScopes()->where('tenant_id', $tenantId)->get();
-        $customers = $dbCustomers->isNotEmpty() ? $dbCustomers->map(fn($c) => ['id' => $c->id, 'name' => "{$c->first_name} {$c->last_name}", 'phone' => $c->phone])->toArray() : DemoDataProvider::getCustomers();
+        $customers = $dbCustomers->map(fn($c) => ['id' => $c->id, 'name' => "{$c->first_name} {$c->last_name}", 'phone' => $c->phone])->toArray();
 
         return view('operations.appointments', array_merge($ctx, compact('appointments', 'staff', 'services', 'customers')));
     }
@@ -236,7 +242,7 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $request->input('branch_id') ?: $ctx['currentBranch']['id'];
+        $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
 
         $validated = $request->validate([
             'customer_id' => ['required', 'exists:customers,id'],
@@ -326,10 +332,19 @@ class OperationsController extends Controller
                 ];
             })->toArray();
         } else {
-            $customers = DemoDataProvider::getCustomers();
+            $customers = [];
         }
 
-        $appointments = DemoDataProvider::getAppointments();
+        $appointments = Appointment::withoutGlobalScopes()->where('tenant_id', $tenantId)->latest('starts_at')->take(10)->get()->map(function ($a) {
+            return [
+                'id' => $a->id,
+                'customer_name' => $a->customer ? "{$a->customer->first_name} {$a->customer->last_name}" : 'Client',
+                'service' => $a->services->first()?->service?->name ?? 'Service',
+                'date' => $a->starts_at?->format('Y-m-d') ?? date('Y-m-d'),
+                'time' => $a->starts_at?->format('h:i A') ?? '10:00 AM',
+                'status' => $a->status,
+            ];
+        })->toArray();
 
         return view('operations.customers', array_merge($ctx, compact('customers', 'appointments')));
     }
@@ -394,10 +409,16 @@ class OperationsController extends Controller
                 ];
             })->toArray();
         } else {
-            $services = DemoDataProvider::getServices();
+            $services = [];
         }
 
-        $staff = DemoDataProvider::getStaff($ctx['currentTenant']['id']);
+        $staff = Staff::withoutGlobalScopes()->where('tenant_id', $tenantId)->get()->map(function ($s) {
+            return [
+                'id' => $s->id,
+                'name' => "{$s->first_name} {$s->last_name}",
+                'job_title' => $s->job_title ?? 'Stylist',
+            ];
+        })->toArray();
         $categories = ServiceCategory::where('tenant_id', $tenantId)->get();
 
         return view('operations.services', array_merge($ctx, compact('services', 'staff', 'categories')));
@@ -442,6 +463,36 @@ class OperationsController extends Controller
         );
 
         return back()->with('success', "Service '{$service->name}' added to menu.");
+    }
+
+    public function storeServiceCategory(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'sort_order' => ['nullable', 'integer'],
+        ]);
+
+        $category = ServiceCategory::create([
+            'tenant_id' => $tenantId,
+            'name' => $validated['name'],
+            'sort_order' => $validated['sort_order'] ?? 1,
+            'is_active' => true,
+        ]);
+
+        AuditService::log(
+            action: 'service_category_created',
+            entityType: 'ServiceCategory',
+            entityId: $category->id,
+            oldValues: null,
+            newValues: $category->toArray(),
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Service category '{$category->name}' created successfully.");
     }
 
     public function staff(Request $request)
@@ -495,15 +546,15 @@ class OperationsController extends Controller
                     'is_active' => (bool) $st->is_active,
                     'status' => $st->is_active ? 'On Duty' : 'Inactive',
                     'status_class' => $st->is_active ? 'success' : 'neutral',
-                    'rating' => 4.95,
-                    'reviews_count' => 32,
+                    'rating' => 0.00,
+                    'reviews_count' => 0,
                     'weekly_hours' => 40,
                     'commission_type' => $st->commission_type ?: 'percentage',
                     'commission_rate' => (float) ($st->commission_rate ?: 35.00),
                     'commission_amount' => (float) ($st->commission_amount ?: 0.00),
-                    'today_appointments' => 4,
-                    'today_revenue' => 420.00,
-                    'utilization' => 85,
+                    'today_appointments' => 0,
+                    'today_revenue' => 0.00,
+                    'utilization' => 0,
                     'bio' => $st->bio ?? '',
                     'assigned_service_ids' => $st->services->pluck('id')->toArray(),
                     'assigned_services' => $st->services->map(fn($svc) => [
@@ -520,7 +571,7 @@ class OperationsController extends Controller
                 ];
             })->toArray();
         } else {
-            $staff = DemoDataProvider::getStaff($ctx['currentTenant']['id']);
+            $staff = [];
         }
 
         $dbServices = Service::where('tenant_id', $tenantId)
@@ -528,26 +579,22 @@ class OperationsController extends Controller
             ->with(['category'])
             ->get();
 
-        $services = $dbServices->isNotEmpty()
-            ? $dbServices->map(fn($s) => [
-                'id' => $s->id,
-                'name' => $s->name,
-                'category' => $s->category?->name ?? 'Hair Styling',
-                'price' => (float) $s->price,
-                'duration' => (int) $s->duration_minutes,
-                'duration_minutes' => (int) $s->duration_minutes,
-            ])->toArray()
-            : DemoDataProvider::getServices();
+        $services = $dbServices->map(fn($s) => [
+            'id' => $s->id,
+            'name' => $s->name,
+            'category' => $s->category?->name ?? 'General Service',
+            'price' => (float) $s->price,
+            'duration' => (int) $s->duration_minutes,
+            'duration_minutes' => (int) $s->duration_minutes,
+        ])->toArray();
 
         $dbBranches = Branch::where('tenant_id', $tenantId)->get();
-        $branches = $dbBranches->isNotEmpty()
-            ? $dbBranches->map(fn($b) => [
-                'id' => $b->id,
-                'name' => $b->name,
-                'code' => 'BR-' . $b->id,
-                'is_main' => (bool) $b->is_main_branch,
-            ])->toArray()
-            : DemoDataProvider::getBranches($tenantId);
+        $branches = $dbBranches->map(fn($b) => [
+            'id' => $b->id,
+            'name' => $b->name,
+            'code' => 'BR-' . $b->id,
+            'is_main' => (bool) $b->is_main_branch,
+        ])->toArray();
 
         $stylistLevels = StylistLevel::where('tenant_id', $tenantId)
             ->where('is_active', true)
@@ -743,12 +790,8 @@ class OperationsController extends Controller
                 'duration' => (int) $s->duration_minutes,
                 'duration_minutes' => (int) $s->duration_minutes,
             ])->toArray()
-            : DemoDataProvider::getServices();
-
+            : [];
         $branches = Branch::where('tenant_id', $tenantId)->get();
-        if ($branches->isEmpty()) {
-            $branches = DemoDataProvider::getBranches($tenantId);
-        }
 
         $stylistLevels = StylistLevel::where('tenant_id', $tenantId)
             ->where('is_active', true)
@@ -1113,7 +1156,7 @@ class OperationsController extends Controller
             })->toArray();
         }
 
-        $staff = DemoDataProvider::getStaff($ctx['currentTenant']['id']);
+        $staff = Staff::withoutGlobalScopes()->where('tenant_id', $tenantId)->get();
 
         return view('operations.branches', array_merge($ctx, compact('staff')));
     }
@@ -1159,12 +1202,14 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $ctx['currentBranch']['id'];
+        $branchId = $ctx['currentBranch']['id'] ?? null;
 
-        $dbRooms = Room::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)
-            ->where('branch_id', $branchId)
-            ->get();
+        $dbRooms = $branchId
+            ? Room::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->get()
+            : collect();
 
         if ($dbRooms->isNotEmpty()) {
             $rooms = $dbRooms->map(function ($r) {
@@ -1179,18 +1224,15 @@ class OperationsController extends Controller
                 ];
             })->toArray();
         } else {
-            $rooms = [
-                ['id' => 1, 'name' => 'VIP Luxury Suite 1', 'type' => 'Private Suite', 'capacity' => 2, 'status' => 'Available', 'equipment' => 'Hydrafacial Elite, Massage Bed', 'current_booking' => 'Open'],
-                ['id' => 2, 'name' => 'Color & Balayage Bar', 'type' => 'Styling Zone', 'capacity' => 6, 'status' => 'Available', 'equipment' => '6x Ergonomic Hydraulic Chairs, Heat Lamps', 'current_booking' => 'Open'],
-                ['id' => 3, 'name' => 'Facial Suite A', 'type' => 'Skincare Room', 'capacity' => 1, 'status' => 'Available', 'equipment' => 'Hyperbaric Oxygen Infuser, LED Bed', 'current_booking' => 'Open'],
-                ['id' => 4, 'name' => 'Aromatherapy Massage Suite B', 'type' => 'Spa Room', 'capacity' => 1, 'status' => 'Reserved', 'equipment' => 'Heated Volcanic Stone Cradle, Sound Therapy', 'current_booking' => 'Open'],
-            ];
+            $rooms = [];
         }
 
-        $resources = Resource::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)
-            ->where('branch_id', $branchId)
-            ->get();
+        $resources = $branchId
+            ? Resource::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->get()
+            : collect();
 
         return view('operations.rooms-resources', array_merge($ctx, compact('rooms', 'resources')));
     }
@@ -1199,7 +1241,7 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $request->input('branch_id') ?: $ctx['currentBranch']['id'];
+        $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -1223,7 +1265,7 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $request->input('branch_id') ?: $ctx['currentBranch']['id'];
+        $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -1247,14 +1289,16 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $ctx['currentBranch']['id'];
+        $branchId = $ctx['currentBranch']['id'] ?? null;
 
-        $dbWaitlist = WaitlistEntry::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)
-            ->where('branch_id', $branchId)
-            ->with(['customer', 'service', 'preferredStaff'])
-            ->latest()
-            ->get();
+        $dbWaitlist = $branchId
+            ? WaitlistEntry::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('branch_id', $branchId)
+                ->with(['customer', 'service', 'preferredStaff'])
+                ->latest()
+                ->get()
+            : collect();
 
         if ($dbWaitlist->isNotEmpty()) {
             $waitlist = $dbWaitlist->map(function ($w) {
@@ -1272,10 +1316,7 @@ class OperationsController extends Controller
                 ];
             })->toArray();
         } else {
-            $waitlist = [
-                ['id' => 1, 'customer' => 'Michael Torres', 'phone' => '+1 (555) 431-9082', 'service' => 'Precision Cut & Style', 'preferred_staff' => 'Elena Rostova', 'party_size' => 1, 'added_time' => '10:15 AM', 'wait_time' => '12 min', 'status' => 'Waiting', 'priority' => 'Normal'],
-                ['id' => 2, 'customer' => 'Olivia Martinez', 'phone' => '+1 (555) 321-7654', 'service' => 'Hair Gloss Toner', 'preferred_staff' => 'Any Specialist', 'party_size' => 1, 'added_time' => '10:25 AM', 'wait_time' => '5 min', 'status' => 'Notified', 'priority' => 'Walk-in'],
-            ];
+            $waitlist = [];
         }
 
         $customers = Customer::withoutGlobalScopes()->where('tenant_id', $tenantId)->get();
@@ -1289,7 +1330,7 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $request->input('branch_id') ?: $ctx['currentBranch']['id'];
+        $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
 
         $validated = $request->validate([
             'customer_id' => ['required', 'exists:customers,id'],

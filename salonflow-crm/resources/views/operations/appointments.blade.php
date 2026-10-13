@@ -122,55 +122,68 @@
                                 <x-status-badge :status="$apt['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
-                                <button type="button" onclick="viewAppointmentDrawer('{{ $apt['code'] }}', '{{ $apt['customer_name'] }}', '{{ $apt['service'] }}', '{{ $apt['staff'] }}', '{{ $apt['time'] }}', '{{ $apt['status'] }}')"
+                                <button type="button" onclick="viewAppointmentDrawer({{ $apt['id'] }}, '{{ $apt['code'] }}', '{{ addslashes($apt['customer_name']) }}', '{{ addslashes($apt['service']) }}', '{{ addslashes($apt['staff']) }}', '{{ $apt['time'] }}', '{{ $apt['status'] }}')"
                                         class="p-1 rounded text-gray-500 hover:text-navy hover:bg-gray-100" title="View Details">
                                     <x-icon name="dashboard" class="w-4 h-4" />
                                 </button>
-                                <button type="button" onclick="cancelAppointmentDemo('{{ $apt['code'] }}')"
+                                <button type="button" onclick="cancelAppointment({{ $apt['id'] }}, '{{ $apt['code'] }}')"
                                         class="p-1 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50" title="Cancel Booking">
                                     <x-icon name="x" class="w-4 h-4" />
                                 </button>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="9" class="px-5 py-12 text-center">
+                                <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">📅</div>
+                                <p class="text-xs font-semibold text-gray-900 mb-1">No appointments scheduled.</p>
+                                <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Book your first client appointment or schedule visits directly on the calendar.</p>
+                                <button type="button" onclick="window.openModal('new-appointment-modal')" class="btn-primary text-xs">
+                                    <span>➕</span> New Appointment
+                                </button>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
     </div>
 
     <!-- Appointment View & Edit Modal -->
-    <x-modal id="appointment-modal" title="Manage Appointment" maxWidth="max-w-lg" subtitle="Inspect, update notes, or reschedule booking">
-        <div class="space-y-3 text-xs">
+    <x-modal id="appointment-modal" title="Manage Appointment" maxWidth="max-w-lg" subtitle="Inspect, update notes, or update booking status">
+        <form id="appointment-status-form" method="POST" action="" class="space-y-3 text-xs">
+            @csrf
             <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-2">
                 <div class="flex justify-between font-mono"><span class="text-gray-500">Code:</span> <strong id="modal-apt-code">APT-2026-101</strong></div>
-                <div class="flex justify-between"><span class="text-gray-500">Customer:</span> <strong id="modal-apt-cust">Sarah Jenkins</strong></div>
-                <div class="flex justify-between"><span class="text-gray-500">Service:</span> <span id="modal-apt-svc">Signature Balayage</span></div>
-                <div class="flex justify-between"><span class="text-gray-500">Stylist:</span> <span id="modal-apt-staff">Marcus Vance</span></div>
-                <div class="flex justify-between"><span class="text-gray-500">Time:</span> <span id="modal-apt-time">10:00 AM - 12:30 PM</span></div>
-                <div class="flex justify-between items-center"><span class="text-gray-500">Status:</span> <span id="modal-apt-status"></span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Customer:</span> <strong id="modal-apt-cust">Walk-in Guest</strong></div>
+                <div class="flex justify-between"><span class="text-gray-500">Service:</span> <span id="modal-apt-svc">General Service</span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Stylist:</span> <span id="modal-apt-staff">Specialist</span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Time:</span> <span id="modal-apt-time">10:00 AM</span></div>
+                <div class="flex justify-between items-center"><span class="text-gray-500">Current Status:</span> <span id="modal-apt-status" class="font-bold"></span></div>
             </div>
 
             <div>
                 <label class="block font-semibold text-gray-700 mb-1">Update Status</label>
-                <select id="modal-status-update" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
-                    <option value="Confirmed">Confirmed</option>
-                    <option value="Checked In">Checked In</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Cancelled">Cancelled</option>
-                    <option value="No Show">No Show</option>
+                <select name="status" id="modal-status-update" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
+                    <option value="confirmed">Confirmed</option>
+                    <option value="checked_in">Checked In</option>
+                    <option value="in_service">In Service</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                    <option value="no_show">No Show</option>
                 </select>
             </div>
 
             <div>
-                <label class="block font-semibold text-gray-700 mb-1">Staff Treatment Notes</label>
-                <textarea rows="3" class="w-full text-xs border border-gray-300 rounded-lg p-2" placeholder="Formula notes, toning level, scalp sensitivity comments..."></textarea>
+                <label class="block font-semibold text-gray-700 mb-1">Reason / Notes</label>
+                <textarea name="reason" rows="2" class="w-full text-xs border border-gray-300 rounded-lg p-2" placeholder="Status change comment or treatment notes..."></textarea>
             </div>
-        </div>
-        <x-slot name="footer">
-            <button type="button" onclick="window.closeModal('appointment-modal')" class="btn-secondary text-xs">Cancel</button>
-            <button type="button" onclick="saveAppointmentUpdate()" class="btn-primary text-xs">Save Changes</button>
-        </x-slot>
+
+            <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="window.closeModal('appointment-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">Save Status</button>
+            </div>
+        </form>
     </x-modal>
 
     @push('scripts')
@@ -201,25 +214,30 @@
             });
         }
 
-        function viewAppointmentDrawer(code, cust, svc, staff, time, status) {
+        function viewAppointmentDrawer(id, code, cust, svc, staff, time, status) {
             document.getElementById('modal-apt-code').innerText = code;
             document.getElementById('modal-apt-cust').innerText = cust;
             document.getElementById('modal-apt-svc').innerText = svc;
             document.getElementById('modal-apt-staff').innerText = staff;
             document.getElementById('modal-apt-time').innerText = time;
             document.getElementById('modal-apt-status').innerText = status;
-            document.getElementById('modal-status-update').value = status;
+            document.getElementById('modal-status-update').value = status.toLowerCase().replace(' ', '_');
+            document.getElementById('appointment-status-form').action = `/operations/appointments/${id}/status`;
             window.openModal('appointment-modal');
         }
 
-        function saveAppointmentUpdate() {
-            window.closeModal('appointment-modal');
-            window.showToast('Appointment record updated successfully!', 'success');
-        }
-
-        function cancelAppointmentDemo(code) {
+        function cancelAppointment(id, code) {
             if (confirm(`Are you sure you want to cancel booking ${code}?`)) {
-                window.showToast(`Booking ${code} marked as Cancelled`, 'warning');
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = `/operations/appointments/${id}/status`;
+                form.innerHTML = `
+                    <input type="hidden" name="_token" value="${document.querySelector('meta[name="csrf-token"]').getAttribute('content')}">
+                    <input type="hidden" name="status" value="cancelled">
+                    <input type="hidden" name="reason" value="Cancelled by receptionist">
+                `;
+                document.body.appendChild(form);
+                form.submit();
             }
         }
     </script>
