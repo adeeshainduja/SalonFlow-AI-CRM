@@ -2,35 +2,46 @@
 
 @php
     $user = auth()->user();
-    $tenant = $currentTenant ?? \App\Services\DemoDataProvider::getCurrentTenant();
+    $tenant = $currentTenant ?? null;
+    
+    if (!$tenant) {
+        $contextTenant = \App\Services\TenantContext::getTenant();
+        if ($contextTenant) {
+            $tenant = [
+                'id' => $contextTenant->id,
+                'name' => $contextTenant->business_name,
+                'currency' => $contextTenant->currency,
+            ];
+        } else {
+            $tenant = ['id' => null, 'name' => 'Platform Workspace', 'currency' => '$'];
+        }
+    }
     
     if ($user && $user->isSuperAdmin()) {
-        $dbTenants = \App\Models\Tenant::all();
-        $tenants = $dbTenants->isNotEmpty() ? $dbTenants->map(fn($t) => ['id' => $t->id, 'name' => $t->business_name])->toArray() : \App\Services\DemoDataProvider::getTenants();
+        $tenants = \App\Models\Tenant::all()->map(fn($t) => ['id' => $t->id, 'name' => $t->business_name])->toArray();
     } elseif ($user) {
-        $userTenants = $user->tenants()->wherePivot('status', 'active')->get();
-        $tenants = $userTenants->isNotEmpty() ? $userTenants->map(fn($t) => ['id' => $t->id, 'name' => $t->business_name])->toArray() : [$tenant];
+        $tenants = $user->tenants()->wherePivot('status', 'active')->get()->map(fn($t) => ['id' => $t->id, 'name' => $t->business_name])->toArray();
     } else {
-        $tenants = \App\Services\DemoDataProvider::getTenants();
+        $tenants = [];
     }
 
-    $branches = \App\Services\DemoDataProvider::getBranches($tenant['id']);
+    $branches = [];
     if (!empty($tenant['id'])) {
         $dbBranches = \App\Models\Branch::where('tenant_id', $tenant['id'])->get();
         if ($dbBranches->isNotEmpty()) {
             $branches = $dbBranches->map(fn($b) => ['id' => $b->id, 'name' => $b->name])->toArray();
         }
     }
-    $activeBranch = $currentBranch ?? ($branches[0] ?? ['id' => 1, 'name' => 'Main Location']);
+    $activeBranch = $currentBranch ?? ($branches[0] ?? ['id' => null, 'name' => 'No Branch Assigned']);
 @endphp
 
 @if(session('impersonated_tenant_id'))
     <div class="bg-amber-500 text-slate-950 font-semibold px-4 py-1.5 text-xs flex items-center justify-between shadow-xs sticky top-0 z-40 border-b border-amber-600">
         <div class="flex items-center gap-2">
-            <span>⚡ <strong>SUPER ADMIN CONTEXT:</strong> Currently managing <span class="underline">{{ $tenant['name'] }}</span></span>
+            <span>⚡ <strong>SUPER ADMIN CONTEXT:</strong> Currently managing workspace <span class="underline">{{ $tenant['name'] }}</span></span>
         </div>
-        <a href="{{ route('super-admin.stop-impersonating') }}" class="font-bold text-xs bg-slate-950 hover:bg-slate-800 text-white px-2.5 py-0.5 rounded transition-colors">
-            Exit Impersonation ✕
+        <a href="{{ route('super-admin.stop-impersonating') }}" class="font-bold text-xs bg-[#161E54] hover:bg-[#0F153B] text-white px-3 py-1 rounded transition-colors shadow-2xs">
+            Exit Company Context ✕
         </a>
     </div>
 @endif
@@ -64,30 +75,49 @@
     <div class="flex items-center gap-2 lg:gap-3">
 
         <!-- Multi-Tenant Salon Selector -->
-        <div class="hidden md:flex items-center">
-            <select id="tenant-select"
-                    onchange="const url = new URL(window.location.href); url.searchParams.set('tenant_id', this.value); window.location.href = url.toString();"
-                    class="text-xs font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-navy cursor-pointer">
-                @foreach($tenants as $t)
-                    <option value="{{ $t['id'] }}" {{ $tenant['id'] == $t['id'] ? 'selected' : '' }}>
-                        🏛️ {{ $t['name'] }}
+        @if($user && $user->isSuperAdmin())
+            <div class="hidden md:flex items-center">
+                <select id="tenant-select"
+                        onchange="if(this.value){ window.location.href = '{{ url('/super-admin/impersonate') }}/' + this.value; } else { window.location.href = '{{ route('super-admin.stop-impersonating') }}'; }"
+                        class="text-xs font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-navy cursor-pointer">
+                    <option value="" {{ empty(session('impersonated_tenant_id')) ? 'selected' : '' }}>
+                        🏛️ Platform Workspace (All Companies)
                     </option>
-                @endforeach
-            </select>
-        </div>
+                    @foreach($tenants as $t)
+                        <option value="{{ $t['id'] }}" {{ session('impersonated_tenant_id') == $t['id'] ? 'selected' : '' }}>
+                            🏛️ {{ $t['name'] }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+        @elseif(!empty($tenants))
+            <div class="hidden md:flex items-center">
+                <select id="tenant-select"
+                        onchange="const url = new URL(window.location.href); url.searchParams.set('tenant_id', this.value); window.location.href = url.toString();"
+                        class="text-xs font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-navy cursor-pointer">
+                    @foreach($tenants as $t)
+                        <option value="{{ $t['id'] }}" {{ ($tenant['id'] ?? null) == $t['id'] ? 'selected' : '' }}>
+                            🏛️ {{ $t['name'] }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
 
         <!-- Branch Selector -->
-        <div class="flex items-center">
-            <select id="branch-select"
-                    onchange="window.showToast('Branch switched to ' + this.options[this.selectedIndex].text, 'info');"
-                    class="text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-navy cursor-pointer shadow-2xs">
-                @foreach($branches as $b)
-                    <option value="{{ $b['id'] }}" {{ $activeBranch['id'] == $b['id'] ? 'selected' : '' }}>
-                        📍 {{ $b['name'] }}
-                    </option>
-                @endforeach
-            </select>
-        </div>
+        @if(!empty($branches))
+            <div class="flex items-center">
+                <select id="branch-select"
+                        onchange="window.showToast('Branch switched to ' + this.options[this.selectedIndex].text, 'info');"
+                        class="text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-navy cursor-pointer shadow-2xs">
+                    @foreach($branches as $b)
+                        <option value="{{ $b['id'] }}" {{ ($activeBranch['id'] ?? null) == $b['id'] ? 'selected' : '' }}>
+                            📍 {{ $b['name'] }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
 
         <!-- Live Date & Clock -->
         <div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600">
@@ -191,22 +221,22 @@
                     class="flex items-center gap-2 p-1 rounded-lg hover:bg-gray-100 focus:outline-none">
                 <div class="w-8 h-8 rounded-full text-white text-xs font-semibold flex items-center justify-center border border-gray-300 shadow-2xs"
                      style="background-color: #161E54;">
-                    {{ strtoupper(substr($user?->name ?? 'Demo User', 0, 2)) }}
+                    {{ strtoupper(substr($user?->name ?? 'User', 0, 2)) }}
                 </div>
                 <div class="hidden md:flex flex-col text-left">
-                    <span class="text-xs font-semibold text-gray-900 leading-tight">{{ $user?->name ?? 'Demo User' }}</span>
+                    <span class="text-xs font-semibold text-gray-900 leading-tight">{{ $user?->name ?? 'User' }}</span>
                     <span class="text-[10px] text-gray-500">
-                        {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Member' : 'Guest Demo') }}
+                        {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Member' : 'Guest') }}
                     </span>
                 </div>
                 <x-icon name="chevron-down" class="w-3 h-3 text-gray-400 hidden md:block" />
             </button>
             <div id="user-profile-menu" class="hidden absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-xl py-1 z-50 text-xs">
                 <div class="px-3 py-2 border-b border-gray-100">
-                    <p class="font-semibold text-gray-900">{{ $user?->name ?? 'Demo User' }}</p>
-                    <p class="text-gray-500 text-[11px] truncate">{{ $user?->email ?? 'guest@salonflow.fake' }}</p>
+                    <p class="font-semibold text-gray-900">{{ $user?->name ?? 'User' }}</p>
+                    <p class="text-gray-500 text-[11px] truncate">{{ $user?->email ?? '' }}</p>
                     <span class="inline-block mt-1 text-[10px] font-semibold {{ $user?->isSuperAdmin() ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700' }} px-1.5 py-0.5 rounded">
-                        {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Administrator' : 'Guest Mode') }}
+                        {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Administrator' : 'Guest') }}
                     </span>
                 </div>
                 <a href="{{ route('admin.settings') }}" class="flex items-center gap-2 px-3 py-2 text-gray-700 hover:bg-gray-50">

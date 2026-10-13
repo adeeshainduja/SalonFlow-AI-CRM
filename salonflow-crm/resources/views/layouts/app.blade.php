@@ -31,6 +31,17 @@
             <!-- Top Navigation Bar -->
             <x-topbar :currentTenant="$currentTenant ?? null" :currentBranch="$currentBranch ?? null" />
 
+            @if(auth()->check() && auth()->user()->must_change_password)
+                <div class="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs font-semibold text-amber-900 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span>⚠️ <strong>SECURITY NOTICE:</strong> You are currently using an initial bootstrap password. Please update your password to secure this account.</span>
+                    </div>
+                    <button type="button" onclick="window.openModal('change-password-modal')" class="btn-primary text-xs py-1 px-3">
+                        Change Password Now
+                    </button>
+                </div>
+            @endif
+
             <!-- Page Main Body -->
             <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
                 {{ $slot }}
@@ -39,11 +50,11 @@
             <!-- Footer -->
             <footer class="border-t border-gray-200 bg-white py-3 px-6 text-center text-xs text-gray-500">
                 <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-                    <p>© {{ date('Y') }} SalonFlow AI CRM. All rights reserved. <span class="text-indigo-600 font-medium">Demo Mode</span></p>
+                    <p>© {{ date('Y') }} SalonFlow AI CRM. All rights reserved.</p>
                     <div class="flex items-center gap-4 text-[11px] text-gray-400">
                         <span>Multi-Tenant Architecture</span>
                         <span>•</span>
-                        <span>MySQL Ready</span>
+                        <span>MySQL SaaS</span>
                         <span>•</span>
                         <span>v1.0.0</span>
                     </div>
@@ -144,32 +155,32 @@
             <div class="space-y-1.5">
                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Suggested Queries</span>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <button type="button" onclick="askAiDemo('Show me chair utilization bottlenecks for today')"
+                    <button type="button" onclick="askAiAssistant('Show me chair utilization bottlenecks for today')"
                             class="p-2.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-left text-gray-700 transition-colors">
                         📊 Chair utilization bottlenecks
                     </button>
-                    <button type="button" onclick="askAiDemo('Draft low stock order for Rosehip Cleanser')"
+                    <button type="button" onclick="askAiAssistant('Draft low stock order for Rosehip Cleanser')"
                             class="p-2.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-left text-gray-700 transition-colors">
                         📦 Auto-generate supplier PO
                     </button>
-                    <button type="button" onclick="askAiDemo('Recommend VIP promotion for inactive clients')"
+                    <button type="button" onclick="askAiAssistant('Recommend VIP promotion for inactive clients')"
                             class="p-2.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-left text-gray-700 transition-colors">
                         💌 Re-engagement SMS blast
                     </button>
-                    <button type="button" onclick="askAiDemo('Forecast revenue for next weekend based on waitlist')"
+                    <button type="button" onclick="askAiAssistant('Forecast revenue for next weekend based on waitlist')"
                             class="p-2.5 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-left text-gray-700 transition-colors">
                         📈 Revenue forecast & staff shifts
                     </button>
                 </div>
             </div>
 
-            <!-- AI Response Box (Demo) -->
-            <div id="ai-demo-response" class="hidden p-3.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-gray-800 space-y-2">
+            <!-- AI Response Box -->
+            <div id="ai-response-box" class="hidden p-3.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-gray-800 space-y-2">
                 <div class="flex items-center gap-1.5 font-bold text-indigo-950">
                     <x-icon name="sparkles" class="w-3.5 h-3.5 text-indigo-600" />
-                    <span>AI Recommendation:</span>
+                    <span>AI Assistant Status:</span>
                 </div>
-                <p id="ai-demo-response-text" class="leading-relaxed"></p>
+                <p id="ai-response-text" class="leading-relaxed"></p>
             </div>
         </div>
         <x-slot name="footer">
@@ -401,6 +412,37 @@
         </form>
     </x-modal>
 
+    <!-- ========================================== -->
+    <!-- CHANGE PASSWORD MODAL -->
+    <!-- ========================================== -->
+    <x-modal id="change-password-modal" title="Change Account Password" maxWidth="max-w-md" subtitle="Ensure your new password contains at least 8 characters">
+        <form method="POST" action="{{ route('change-password') }}" class="space-y-4 text-xs">
+            @csrf
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Current Password</label>
+                <input type="password" name="current_password" required placeholder="••••••••••••"
+                       class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:bg-white text-xs">
+            </div>
+
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">New Password (Min 8 characters)</label>
+                <input type="password" name="password" required placeholder="••••••••••••"
+                       class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:bg-white text-xs">
+            </div>
+
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Confirm New Password</label>
+                <input type="password" name="password_confirmation" required placeholder="••••••••••••"
+                       class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:bg-white text-xs">
+            </div>
+
+            <div class="pt-2 flex items-center justify-end gap-2">
+                <button type="button" onclick="window.closeModal('change-password-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">Update Password</button>
+            </div>
+        </form>
+    </x-modal>
+
     <!-- Inline scripts for live clock and demo search -->
     <script>
         function updateClock() {
@@ -426,20 +468,12 @@
             }
         }
 
-        function askAiDemo(query) {
-            const box = document.getElementById('ai-demo-response');
-            const text = document.getElementById('ai-demo-response-text');
+        function askAiAssistant(query) {
+            const box = document.getElementById('ai-response-box');
+            const text = document.getElementById('ai-response-text');
             if (box && text) {
                 box.classList.remove('hidden');
-                if (query.includes('utilization')) {
-                    text.innerText = 'Color Suite 2 and Styling Chair 1 are reaching 96% utilization between 1:00 PM and 3:30 PM. Recommend reallocating Liam Chen to support color rinse stations.';
-                } else if (query.includes('stock')) {
-                    text.innerText = 'Drafted Purchase Order PO-2026-042 for DermaBotanica Lab: 24 units of Rosehip Botanical Cleanser ($288.00). Click below to approve and dispatch.';
-                } else if (query.includes('promotion')) {
-                    text.innerText = 'Identified 48 clients who have not visited in 45+ days. Recommended offer: "We miss you: 20% off any facial or balayage refresh with code GLOW20". Estimated recovery: 14 bookings.';
-                } else {
-                    text.innerText = 'Current waitlist demand suggests opening 2 additional stylist slots for Elena Rostova on Saturday morning to capture $580 in projected revenue.';
-                }
+                text.innerText = 'AI Telephony & Reasoning Engine is currently Not Connected. Configure your AI provider credentials in AI Settings to enable automated assistant queries.';
             }
         }
     </script>

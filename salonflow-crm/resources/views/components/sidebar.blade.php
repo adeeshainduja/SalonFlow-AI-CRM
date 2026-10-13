@@ -1,9 +1,20 @@
 @props(['currentTenant' => null])
 
 @php
-    $tenant = $currentTenant ?? \App\Services\DemoDataProvider::getCurrentTenant();
+    $tenant = $currentTenant ?? null;
+    if (!$tenant) {
+        $contextTenant = \App\Services\TenantContext::getTenant();
+        if ($contextTenant) {
+            $tenant = [
+                'id' => $contextTenant->id,
+                'name' => $contextTenant->business_name,
+            ];
+        } else {
+            $tenant = ['id' => null, 'name' => 'SalonFlow SaaS'];
+        }
+    }
     $currentRoute = request()->route() ? request()->route()->getName() : '';
-    $tenantId = is_array($tenant) ? ($tenant['id'] ?? 1) : ($tenant->id ?? 1);
+    $tenantId = is_array($tenant) ? ($tenant['id'] ?? null) : ($tenant->id ?? null);
 
     // Resolve public booking website URL from current company configuration
     $customWebsiteSetting = \App\Models\TenantSetting::where('tenant_id', $tenantId)
@@ -269,17 +280,31 @@
                 </span>
                 <x-icon name="chevron-right" class="w-3.5 h-3.5 transition-transform duration-200 text-gray-400" data-accordion-chevron />
             </button>
-            <div id="accordion-admin" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ request()->routeIs('admin.*') ? '' : 'hidden' }}">
+            <div id="accordion-admin" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ request()->routeIs('admin.*') || request()->routeIs('super-admin.*') ? '' : 'hidden' }}">
+                @if(auth()->check() && auth()->user()->isSuperAdmin())
+                <a href="{{ route('super-admin.companies.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('super-admin.companies.*') && !request()->routeIs('super-admin.companies.create') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="branches" class="w-3.5 h-3.5 opacity-80" /> Companies
+                </a>
+                <a href="{{ route('super-admin.companies.create') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('super-admin.companies.create') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="plus" class="w-3.5 h-3.5 opacity-80" /> Create Company
+                </a>
+                <a href="{{ route('super-admin.company-admins') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('super-admin.company-admins*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="staff" class="w-3.5 h-3.5 opacity-80" /> Company Administrators
+                </a>
+                <a href="{{ route('super-admin.users') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('super-admin.users*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="users" class="w-3.5 h-3.5 opacity-80" /> Platform Users
+                </a>
+                @endif
                 <a href="{{ route('admin.users') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.users') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="users" class="w-3.5 h-3.5 opacity-80" /> Users
                 </a>
                 <a href="{{ route('admin.roles') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.roles') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="roles" class="w-3.5 h-3.5 opacity-80" /> Roles & Permissions
                 </a>
-                <a href="{{ route('admin.activity-log') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.activity-log') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                <a href="{{ (auth()->check() && auth()->user()->isSuperAdmin()) ? route('super-admin.audit-logs') : route('admin.activity-log') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.activity-log') || request()->routeIs('super-admin.audit-logs') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="activity" class="w-3.5 h-3.5 opacity-80" /> Activity Log
                 </a>
-                <a href="{{ route('admin.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.settings') && !request()->routeIs('admin.website-settings') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                <a href="{{ (auth()->check() && auth()->user()->isSuperAdmin() && !session('impersonated_tenant_id')) ? route('super-admin.settings') : route('admin.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ (request()->routeIs('admin.settings') || request()->routeIs('super-admin.settings')) && !request()->routeIs('admin.website-settings') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="settings" class="w-3.5 h-3.5 opacity-80" /> Settings
                 </a>
                 <a href="{{ route('admin.website-settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.website-settings*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
@@ -297,19 +322,8 @@
     </div>
 
     <!-- Sidebar Bottom Footer -->
-    <div class="p-3 border-t border-white/10 bg-black/15 shrink-0 space-y-1.5">
-        @if(auth()->check() && auth()->user()->isSuperAdmin())
-        <a href="{{ route('super-admin.dashboard') }}"
-           class="flex items-center justify-between px-3 py-1.5 rounded-md text-xs text-amber-200/90 hover:text-amber-100 hover:bg-white/5 transition-colors">
-            <span class="flex items-center gap-2">
-                <x-icon name="roles" class="w-3.5 h-3.5 text-amber-300" />
-                Super Admin
-            </span>
-            <span class="text-[10px] bg-amber-400/20 text-amber-300 border border-amber-400/30 px-1 py-0.2 rounded font-mono">ROOT</span>
-        </a>
-        @endif
-
-        <form method="POST" action="{{ route('logout') }}" onsubmit="event.preventDefault(); window.showToast('Demo session logged out.', 'info');">
+    <div class="p-3 border-t border-white/10 bg-black/15 shrink-0">
+        <form method="POST" action="{{ route('logout') }}">
             @csrf
             <button type="submit"
                     class="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs text-rose-300/80 hover:text-rose-200 hover:bg-rose-500/10 transition-colors">

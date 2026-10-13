@@ -29,21 +29,31 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 Route::get('/invitation/{token}', [AuthController::class, 'showSetPassword'])->name('invitation.accept');
 Route::post('/invitation/{token}', [AuthController::class, 'setPassword'])->name('invitation.set-password');
 
-// Dashboard
-Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-Route::get('/dashboard', [DashboardController::class, 'index']);
-
-// POS Terminal & Dynamic Checkout Workflow
-Route::prefix('pos')->name('pos.')->group(function () {
-    Route::get('/', [PosController::class, 'index'])->name('index');
-    Route::get('/customers/search', [PosController::class, 'searchCustomers'])->name('customers.search');
-    Route::post('/customers/register', [PosController::class, 'registerCustomer'])->name('customers.register');
-    Route::get('/customers/{customer}/history', [PosController::class, 'customerHistory'])->name('customers.history');
-    Route::get('/services/{service}/configuration', [PosController::class, 'serviceConfiguration'])->name('services.configuration');
-    Route::post('/calculate-price', [PosController::class, 'calculateServicePrice'])->name('calculate-price');
-    Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
-    Route::get('/sales/{sale}/invoice', [PosController::class, 'invoice'])->name('invoice');
+// Public Root Redirection
+Route::get('/', function () {
+    if (!auth()->check()) {
+        return redirect()->route('login');
+    }
+    return redirect()->route('dashboard');
 });
+
+// Authenticated Application Workspace Routes
+Route::middleware(['auth'])->group(function () {
+    // Company Workspace Dashboard
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('/change-password', [AuthController::class, 'changePassword'])->name('change-password');
+
+    // POS Terminal & Dynamic Checkout Workflow
+    Route::prefix('pos')->name('pos.')->group(function () {
+        Route::get('/', [PosController::class, 'index'])->name('index');
+        Route::get('/customers/search', [PosController::class, 'searchCustomers'])->name('customers.search');
+        Route::post('/customers/register', [PosController::class, 'registerCustomer'])->name('customers.register');
+        Route::get('/customers/{customer}/history', [PosController::class, 'customerHistory'])->name('customers.history');
+        Route::get('/services/{service}/configuration', [PosController::class, 'serviceConfiguration'])->name('services.configuration');
+        Route::post('/calculate-price', [PosController::class, 'calculateServicePrice'])->name('calculate-price');
+        Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
+        Route::get('/sales/{sale}/invoice', [PosController::class, 'invoice'])->name('invoice');
+    });
 
 // Operations Module & Company Admin Catalog Management
 Route::prefix('operations')->name('operations.')->group(function () {
@@ -55,6 +65,7 @@ Route::prefix('operations')->name('operations.')->group(function () {
     // Services & Methods
     Route::get('/services', [OperationsController::class, 'services'])->name('services');
     Route::post('/services', [OperationsController::class, 'storeService'])->name('services.store');
+    Route::post('/services/categories', [OperationsController::class, 'storeServiceCategory'])->name('services.categories.store');
     Route::get('/services/{service}/manage', [OperationsController::class, 'serviceManage'])->name('services.manage');
     Route::post('/services/{service}/methods', [OperationsController::class, 'storeServiceMethod'])->name('services.methods.store');
     Route::delete('/services/methods/{method}', [OperationsController::class, 'deleteServiceMethod'])->name('services.methods.delete');
@@ -172,13 +183,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/settings/website', [AdminController::class, 'websiteSettings'])->name('website-settings');
     Route::post('/settings/website', [AdminController::class, 'updateWebsiteSettings'])->name('website-settings.update');
 });
+});
 
 // Platform Super Admin Routes
 Route::prefix('super-admin')->name('super-admin.')->group(function () {
-    // Legacy route kept for backwards compatibility
-    Route::get('/tenants', [SuperAdminController::class, 'tenants'])->name('tenants');
-
     Route::middleware(['super_admin'])->group(function () {
+        // Legacy route kept for backwards compatibility
+        Route::get('/tenants', [SuperAdminController::class, 'tenants'])->name('tenants');
         Route::get('/dashboard', [SuperAdminController::class, 'dashboard'])->name('dashboard');
 
         // Companies Management
@@ -196,6 +207,7 @@ Route::prefix('super-admin')->name('super-admin.')->group(function () {
 
         // Company Admins Management
         Route::get('/company-admins', [SuperAdminController::class, 'companyAdmins'])->name('company-admins');
+        Route::post('/company-admins', [SuperAdminController::class, 'storeCompanyAdmin'])->name('company-admins.store');
         Route::post('/company-admins/assign', [SuperAdminController::class, 'assignAdminToCompany'])->name('company-admins.assign');
         Route::post('/company-admins/{user}/regenerate-invite', [SuperAdminController::class, 'regenerateInvite'])->name('company-admins.regenerate-invite');
 
