@@ -32,7 +32,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($services as $svc)
+                    @forelse($services as $svc)
                         <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 max-w-sm">
                                 <h4 class="font-bold text-gray-900 text-xs">{{ $svc['name'] }}</h4>
