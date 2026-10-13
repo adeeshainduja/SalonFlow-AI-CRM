@@ -10,7 +10,7 @@
     </x-page-header>
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        @foreach($rooms as $r)
+        @forelse($rooms as $r)
             <div class="salon-card p-5 flex flex-col justify-between">
                 <div>
                     <div class="flex items-start justify-between gap-2 mb-2">
@@ -34,37 +34,41 @@
                 </div>
 
                 <div class="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
-                    <button type="button" onclick="window.showToast('Schedule inspected for {{ $r['name'] }}', 'info')" class="btn-secondary text-[11px] px-2.5 py-1">
-                        Timeline →
-                    </button>
-                    <button type="button" onclick="window.showToast('Status toggled', 'success')" class="text-navy font-semibold hover:underline">
-                        Change Status
-                    </button>
+                    <span class="text-[11px] text-gray-500">Suite Ready</span>
+                    <span class="text-navy font-semibold text-xs">Station #{{ $r['id'] }}</span>
                 </div>
             </div>
-        @endforeach
+        @empty
+            <div class="col-span-full py-16 text-center salon-card">
+                <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-navy">
+                    <x-icon name="sparkles" class="w-8 h-8" />
+                </div>
+                <h3 class="text-base font-bold text-gray-900 mb-1">No treatment suites created yet</h3>
+                <p class="text-xs text-gray-500 max-w-sm mx-auto mb-5">
+                    Define styling stations, private facial suites, and spa massage rooms for your branch.
+                </p>
+                <button type="button" onclick="window.openModal('add-room-modal')" class="btn-primary text-xs inline-flex items-center gap-1.5">
+                    <x-icon name="plus" class="w-3.5 h-3.5" /> Add First Suite
+                </button>
+            </div>
+        @endforelse
     </div>
 
     <!-- Add Room Modal -->
     <x-modal id="add-room-modal" title="Add Facility Room / Suite" maxWidth="max-w-md" subtitle="Create room or add specialized equipment">
-        <form onsubmit="event.preventDefault(); window.closeModal('add-room-modal'); window.showToast('Room added to facility!', 'success');" class="space-y-3">
+        <form action="{{ route('rooms.store') }}" method="POST" class="space-y-3">
+            @csrf
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Room / Resource Name</label>
-                <input type="text" placeholder="e.g. VIP Oxygen Suite 2" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Room / Resource Name <span class="text-red-500">*</span></label>
+                <input type="text" name="name" placeholder="e.g. VIP Facial Suite 1" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Room Category</label>
-                <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                    <option>Private Treatment Suite</option>
-                    <option>Styling & Color Zone</option>
-                    <option>Facial & Skincare Suite</option>
-                    <option>Massage & Body Care</option>
-                    <option>Nail Lounge Throne</option>
-                </select>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Capacity (Clients)</label>
+                <input type="number" name="capacity" min="1" value="1" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Equipped Hardware / Machines</label>
-                <input type="text" placeholder="e.g. Ultrasonic scrubber, LED canopy, Heated bed" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Equipment & Amenities</label>
+                <textarea name="description" rows="2" placeholder="e.g. Ergonomic hydraulic bed, hot towel cabi, LED canopy" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy"></textarea>
             </div>
             <div class="pt-2 flex justify-end gap-2">
                 <button type="button" onclick="window.closeModal('add-room-modal')" class="btn-secondary text-xs">Cancel</button>
