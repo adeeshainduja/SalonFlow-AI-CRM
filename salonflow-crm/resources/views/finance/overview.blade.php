@@ -62,49 +62,49 @@
         <!-- 1. Total Revenue -->
         <div class="salon-card p-3.5 border-t-2 border-indigo-600">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">1. Total Revenue</span>
-            <div class="text-xl font-bold text-gray-900 font-mono mt-0.5">${{ number_format($metrics['total_revenue'], 2) }}</div>
+            <div class="text-xl font-bold text-gray-900 font-mono mt-0.5">@currency($metrics['total_revenue'])</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Completed sales</span>
         </div>
 
         <!-- 2. Collected Payments -->
         <div class="salon-card p-3.5 border-t-2 border-emerald-600">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">2. Collected Cash & Card</span>
-            <div class="text-xl font-bold text-emerald-700 font-mono mt-0.5">${{ number_format($metrics['collected_payments'], 2) }}</div>
+            <div class="text-xl font-bold text-emerald-700 font-mono mt-0.5">@currency($metrics['collected_payments'])</div>
             <span class="text-[10px] text-emerald-600 mt-1 block">Realized payments</span>
         </div>
 
         <!-- 3. Outstanding Receivables -->
         <div class="salon-card p-3.5 border-t-2 border-amber-500">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">3. Outstanding Receivables</span>
-            <div class="text-xl font-bold text-amber-700 font-mono mt-0.5">${{ number_format($metrics['outstanding_receivables'], 2) }}</div>
+            <div class="text-xl font-bold text-amber-700 font-mono mt-0.5">@currency($metrics['outstanding_receivables'])</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Unpaid customer tabs</span>
         </div>
 
         <!-- 4. Operating Expenses -->
         <div class="salon-card p-3.5 border-t-2 border-rose-500">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">4. Operating Expenses</span>
-            <div class="text-xl font-bold text-rose-700 font-mono mt-0.5">${{ number_format($metrics['total_expenses'], 2) }}</div>
+            <div class="text-xl font-bold text-rose-700 font-mono mt-0.5">@currency($metrics['total_expenses'])</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Approved vendor expenses</span>
         </div>
 
         <!-- 5. Cost of Goods Sold (COGS) -->
         <div class="salon-card p-3.5 border-t-2 border-orange-500">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">5. Cost of Goods (COGS)</span>
-            <div class="text-xl font-bold text-orange-700 font-mono mt-0.5">${{ number_format($metrics['cogs'], 2) }}</div>
+            <div class="text-xl font-bold text-orange-700 font-mono mt-0.5">@currency($metrics['cogs'])</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Retail & backbar cost</span>
         </div>
 
         <!-- 6. Staff Commission Expense -->
         <div class="salon-card p-3.5 border-t-2 border-purple-500">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">6. Staff Commissions</span>
-            <div class="text-xl font-bold text-purple-700 font-mono mt-0.5">${{ number_format($metrics['commission_expense'], 2) }}</div>
+            <div class="text-xl font-bold text-purple-700 font-mono mt-0.5">@currency($metrics['commission_expense'])</div>
             <span class="text-[10px] text-purple-600 mt-1 block">Rate: {{ $metrics['company_default_commission'] }}% standard</span>
         </div>
 
         <!-- 7. Payroll Expense -->
         <div class="salon-card p-3.5 border-t-2 border-blue-500">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">7. Payroll Expense</span>
-            <div class="text-xl font-bold text-blue-700 font-mono mt-0.5">${{ number_format($metrics['payroll_expense'], 2) }}</div>
+            <div class="text-xl font-bold text-blue-700 font-mono mt-0.5">@currency($metrics['payroll_expense'])</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Base + allowances disbursed</span>
         </div>
 
@@ -112,7 +112,7 @@
         <div class="salon-card p-3.5 border-t-2 {{ $metrics['net_profit'] >= 0 ? 'border-emerald-600 bg-emerald-50/20' : 'border-rose-600 bg-rose-50/20' }}">
             <span class="text-[11px] font-semibold text-gray-700 block truncate">8. Operating Net Profit</span>
             <div class="text-xl font-bold {{ $metrics['net_profit'] >= 0 ? 'text-emerald-700' : 'text-rose-700' }} font-mono mt-0.5">
-                ${{ number_format($metrics['net_profit'], 2) }}
+                @currency($metrics['net_profit'])
             </div>
             @php
                 $margin = $metrics['total_revenue'] > 0 ? round(($metrics['net_profit'] / $metrics['total_revenue']) * 100, 1) : 0;
@@ -125,15 +125,15 @@
         <!-- 9. Customer Refunds -->
         <div class="salon-card p-3.5 border-t-2 border-red-500">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">9. Customer Refunds</span>
-            <div class="text-xl font-bold text-red-700 font-mono mt-0.5">${{ number_format($metrics['refunds_total'], 2) }}</div>
+            <div class="text-xl font-bold text-red-700 font-mono mt-0.5">@currency($metrics['refunds_total'])</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Authorized adjustments</span>
         </div>
 
         <!-- 10. Cash Balance & Float -->
         <div class="salon-card p-3.5 border-t-2 border-navy">
             <span class="text-[11px] font-semibold text-gray-500 block truncate">10. Cash Drawer Tender</span>
-            <div class="text-xl font-bold text-navy font-mono mt-0.5">${{ number_format($metrics['cash_drawer'], 2) }}</div>
-            <span class="text-[10px] text-gray-500 mt-1 block">Card tender: ${{ number_format($metrics['card_total'], 2) }}</span>
+            <div class="text-xl font-bold text-navy font-mono mt-0.5">@currency($metrics['cash_drawer'])</div>
+            <span class="text-[10px] text-gray-500 mt-1 block">Card tender: @currency($metrics['card_total'])</span>
         </div>
     </div>
 
@@ -149,7 +149,7 @@
                             <strong class="text-xs text-gray-900 block">{{ $bp['name'] }}</strong>
                             <span class="text-[11px] text-gray-400 font-mono">{{ $bp['sales_count'] }} recorded orders</span>
                         </div>
-                        <span class="text-sm font-bold text-navy font-mono">${{ number_format($bp['revenue'], 2) }}</span>
+                        <span class="text-sm font-bold text-navy font-mono">@currency($bp['revenue'])</span>
                     </div>
                 @empty
                     <div class="text-gray-400 text-xs py-4 text-center">No branch sales recorded yet for this period.</div>
@@ -165,7 +165,7 @@
                     <div class="flex items-center justify-between text-xs py-1.5 border-b border-gray-50">
                         <span class="font-medium text-gray-800 truncate max-w-[180px]">{{ $ss['name'] }}</span>
                         <div class="text-right">
-                            <span class="font-bold text-gray-900 font-mono">${{ number_format($ss['revenue'], 2) }}</span>
+                            <span class="font-bold text-gray-900 font-mono">@currency($ss['revenue'])</span>
                             <span class="text-[10px] text-gray-400 block font-mono">({{ $ss['volume'] }} bookings)</span>
                         </div>
                     </div>
@@ -183,7 +183,7 @@
                     <div class="flex items-center justify-between text-xs py-1.5 border-b border-gray-50">
                         <span class="font-medium text-gray-800 truncate max-w-[180px]">{{ $sp['name'] }}</span>
                         <div class="text-right">
-                            <span class="font-bold text-gray-900 font-mono">${{ number_format($sp['revenue'], 2) }}</span>
+                            <span class="font-bold text-gray-900 font-mono">@currency($sp['revenue'])</span>
                             <span class="text-[10px] text-gray-400 block font-mono">({{ $sp['volume'] }} sold)</span>
                         </div>
                     </div>
@@ -219,7 +219,7 @@
                             <tr class="hover:bg-gray-50/75 transition-colors">
                                 <td class="py-2 px-3 font-mono font-bold text-navy">{{ $s['invoice_no'] }}</td>
                                 <td class="py-2 px-3 font-medium">{{ $s['customer'] }}</td>
-                                <td class="py-2 px-3 font-mono font-bold">${{ number_format($s['total'], 2) }}</td>
+                                <td class="py-2 px-3 font-mono font-bold">@currency($s['total'])</td>
                                 <td class="py-2 px-3 text-gray-500 font-mono">{{ $s['payment_method'] }}</td>
                                 <td class="py-2 px-3">
                                     <x-status-badge :status="$s['status']" />
@@ -259,7 +259,7 @@
                                 <td class="py-2 px-3 font-medium truncate max-w-[160px]">{{ $e['title'] }}</td>
                                 <td class="py-2 px-3 text-gray-500">{{ $e['category'] }}</td>
                                 <td class="py-2 px-3 font-mono text-[11px] text-gray-400">{{ $e['date'] }}</td>
-                                <td class="py-2 px-3 font-mono font-bold text-rose-600">${{ number_format($e['amount'], 2) }}</td>
+                                <td class="py-2 px-3 font-mono font-bold text-rose-600">@currency($e['amount'])</td>
                                 <td class="py-2 px-3">
                                     <x-status-badge :status="$e['status']" />
                                 </td>
