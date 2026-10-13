@@ -27,9 +27,9 @@
             <div class="flex items-center gap-2.5 flex-wrap">
                 <!-- Date Period Filter -->
                 <div class="inline-flex items-center p-1 rounded-lg bg-gray-50 border border-gray-200 text-xs">
-                    <button type="button" class="px-3 py-1.5 rounded-md font-semibold text-gray-900 bg-white shadow-2xs">Today</button>
-                    <button type="button" onclick="window.showToast('Filtering for This Week...', 'info')" class="px-3 py-1.5 rounded-md text-gray-500 hover:text-gray-900">This Week</button>
-                    <button type="button" onclick="window.showToast('Filtering for This Month...', 'info')" class="px-3 py-1.5 rounded-md text-gray-500 hover:text-gray-900">This Month</button>
+                    <a href="?period=today" class="px-3 py-1.5 rounded-md font-semibold {{ request('period', 'today') === 'today' ? 'text-gray-900 bg-white shadow-2xs' : 'text-gray-500 hover:text-gray-900' }}">Today</a>
+                    <a href="?period=week" class="px-3 py-1.5 rounded-md font-semibold {{ request('period') === 'week' ? 'text-gray-900 bg-white shadow-2xs' : 'text-gray-500 hover:text-gray-900' }}">This Week</a>
+                    <a href="?period=month" class="px-3 py-1.5 rounded-md font-semibold {{ request('period') === 'month' ? 'text-gray-900 bg-white shadow-2xs' : 'text-gray-500 hover:text-gray-900' }}">This Month</a>
                 </div>
 
                 <!-- Live Refresh Button -->
