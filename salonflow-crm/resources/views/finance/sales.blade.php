@@ -48,21 +48,21 @@
                                 <span class="font-medium text-gray-800 line-clamp-1 max-w-xs">{{ $s['items_summary'] }}</span>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono">
-                                ${{ number_format($s['subtotal'], 2) }}
+                                @currency($s['subtotal'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-emerald-700">
-                                -${{ number_format($s['discount'], 2) }}
+                                -@currency($s['discount'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-gray-500">
-                                ${{ number_format($s['tax'], 2) }}
+                                @currency($s['tax'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-gray-900">
-                                ${{ number_format($s['total'], 2) }}
+                                @currency($s['total'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-[11px]">
-                                <span class="text-emerald-700 font-bold">${{ number_format($s['paid_amount'] ?? $s['total'], 2) }}</span>
+                                <span class="text-emerald-700 font-bold">@currency($s['paid_amount'] ?? $s['total'])</span>
                                 @if(isset($s['outstanding']) && $s['outstanding'] > 0)
-                                    <span class="text-rose-600 block">Bal: ${{ number_format($s['outstanding'], 2) }}</span>
+                                    <span class="text-rose-600 block">Bal: @currency($s['outstanding'])</span>
                                 @endif
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-gray-600 font-mono">
@@ -121,10 +121,10 @@
 
             <!-- Totals -->
             <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-1 font-mono text-xs">
-                <div class="flex justify-between"><span>Subtotal:</span> <span id="inv-modal-subtotal">$0.00</span></div>
-                <div class="flex justify-between text-emerald-700"><span>Discount:</span> <span id="inv-modal-discount">-$0.00</span></div>
-                <div class="flex justify-between text-gray-500"><span>Tax:</span> <span id="inv-modal-tax">$0.00</span></div>
-                <div class="flex justify-between font-bold text-gray-900 text-sm pt-1 border-t border-gray-200"><span>Grand Total:</span> <span id="inv-modal-total" class="text-navy">$0.00</span></div>
+                <div class="flex justify-between"><span>Subtotal:</span> <span id="inv-modal-subtotal">Rs. 0.00</span></div>
+                <div class="flex justify-between text-emerald-700"><span>Discount:</span> <span id="inv-modal-discount">-Rs. 0.00</span></div>
+                <div class="flex justify-between text-gray-500"><span>Tax:</span> <span id="inv-modal-tax">Rs. 0.00</span></div>
+                <div class="flex justify-between font-bold text-gray-900 text-sm pt-1 border-t border-gray-200"><span>Grand Total:</span> <span id="inv-modal-total" class="text-navy">Rs. 0.00</span></div>
             </div>
         </div>
 
@@ -142,10 +142,10 @@
             document.getElementById('inv-modal-date').innerText = sale.date || 'Today';
             document.getElementById('inv-modal-cashier').innerText = sale.cashier || 'Front Desk';
 
-            document.getElementById('inv-modal-subtotal').innerText = '$' + Number(sale.subtotal).toFixed(2);
-            document.getElementById('inv-modal-discount').innerText = '-$' + Number(sale.discount).toFixed(2);
-            document.getElementById('inv-modal-tax').innerText = '$' + Number(sale.tax).toFixed(2);
-            document.getElementById('inv-modal-total').innerText = '$' + Number(sale.total).toFixed(2);
+            document.getElementById('inv-modal-subtotal').innerText = 'Rs. ' + Number(sale.subtotal).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('inv-modal-discount').innerText = '-Rs. ' + Number(sale.discount).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('inv-modal-tax').innerText = 'Rs. ' + Number(sale.tax).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('inv-modal-total').innerText = 'Rs. ' + Number(sale.total).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
             const tbody = document.getElementById('inv-modal-items');
             tbody.innerHTML = '';
@@ -159,7 +159,7 @@
                     tr.innerHTML = `
                         <td class="p-2 font-sans font-medium">${it.name} ${it.stylist ? '<span class="text-gray-400 text-[10px]">(' + it.stylist + ')</span>' : ''}</td>
                         <td class="p-2 text-center">${it.quantity}</td>
-                        <td class="p-2 text-right">$${Number(it.total).toFixed(2)}</td>
+                        <td class="p-2 text-right">Rs. ${Number(it.total).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     `;
                     tbody.appendChild(tr);
                 });

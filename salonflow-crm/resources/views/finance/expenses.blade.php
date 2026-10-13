@@ -72,7 +72,7 @@
                                 {{ $e['date'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-rose-700 font-mono text-xs">
-                                ${{ number_format($e['amount'], 2) }}
+                                @currency($e['amount'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold border {{ $statusBadge }}">
@@ -142,8 +142,8 @@
 
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Amount ($) <span class="text-rose-500">*</span></label>
-                    <input type="number" step="0.01" min="0.01" name="amount" placeholder="185.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Amount (Rs.) <span class="text-rose-500">*</span></label>
+                    <input type="number" step="0.01" min="0.01" name="amount" placeholder="18500.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Expense Date <span class="text-rose-500">*</span></label>

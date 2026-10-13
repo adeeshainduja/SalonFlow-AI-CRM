@@ -33,7 +33,7 @@
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         <div class="salon-card p-4">
             <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Total Refunds Processed</p>
-            <p class="text-xl font-bold font-mono text-rose-700">-${{ number_format($totalRefundAmount ?? 0, 2) }}</p>
+            <p class="text-xl font-bold font-mono text-rose-700">-@currency($totalRefundAmount ?? 0)</p>
             <p class="text-[11px] text-gray-400 mt-1">Tenant-wide reversed tenders</p>
         </div>
         <div class="salon-card p-4">
@@ -100,7 +100,7 @@
                                 {{ $r['customer'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-rose-700">
-                                -${{ number_format($r['amount'], 2) }}
+                                -@currency($r['amount'])
                             </td>
                             <td class="px-5 py-3.5 text-gray-600 max-w-xs truncate" title="{{ $r['reason'] }}">
                                 {{ $r['reason'] }}
@@ -161,7 +161,7 @@
                         <option value="">-- Choose from Recent Settled Invoices --</option>
                         @foreach($recentSales ?? [] as $sale)
                             <option value="{{ $sale->invoice_number }}" data-amount="{{ $sale->total_amount }}" data-customer="{{ $sale->customer?->full_name ?? 'Walk-in' }}">
-                                {{ $sale->invoice_number }} — {{ $sale->customer?->full_name ?? 'Walk-in' }} (${{ number_format($sale->total_amount, 2) }})
+                                {{ $sale->invoice_number }} — {{ $sale->customer?->full_name ?? 'Walk-in' }} ({{ format_currency($sale->total_amount) }})
                             </option>
                         @endforeach
                     </select>
@@ -172,7 +172,7 @@
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Refund Amount ($) *</label>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Refund Amount (Rs.) *</label>
                     <input type="number" id="refundAmountInput" step="0.01" min="0.01" name="amount" placeholder="0.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono font-bold" required>
                     <p class="text-[10px] text-gray-400 mt-0.5">Cannot exceed unrefunded invoice balance</p>
                 </div>
@@ -248,7 +248,7 @@
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-gray-500">Reversed Amount:</span>
-                        <span class="font-mono font-bold text-rose-700 text-sm">-$${parseFloat(refund.amount).toFixed(2)}</span>
+                        <span class="font-mono font-bold text-rose-700 text-sm">-Rs. ${parseFloat(refund.amount).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-gray-500">Tender Method:</span>
