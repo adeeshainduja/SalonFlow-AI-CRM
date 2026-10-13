@@ -73,7 +73,7 @@ class PosController extends Controller
             'status' => $tenant->status,
         ];
 
-        $branches = $tenant->branches()->get()->map(function ($b) {
+        $branches = $tenant->branches()->get()->map(function (Branch $b): array {
             return [
                 'id' => $b->id,
                 'tenant_id' => $b->tenant_id,
@@ -255,8 +255,7 @@ class PosController extends Controller
         }
 
         $results = $customers->map(function ($c) use ($tenantId) {
-            $history = $this->customerLookupService->getCustomerHistory($tenantId, $c);
-            return $history;
+            return $this->customerLookupService->formatCustomerSummary($tenantId, $c);
         });
 
         return response()->json([

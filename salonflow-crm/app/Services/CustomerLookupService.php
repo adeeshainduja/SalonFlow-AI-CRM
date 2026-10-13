@@ -71,6 +71,59 @@ class CustomerLookupService
     }
 
     /**
+     * Fast summary profile for instant POS autocomplete and cart selection.
+     */
+    public function formatCustomerSummary(int $tenantId, Customer $customer): array
+    {
+        $customerPackages = CustomerPackage::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('customer_id', $customer->id)
+            ->where('status', 'active')
+            ->where('remaining_sessions', '>', 0)
+            ->with(['package.items.service'])
+            ->get()
+            ->map(function ($cp) {
+                $pkg = $cp->package;
+                return [
+                    'id' => $cp->id,
+                    'package_id' => $cp->package_id,
+                    'package_name' => $pkg?->name ?? 'Prepaid Package',
+                    'type' => $pkg?->type ?? 'prepaid',
+                    'total_sessions' => $cp->total_sessions,
+                    'used_sessions' => $cp->used_sessions,
+                    'remaining_sessions' => $cp->remaining_sessions,
+                    'expires_at' => $cp->expires_at ? $cp->expires_at->format('Y-m-d') : 'No Expiry',
+                    'included_services' => $pkg?->items->map(fn($it) => [
+                        'service_id' => $it->service_id,
+                        'service_name' => $it->service?->name ?? 'Covered Service',
+                        'quantity' => $it->quantity,
+                    ])->toArray() ?? [],
+                ];
+            });
+
+        $loyaltyPoints = (int) LoyaltyMovement::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('customer_id', $customer->id)
+            ->sum('points');
+
+        return [
+            'id' => $customer->id,
+            'name' => $customer->full_name,
+            'first_name' => $customer->first_name,
+            'last_name' => $customer->last_name,
+            'phone' => $customer->phone,
+            'email' => $customer->email,
+            'loyalty_points' => max(0, $loyaltyPoints),
+            'active_packages' => $customerPackages->toArray(),
+            'notes' => $customer->notes ?? '',
+            'appointments' => [],
+            'sales' => [],
+            'previous_services' => [],
+            'purchased_products' => [],
+        ];
+    }
+
+    /**
      * Load comprehensive customer profile and transaction history.
      */
     public function getCustomerHistory(int $tenantId, Customer $customer): array

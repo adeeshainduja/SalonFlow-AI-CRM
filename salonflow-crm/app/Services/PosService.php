@@ -23,7 +23,9 @@ class PosService
     public function __construct(
         protected ServicePricingService $pricingService = new ServicePricingService(),
         protected PackageService $packageService = new PackageService(),
-        protected InventoryService $inventoryService = new InventoryService()
+        protected InventoryService $inventoryService = new InventoryService(),
+        protected CompanyFinanceSettingsService $financeSettingsService = new CompanyFinanceSettingsService(),
+        protected CommissionCalculationService $commissionService = new CommissionCalculationService()
     ) {}
 
     /**
@@ -71,7 +73,10 @@ class PosService
             $subtotal = 0.0;
             $totalTaxAmount = 0.0;
             $validatedItems = [];
-            $taxRateDefault = (float) ($payload['tax_rate'] ?? 0.0);
+            $financeSettings = $this->financeSettingsService->getSettings($tenantId);
+            $taxRateDefault = isset($payload['tax_rate']) && $payload['tax_rate'] !== null && $payload['tax_rate'] !== ''
+                ? (float) $payload['tax_rate']
+                : (float) ($financeSettings['default_tax_rate'] ?? 0.0);
 
             foreach ($payload['items'] as $item) {
                 $type = $item['type'] ?? 'service'; // service, product, package, package_redemption
@@ -361,23 +366,11 @@ class PosService
                         notes: "Redeemed via POS invoice {$sale->invoice_number}"
                     );
                 }
-
-                // Commission attribution
-                if (!empty($vItem['staff_id'])) {
-                    $commissionRate = 10.0; // 10% standard commission
-                    $commAmt = round($vItem['subtotal'] * ($commissionRate / 100), 2);
-                    if ($commAmt > 0) {
-                        $sale->commissions()->create([
-                            'tenant_id' => $tenantId,
-                            'staff_id' => $vItem['staff_id'],
-                            'sale_item_id' => $saleItem->id,
-                            'rate_percentage' => $commissionRate,
-                            'total_commission' => $commAmt,
-                            'status' => 'pending',
-                        ]);
-                    }
-                }
             }
+
+            // Tenant-isolated dynamic commission calculation with immutable snapshotting
+            $sale->load('items');
+            $this->commissionService->recordCommissionForSale($sale);
 
             // 5. Record Payments & Tender Allocations
             $paidTotal = 0.0;
