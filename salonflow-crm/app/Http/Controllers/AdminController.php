@@ -182,29 +182,25 @@ class AdminController extends Controller
             abort(403, 'Security violation: Company administrators cannot grant Super Admin privileges.');
         }
 
-        // Email conflict check within current tenant
-        $existingUser = User::where('email', $validated['email'])->first();
-        if ($existingUser && $tenant->users()->where('users.id', $existingUser->id)->exists()) {
+        // Prevent duplicate accounts and never silently reuse accounts or overwrite existing passwords
+        if (User::where('email', $validated['email'])->exists()) {
             return back()->withInput()->withErrors([
-                'email' => "A user with email '{$validated['email']}' already belongs to this company.",
+                'email' => "An account with email '{$validated['email']}' already exists in the system. To avoid credential conflicts, please enter a unique email address.",
             ]);
         }
 
         $user = null;
 
         DB::transaction(function () use ($validated, $tenant, $role, &$user) {
-            $user = User::where('email', $validated['email'])->first();
-            if (!$user) {
-                $user = User::create([
-                    'name' => $validated['name'],
-                    'email' => $validated['email'],
-                    'phone' => $validated['phone'] ?? null,
-                    'password' => Hash::make($validated['password']),
-                    'status' => $validated['status'],
-                    'is_super_admin' => false,
-                    'email_verified_at' => now(),
-                ]);
-            }
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $validated['phone'] ?? null,
+                'password' => Hash::make($validated['password']),
+                'status' => $validated['status'],
+                'is_super_admin' => false,
+                'email_verified_at' => now(),
+            ]);
 
             // Attach user to tenant with assigned status
             $tenant->users()->syncWithoutDetaching([

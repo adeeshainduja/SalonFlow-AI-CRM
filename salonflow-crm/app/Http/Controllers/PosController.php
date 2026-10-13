@@ -6,6 +6,7 @@ namespace App\Services;
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\CashRegisterSession;
 use App\Models\Customer;
 use App\Models\CustomerPackage;
 use App\Models\Package;
@@ -17,6 +18,7 @@ use App\Models\ServiceOptionGroup;
 use App\Models\Staff;
 use App\Models\StylistLevel;
 use App\Models\Tenant;
+use App\Services\AuditService;
 use App\Services\CustomerLookupService;
 use App\Services\DemoDataProvider;
 use App\Services\PackageService;
@@ -578,5 +580,64 @@ class PosController extends Controller
             'success' => true,
             'sale' => $sale,
         ]);
+    }
+
+    /**
+     * Reconcile and close daily cash register session
+     */
+    public function closeRegister(Request $request)
+    {
+        $tenant = $this->getActiveTenant($request);
+        if (!$tenant) {
+            abort(403, 'No active company found.');
+        }
+        $tenantId = $tenant->id;
+        $activeBranchId = session('active_branch_id') ?: Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->value('id');
+
+        $validated = $request->validate([
+            'actual_balance' => ['required', 'numeric', 'min:0'],
+            'opening_balance' => ['nullable', 'numeric', 'min:0'],
+            'expected_balance' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $opening = isset($validated['opening_balance']) ? (float)$validated['opening_balance'] : 250.00;
+        $expected = isset($validated['expected_balance']) ? (float)$validated['expected_balance'] : 1370.00;
+        $actual = (float) $validated['actual_balance'];
+        $diff = $actual - $expected;
+
+        $session = CashRegisterSession::create([
+            'tenant_id' => $tenantId,
+            'branch_id' => $activeBranchId,
+            'user_id' => auth()->id(),
+            'opened_at' => now()->startOfDay(),
+            'closed_at' => now(),
+            'opening_balance' => $opening,
+            'closing_balance' => $expected,
+            'actual_balance' => $actual,
+            'difference' => $diff,
+            'status' => 'closed',
+            'notes' => $validated['notes'] ?? 'Daily closing finalized.',
+        ]);
+
+        AuditService::log(
+            action: 'cash_register_closed',
+            entityType: 'CashRegisterSession',
+            entityId: $session->id,
+            oldValues: null,
+            newValues: $session->toArray(),
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Daily register closing sheet finalized & stored in database successfully!',
+                'session' => $session,
+            ]);
+        }
+
+        return back()->with('success', 'Daily register closing sheet finalized & stored in database successfully!');
     }
 }

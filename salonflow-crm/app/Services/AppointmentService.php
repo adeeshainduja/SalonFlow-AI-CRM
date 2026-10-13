@@ -19,16 +19,16 @@ class AppointmentService
      */
     public function getCalendarAppointments(int $tenantId, ?int $branchId): array
     {
-        if (!$branchId) {
-            return [];
+        $query = Appointment::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->with(['customer', 'services.service', 'services.staff', 'services.room'])
+            ->latest('starts_at');
+
+        if ($branchId) {
+            $query->where('branch_id', $branchId);
         }
 
-        $dbAppointments = Appointment::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)
-            ->where('branch_id', $branchId)
-            ->with(['customer', 'services.service', 'services.staff'])
-            ->latest('starts_at')
-            ->get();
+        $dbAppointments = $query->get();
 
         return $dbAppointments->map(function (Appointment $apt): array {
             return $this->formatForCalendar($apt);
@@ -80,6 +80,7 @@ class AppointmentService
         $firstSvc = $apt->services->first();
         $staff = $firstSvc?->staff;
         $service = $firstSvc?->service;
+        $room = $firstSvc?->room;
         $statusLower = strtolower($apt->status);
 
         $statusClass = match (true) {
@@ -88,18 +89,29 @@ class AppointmentService
             default => 'warning',
         };
 
+        $price = (float) ($firstSvc?->price ?? $service?->price ?? 0);
+
         return [
             'id' => $apt->id,
             'code' => $apt->appointment_number,
             'customer_name' => $apt->customer ? "{$apt->customer->first_name} {$apt->customer->last_name}" : 'Walk-in Guest',
             'customer_phone' => $apt->customer?->phone ?? '',
             'service' => $service?->name ?? 'General Service',
-            'staff' => $staff ? "{$staff->first_name} {$staff->last_name}" : 'Staff Specialist',
+            'service_id' => $service?->id,
+            'staff' => $staff ? "{$staff->first_name} {$staff->last_name}" : 'Any Stylist',
+            'staff_id' => $staff?->id,
+            'room' => $room?->name ?? '',
+            'room_id' => $room?->id,
+            'price' => '$' . number_format($price, 2),
+            'price_raw' => $price,
             'date' => $apt->starts_at ? $apt->starts_at->format('Y-m-d') : date('Y-m-d'),
             'time' => $apt->starts_at ? $apt->starts_at->format('h:i A') : '10:00 AM',
+            'hour_slot' => $apt->starts_at ? $apt->starts_at->format('h:00 A') : '10:00 AM',
             'duration' => $firstSvc?->duration_minutes ?? 60,
             'status' => ucfirst(str_replace('_', ' ', $apt->status)),
+            'status_raw' => $apt->status,
             'status_class' => $statusClass,
+            'notes' => $apt->notes ?? '',
         ];
     }
 

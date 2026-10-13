@@ -164,16 +164,21 @@ class OperationsController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
 
         $validated = $request->validate([
-            'customer_id' => ['required', 'exists:customers,id'],
-            'service_id' => ['required', 'exists:services,id'],
-            'staff_id' => ['nullable', 'exists:staff,id'],
+            'customer_id' => ['required', \Illuminate\Validation\Rule::exists('customers', 'id')->where('tenant_id', $tenantId)],
+            'service_id' => ['required', \Illuminate\Validation\Rule::exists('services', 'id')->where('tenant_id', $tenantId)],
+            'staff_id' => ['nullable', \Illuminate\Validation\Rule::exists('staff', 'id')->where('tenant_id', $tenantId)],
+            'branch_id' => ['nullable', \Illuminate\Validation\Rule::exists('branches', 'id')->where('tenant_id', $tenantId)],
             'date' => ['required', 'date'],
             'time' => ['required', 'string'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
+
+        $branchId = $validated['branch_id'] ?? ($ctx['currentBranch']['id'] ?? null);
+        if (!$branchId || !Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('id', $branchId)->exists()) {
+            $branchId = Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->value('id');
+        }
 
         $service = Service::withoutGlobalScopes()->where('tenant_id', $tenantId)->findOrFail($validated['service_id']);
         $startTime = Carbon::parse($validated['date'] . ' ' . $validated['time']);
@@ -202,8 +207,23 @@ class OperationsController extends Controller
                 ]
             ]);
 
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => "Appointment {$appointment->appointment_number} scheduled successfully!",
+                    'appointment' => $appointment,
+                ]);
+            }
+
             return back()->with('success', "Appointment {$appointment->appointment_number} scheduled successfully!");
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Appointment creation error: ' . $e->getMessage(), ['exception' => $e]);
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ], 422);
+            }
             return back()->withErrors(['error' => $e->getMessage()])->withInput();
         }
     }
@@ -337,17 +357,23 @@ class OperationsController extends Controller
 
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
-            'last_name' => ['required', 'string', 'max:100'],
+            'last_name' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'gender' => ['nullable', 'string', 'max:20'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $customer = Customer::create(array_merge($validated, [
+        $customer = Customer::create([
             'tenant_id' => $tenantId,
+            'first_name' => $validated['first_name'],
+            'last_name' => $validated['last_name'] ?? '',
+            'email' => $validated['email'] ?? null,
+            'phone' => $validated['phone'] ?? null,
+            'gender' => $validated['gender'] ?? null,
+            'notes' => $validated['notes'] ?? null,
             'status' => 'active',
-        ]));
+        ]);
 
         AuditService::log(
             action: 'customer_created',
@@ -358,6 +384,14 @@ class OperationsController extends Controller
             tenantId: $tenantId,
             userId: auth()->id()
         );
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Customer '{$customer->first_name} {$customer->last_name}' added successfully.",
+                'customer' => $customer,
+            ]);
+        }
 
         return back()->with('success', "Customer '{$customer->first_name} {$customer->last_name}' added successfully.");
     }
@@ -612,6 +646,19 @@ class OperationsController extends Controller
             abort(403, 'Unauthorized to add new staff.');
         }
 
+        // Load valid branches for this company only
+        $tenantBranches = Branch::where('tenant_id', $tenantId)->get();
+        if ($tenantBranches->isEmpty()) {
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No branches exist for this company. Please create a branch before adding staff.',
+                ], 422);
+            }
+            return back()->withErrors(['branch_id' => 'No branches exist for this company. Please create a branch before adding staff.'])->withInput();
+        }
+        $tenantBranchIds = $tenantBranches->pluck('id')->toArray();
+
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
@@ -620,22 +667,47 @@ class OperationsController extends Controller
             'employee_code' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:255'],
             'job_title' => ['required', 'string', 'max:100'],
-            'stylist_level_id' => ['nullable', 'exists:stylist_levels,id'],
+            'stylist_level_id' => ['nullable', \Illuminate\Validation\Rule::exists('stylist_levels', 'id')->where('tenant_id', $tenantId)],
             'individual_premium' => ['nullable', 'numeric', 'min:0'],
             'employment_type' => ['nullable', 'string', 'max:50'],
             'joining_date' => ['nullable', 'date'],
             'working_status' => ['nullable', 'string', 'max:50'],
             'color_code' => ['nullable', 'string', 'max:20'],
-            'branch_id' => ['nullable', 'exists:branches,id'],
+            'branch_id' => ['nullable', \Illuminate\Validation\Rule::in($tenantBranchIds)],
             'branches' => ['nullable', 'array'],
-            'branches.*' => ['exists:branches,id'],
+            'branches.*' => [\Illuminate\Validation\Rule::in($tenantBranchIds)],
+            'primary_branch_id' => ['nullable', \Illuminate\Validation\Rule::in($tenantBranchIds)],
             'commission_type' => ['nullable', 'string', 'in:percentage,fixed'],
             'commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'commission_amount' => ['nullable', 'numeric', 'min:0'],
             'bio' => ['nullable', 'string', 'max:2000'],
+            'services' => ['nullable', 'array'],
+            'services.*' => [\Illuminate\Validation\Rule::exists('services', 'id')->where('tenant_id', $tenantId)],
+            'service_prices' => ['nullable', 'array'],
+            'service_durations' => ['nullable', 'array'],
+            'service_premiums' => ['nullable', 'array'],
+            'schedules' => ['nullable', 'array'],
         ]);
 
-        $staff = DB::transaction(function () use ($tenantId, $validated) {
+        $selectedBranches = $validated['branches'] ?? [];
+        if (!empty($validated['branch_id']) && !in_array($validated['branch_id'], $selectedBranches)) {
+            $selectedBranches[] = $validated['branch_id'];
+        }
+        $primaryBranchId = $validated['primary_branch_id'] ?? $validated['branch_id'] ?? null;
+        if (empty($selectedBranches)) {
+            if ($primaryBranchId && in_array($primaryBranchId, $tenantBranchIds)) {
+                $selectedBranches = [$primaryBranchId];
+            } else {
+                $mainBranch = $tenantBranches->firstWhere('is_main_branch', true) ?: $tenantBranches->first();
+                $selectedBranches = [$mainBranch->id];
+                $primaryBranchId = $mainBranch->id;
+            }
+        }
+        if (!$primaryBranchId || !in_array($primaryBranchId, $selectedBranches)) {
+            $primaryBranchId = $selectedBranches[0];
+        }
+
+        $staff = DB::transaction(function () use ($tenantId, $validated, $selectedBranches, $primaryBranchId) {
             $staff = Staff::create([
                 'tenant_id' => $tenantId,
                 'first_name' => $validated['first_name'],
@@ -644,7 +716,7 @@ class OperationsController extends Controller
                 'phone' => $validated['phone'] ?? null,
                 'job_title' => $validated['job_title'],
                 'stylist_level_id' => $validated['stylist_level_id'] ?? null,
-                'individual_premium' => $validated['individual_premium'] ?? 0.00,
+                'individual_premium' => isset($validated['individual_premium']) ? (float) $validated['individual_premium'] : 0.00,
                 'color_code' => $validated['color_code'] ?? '#4F46E5',
                 'is_active' => true,
             ]);
@@ -663,36 +735,88 @@ class OperationsController extends Controller
             }
             $staff->save();
 
-            $branches = $validated['branches'] ?? [];
-            if (!empty($validated['branch_id']) && !in_array($validated['branch_id'], $branches)) {
-                $branches[] = $validated['branch_id'];
+            // 1. Assign branches
+            $syncBranches = [];
+            foreach ($selectedBranches as $bId) {
+                $syncBranches[$bId] = ['is_primary' => ((int)$bId === (int)$primaryBranchId)];
             }
+            $staff->branches()->sync($syncBranches);
 
-            if (!empty($branches)) {
-                $primaryId = $validated['branch_id'] ?? $branches[0];
-                $sync = [];
-                foreach ($branches as $bId) {
-                    $sync[$bId] = ['is_primary' => ((int)$bId === (int)$primaryId)];
+            // 2. Assign services & service price rules
+            $selectedServices = $validated['services'] ?? [];
+            $servicePrices = $validated['service_prices'] ?? [];
+            $serviceDurations = $validated['service_durations'] ?? [];
+            $servicePremiums = $validated['service_premiums'] ?? [];
+
+            $serviceSync = [];
+            foreach ($selectedServices as $svcId) {
+                $customPrice = isset($servicePrices[$svcId]) && $servicePrices[$svcId] !== '' ? (float) $servicePrices[$svcId] : null;
+                $customDuration = isset($serviceDurations[$svcId]) && $serviceDurations[$svcId] !== '' ? (int) $serviceDurations[$svcId] : null;
+                $customPremium = isset($servicePremiums[$svcId]) && $servicePremiums[$svcId] !== '' ? (float) $servicePremiums[$svcId] : null;
+
+                $serviceSync[$svcId] = [
+                    'custom_price' => $customPrice,
+                    'custom_duration_minutes' => $customDuration,
+                ];
+
+                if ($customPrice !== null || $customPremium !== null) {
+                    ServicePriceRule::updateOrCreate(
+                        [
+                            'tenant_id' => $tenantId,
+                            'service_id' => $svcId,
+                            'staff_id' => $staff->id,
+                        ],
+                        [
+                            'stylist_level_id' => $staff->stylist_level_id,
+                            'price_override' => $customPrice,
+                            'premium_override' => $customPremium,
+                            'is_active' => true,
+                        ]
+                    );
                 }
-                $staff->branches()->sync($sync);
             }
+            $staff->services()->sync($serviceSync);
 
-            // Create default standard weekly shifts (Mon - Fri)
-            $primaryBranchId = !empty($branches) ? $branches[0] : 1;
-            for ($d = 0; $d <= 6; $d++) {
-                $isWorking = ($d >= 1 && $d <= 5); // Mon-Fri
-                StaffSchedule::create([
-                    'tenant_id' => $tenantId,
-                    'staff_id' => $staff->id,
-                    'branch_id' => $primaryBranchId,
-                    'day_of_week' => $d,
-                    'start_time' => '09:00',
-                    'end_time' => '17:30',
-                    'is_working' => $isWorking,
-                    'break_start' => '13:00',
-                    'break_end' => '14:00',
-                    'break_minutes' => 60,
-                ]);
+            // 3. Assign Working Schedules
+            if (isset($validated['schedules']) && is_array($validated['schedules'])) {
+                foreach ($validated['schedules'] as $day => $schedData) {
+                    $dayOfWeek = (int) $day;
+                    $isWorking = !empty($schedData['is_working']);
+                    $startTime = !empty($schedData['start_time']) ? $schedData['start_time'] : '09:00';
+                    $endTime = !empty($schedData['end_time']) ? $schedData['end_time'] : '17:30';
+                    $breakStart = !empty($schedData['break_start']) ? $schedData['break_start'] : null;
+                    $breakEnd = !empty($schedData['break_end']) ? $schedData['break_end'] : null;
+                    $breakMin = !empty($schedData['break_minutes']) ? (int) $schedData['break_minutes'] : 0;
+
+                    StaffSchedule::create([
+                        'tenant_id' => $tenantId,
+                        'staff_id' => $staff->id,
+                        'branch_id' => $primaryBranchId,
+                        'day_of_week' => $dayOfWeek,
+                        'start_time' => $startTime,
+                        'end_time' => $endTime,
+                        'is_working' => $isWorking,
+                        'break_start' => $breakStart,
+                        'break_end' => $breakEnd,
+                        'break_minutes' => $breakMin,
+                    ]);
+                }
+            } else {
+                for ($d = 0; $d <= 6; $d++) {
+                    $isWorking = ($d >= 1 && $d <= 5); // Mon-Fri
+                    StaffSchedule::create([
+                        'tenant_id' => $tenantId,
+                        'staff_id' => $staff->id,
+                        'branch_id' => $primaryBranchId,
+                        'day_of_week' => $d,
+                        'start_time' => '09:00',
+                        'end_time' => '17:30',
+                        'is_working' => $isWorking,
+                        'break_start' => '13:00',
+                        'break_end' => '14:00',
+                        'break_minutes' => 60,
+                    ]);
+                }
             }
 
             AuditService::log(
@@ -700,7 +824,7 @@ class OperationsController extends Controller
                 entityType: 'Staff',
                 entityId: $staff->id,
                 oldValues: null,
-                newValues: $staff->toArray(),
+                newValues: $staff->fresh()->load(['branches', 'stylistLevel'])->toArray(),
                 tenantId: $tenantId,
                 userId: auth()->id()
             );
@@ -712,7 +836,7 @@ class OperationsController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => "Staff member '{$staff->full_name}' added successfully.",
-                'staff' => $staff,
+                'staff' => $this->formatStaffPayload($staff->fresh()->load(['branches', 'stylistLevel', 'services', 'schedules', 'leaves', 'priceRules'])),
             ]);
         }
 
@@ -947,7 +1071,7 @@ class OperationsController extends Controller
             // 3. Sync Schedules
             if (isset($validated['schedules']) && is_array($validated['schedules'])) {
                 $primaryBranch = $staff->primaryBranch();
-                $bId = $primaryBranch ? $primaryBranch->id : 1;
+                $bId = $primaryBranch ? $primaryBranch->id : ($staff->branches->first()?->id ?: Branch::where('tenant_id', $tenantId)->value('id'));
 
                 foreach ($validated['schedules'] as $day => $schedData) {
                     $dayOfWeek = (int) $day;
@@ -1080,8 +1204,8 @@ class OperationsController extends Controller
             'working_status' => $st->working_status ?: ($st->is_active ? 'Active' : 'Inactive'),
             'branches' => $st->branches->pluck('name')->toArray() ?: ['Main Branch'],
             'branch_ids' => $st->branches->pluck('id')->toArray(),
-            'primary_branch_id' => $primaryBranch ? $primaryBranch->id : 1,
-            'branch_name' => $primaryBranch ? $primaryBranch->name : 'Main Branch',
+            'primary_branch_id' => $primaryBranch ? $primaryBranch->id : ($st->branches->first()?->id ?: Branch::where('tenant_id', $st->tenant_id)->value('id')),
+            'branch_name' => $primaryBranch ? $primaryBranch->name : ($st->branches->first()?->name ?: 'Main Branch'),
             'initials' => $initials ?: 'ST',
             'color' => $st->color_code ?? '#4F46E5',
             'color_code' => $st->color_code ?? '#4F46E5',
@@ -1280,6 +1404,9 @@ class OperationsController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
         $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
+        if (!$branchId || !Branch::where('tenant_id', $tenantId)->where('id', $branchId)->exists()) {
+            $branchId = Branch::where('tenant_id', $tenantId)->value('id');
+        }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -1304,6 +1431,9 @@ class OperationsController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
         $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
+        if (!$branchId || !Branch::where('tenant_id', $tenantId)->where('id', $branchId)->exists()) {
+            $branchId = Branch::where('tenant_id', $tenantId)->value('id');
+        }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -1369,11 +1499,14 @@ class OperationsController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
         $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
+        if (!$branchId || !Branch::where('tenant_id', $tenantId)->where('id', $branchId)->exists()) {
+            $branchId = Branch::where('tenant_id', $tenantId)->value('id');
+        }
 
         $validated = $request->validate([
-            'customer_id' => ['required', 'exists:customers,id'],
-            'service_id' => ['required', 'exists:services,id'],
-            'preferred_staff_id' => ['nullable', 'exists:staff,id'],
+            'customer_id' => ['required', \Illuminate\Validation\Rule::exists('customers', 'id')->where('tenant_id', $tenantId)],
+            'service_id' => ['required', \Illuminate\Validation\Rule::exists('services', 'id')->where('tenant_id', $tenantId)],
+            'preferred_staff_id' => ['nullable', \Illuminate\Validation\Rule::exists('staff', 'id')->where('tenant_id', $tenantId)],
             'requested_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
@@ -1646,38 +1779,42 @@ class OperationsController extends Controller
             'validity_days' => ['required', 'integer', 'min:1'],
             'description' => ['nullable', 'string', 'max:1000'],
             'service_ids' => ['required', 'array', 'min:1'],
-            'service_ids.*' => ['exists:services,id'],
+            'service_ids.*' => [\Illuminate\Validation\Rule::exists('services', 'id')->where('tenant_id', $tenantId)],
         ]);
 
-        $package = Package::create([
-            'tenant_id' => $tenantId,
-            'name' => $validated['name'],
-            'type' => $validated['type'],
-            'price' => $validated['price'],
-            'sessions_count' => $validated['sessions_count'],
-            'validity_days' => $validated['validity_days'],
-            'description' => $validated['description'] ?? null,
-            'is_active' => true,
-        ]);
-
-        foreach ($validated['service_ids'] as $svcId) {
-            PackageItem::create([
+        $package = DB::transaction(function () use ($tenantId, $validated) {
+            $package = Package::create([
                 'tenant_id' => $tenantId,
-                'package_id' => $package->id,
-                'service_id' => $svcId,
-                'quantity' => $validated['type'] === 'prepaid' ? $validated['sessions_count'] : 1,
+                'name' => $validated['name'],
+                'type' => $validated['type'],
+                'price' => $validated['price'],
+                'sessions_count' => $validated['sessions_count'],
+                'validity_days' => $validated['validity_days'],
+                'description' => $validated['description'] ?? null,
+                'is_active' => true,
             ]);
-        }
 
-        AuditService::log(
-            action: 'package_created',
-            entityType: 'Package',
-            entityId: $package->id,
-            oldValues: null,
-            newValues: $package->toArray(),
-            tenantId: $tenantId,
-            userId: auth()->id()
-        );
+            foreach ($validated['service_ids'] as $svcId) {
+                PackageItem::create([
+                    'tenant_id' => $tenantId,
+                    'package_id' => $package->id,
+                    'service_id' => $svcId,
+                    'quantity' => $validated['type'] === 'prepaid' ? $validated['sessions_count'] : 1,
+                ]);
+            }
+
+            AuditService::log(
+                action: 'package_created',
+                entityType: 'Package',
+                entityId: $package->id,
+                oldValues: null,
+                newValues: $package->toArray(),
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+
+            return $package;
+        });
 
         return back()->with('success', "Package '{$package->name}' created successfully.");
     }
