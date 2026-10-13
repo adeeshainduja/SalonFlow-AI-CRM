@@ -10,19 +10,22 @@ class SuperAdminSeeder extends Seeder
 {
     public function run(): void
     {
-        $email = env('SUPER_ADMIN_EMAIL', 'superadmin@salonflow.internal');
-        $password = env('SUPER_ADMIN_PASSWORD', 'AdminSecurePass!2026');
+        $email = env('INITIAL_SUPER_ADMIN_EMAIL', env('SUPER_ADMIN_EMAIL', 'Admin@1234.com'));
+        $password = env('INITIAL_SUPER_ADMIN_PASSWORD', env('SUPER_ADMIN_PASSWORD', 'Ironman@123'));
 
-        User::updateOrCreate(
-            ['email' => $email],
-            [
+        $existing = User::where('email', $email)->orWhere('is_super_admin', true)->first();
+
+        if (!$existing) {
+            $user = User::create([
                 'name' => 'Platform Super Admin',
+                'email' => $email,
                 'password' => Hash::make($password),
-                'phone' => '+15550000001',
+                'phone' => '+1 (555) 010-0000',
                 'status' => 'active',
                 'is_super_admin' => true,
+                'must_change_password' => true,
                 'email_verified_at' => now(),
-            ]
-        );
+            ]);
+        }
     }
 }
