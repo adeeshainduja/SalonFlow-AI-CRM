@@ -515,4 +515,79 @@ class AdminController extends Controller
 
         return back()->with('success', "Company finance calculation policies successfully updated and effective from {$validated['effective_date']}.");
     }
+
+    public function websiteSettings(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $tenant = Tenant::findOrFail($tenantId);
+
+        $websiteSettings = TenantSetting::where('tenant_id', $tenantId)
+            ->where('group', 'website')
+            ->pluck('value', 'key')
+            ->toArray();
+
+        $defaults = [
+            'portal_title' => $tenant->business_name . ' - Online Booking',
+            'custom_website_url' => '',
+            'hero_tagline' => 'Luxury Hair, Skin & Wellness Experience',
+            'accent_color' => '#161E54',
+            'allow_stylist_selection' => 'true',
+            'require_card_deposit' => 'false',
+            'min_deposit_amount' => '25.00',
+            'cancellation_notice_hours' => '24',
+            'contact_email' => $tenant->email,
+            'contact_phone' => $tenant->phone ?? '+1 (555) 000-0000',
+            'announcement_banner' => 'Welcome to our online booking portal! Please arrive 10 minutes early.',
+            'booking_enabled' => 'true',
+        ];
+
+        $settings = array_merge($defaults, $websiteSettings);
+
+        $publicBookingUrl = !empty($settings['custom_website_url']) 
+            ? $settings['custom_website_url'] 
+            : route('booking.index', ['tenant_id' => $tenantId]);
+
+        return view('admin.website-settings', array_merge($ctx, compact('tenant', 'settings', 'publicBookingUrl')));
+    }
+
+    public function updateWebsiteSettings(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $validated = $request->validate([
+            'portal_title' => ['required', 'string', 'max:255'],
+            'custom_website_url' => ['nullable', 'url', 'max:255'],
+            'hero_tagline' => ['nullable', 'string', 'max:255'],
+            'accent_color' => ['nullable', 'string', 'max:20'],
+            'allow_stylist_selection' => ['nullable', 'string'],
+            'require_card_deposit' => ['nullable', 'string'],
+            'min_deposit_amount' => ['nullable', 'numeric', 'min:0'],
+            'cancellation_notice_hours' => ['nullable', 'integer', 'min:0', 'max:168'],
+            'contact_email' => ['nullable', 'email', 'max:255'],
+            'contact_phone' => ['nullable', 'string', 'max:50'],
+            'announcement_banner' => ['nullable', 'string', 'max:500'],
+            'booking_enabled' => ['nullable', 'string'],
+        ]);
+
+        foreach ($validated as $key => $value) {
+            TenantSetting::updateOrCreate(
+                ['tenant_id' => $tenantId, 'key' => $key],
+                ['value' => $value ?? '', 'group' => 'website']
+            );
+        }
+
+        AuditService::log(
+            action: 'website_settings_updated',
+            entityType: 'TenantSetting',
+            entityId: $tenantId,
+            oldValues: null,
+            newValues: $validated,
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', 'Website settings and public booking portal configuration updated successfully.');
+    }
 }

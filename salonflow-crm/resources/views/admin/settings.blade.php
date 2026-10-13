@@ -122,6 +122,25 @@
             </div>
 
             <div class="salon-card p-5 space-y-3">
+                <h4 class="text-xs font-bold text-gray-700 uppercase tracking-wider">Advanced Configuration</h4>
+                <p class="text-xs text-gray-500">Tenant-specific financial calculation rules and website branding settings.</p>
+                <div class="space-y-2 pt-1">
+                    <a href="{{ route('admin.finance-settings') }}" class="w-full btn-secondary text-xs justify-between flex items-center">
+                        <span class="flex items-center gap-1.5 font-semibold text-navy">
+                            <x-icon name="finance" class="w-3.5 h-3.5 text-navy" /> Finance Settings
+                        </span>
+                        <x-icon name="chevron-right" class="w-3 h-3 text-gray-400" />
+                    </a>
+                    <a href="{{ route('admin.website-settings') }}" class="w-full btn-secondary text-xs justify-between flex items-center">
+                        <span class="flex items-center gap-1.5 font-semibold text-navy">
+                            <x-icon name="globe" class="w-3.5 h-3.5 text-navy" /> Website Settings
+                        </span>
+                        <x-icon name="chevron-right" class="w-3 h-3 text-gray-400" />
+                    </a>
+                </div>
+            </div>
+
+            <div class="salon-card p-5 space-y-3">
                 <h4 class="text-xs font-bold text-gray-700 uppercase tracking-wider">Telephony SIP Trunk</h4>
                 <div class="flex items-center justify-between text-xs">
                     <span class="text-gray-500">AI Phone Number:</span>
