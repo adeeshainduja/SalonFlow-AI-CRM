@@ -9,6 +9,33 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * App\Models\Appointment
+ *
+ * @property int $id
+ * @property int $tenant_id
+ * @property int $branch_id
+ * @property int $customer_id
+ * @property string $appointment_number
+ * @property \Carbon\Carbon|null $starts_at
+ * @property \Carbon\Carbon|null $ends_at
+ * @property string $status
+ * @property string $booking_source
+ * @property string|null $notes
+ * @property int|null $created_by
+ * @property \Carbon\Carbon|null $created_at
+ * @property \Carbon\Carbon|null $updated_at
+ *
+ * @property-read \App\Models\Branch|null $branch
+ * @property-read \App\Models\Customer|null $customer
+ * @property-read \App\Models\User|null $creator
+ * @property-read \App\Models\Staff|null $staff
+ * @property-read \App\Models\TreatmentRecord|null $treatmentRecord
+ * @property-read \App\Models\Sale|null $sale
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\AppointmentService> $services
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\AppointmentService> $appointmentServices
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\AppointmentStatusHistory> $statusHistory
+ */
 class Appointment extends Model
 {
     use HasFactory, BelongsToTenant;
@@ -49,6 +76,9 @@ class Appointment extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /**
+     * @return HasMany<AppointmentService>
+     */
     public function appointmentServices(): HasMany
     {
         return $this->hasMany(AppointmentService::class);
@@ -59,6 +89,9 @@ class Appointment extends Model
         return $this->hasOneThrough(Staff::class, AppointmentService::class, 'appointment_id', 'id', 'id', 'staff_id');
     }
 
+    /**
+     * @return HasMany<AppointmentService>
+     */
     public function services(): HasMany
     {
         return $this->hasMany(AppointmentService::class);

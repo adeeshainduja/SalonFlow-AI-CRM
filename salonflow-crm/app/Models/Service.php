@@ -9,6 +9,32 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * App\Models\Service
+ *
+ * @property int $id
+ * @property int $tenant_id
+ * @property int|null $category_id
+ * @property string $name
+ * @property string|null $description
+ * @property int $duration_minutes
+ * @property int $buffer_time_before
+ * @property int $buffer_time_after
+ * @property float $price
+ * @property float $cost
+ * @property bool $is_active
+ * @property \Carbon\Carbon|null $created_at
+ * @property \Carbon\Carbon|null $updated_at
+ *
+ * @property-read \App\Models\ServiceCategory|null $category
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Staff> $staff
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ServiceProduct> $serviceProducts
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Product> $products
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\AppointmentService> $appointmentServices
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ServiceMethod> $methods
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ServiceOptionGroup> $optionGroups
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ServicePriceRule> $priceRules
+ */
 class Service extends Model
 {
     use HasFactory, BelongsToTenant;

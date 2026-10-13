@@ -69,6 +69,14 @@ class AuthController extends Controller
                 if ($tenant) {
                     session(['active_tenant_id' => $tenant->id]);
                     TenantContext::setTenant($tenant);
+                } else {
+                    Auth::logout();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+
+                    return back()->withErrors([
+                        'email' => 'This account has no active company workspace assigned. Contact your administrator.',
+                    ]);
                 }
             }
 

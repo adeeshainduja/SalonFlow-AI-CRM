@@ -7,6 +7,22 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
+/**
+ * App\Models\Role
+ *
+ * @property int $id
+ * @property int|null $tenant_id
+ * @property string $name
+ * @property string|null $display_name
+ * @property string|null $description
+ * @property bool $is_system
+ * @property \Carbon\Carbon|null $created_at
+ * @property \Carbon\Carbon|null $updated_at
+ *
+ * @property-read \App\Models\Tenant|null $tenant
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Permission> $permissions
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\User> $users
+ */
 class Role extends Model
 {
     use HasFactory;

@@ -227,6 +227,65 @@ class OperationsController extends Controller
         return back()->with('success', "Appointment {$appointment->appointment_number} status updated to '{$validated['status']}'.");
     }
 
+    public function updateAppointment(Request $request, Appointment $appointment)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($appointment->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized appointment access attempt.');
+        }
+
+        $validated = $request->validate([
+            'staff_id' => ['nullable', 'exists:staff,id'],
+            'date' => ['nullable', 'date'],
+            'time' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'status' => ['nullable', 'string'],
+        ]);
+
+        $oldValues = $appointment->only(['starts_at', 'ends_at', 'notes', 'status']);
+
+        if (!empty($validated['date']) && !empty($validated['time'])) {
+            $startTime = Carbon::parse($validated['date'] . ' ' . $validated['time']);
+            $duration = $appointment->starts_at && $appointment->ends_at
+                ? $appointment->starts_at->diffInMinutes($appointment->ends_at)
+                : 60;
+            $appointment->starts_at = $startTime;
+            $appointment->ends_at = (clone $startTime)->addMinutes($duration);
+        }
+
+        if (isset($validated['notes'])) {
+            $appointment->notes = $validated['notes'];
+        }
+
+        if (!empty($validated['status'])) {
+            $appointment->status = $validated['status'];
+        }
+
+        $appointment->save();
+
+        if (!empty($validated['staff_id'])) {
+            /** @var \App\Models\AppointmentService|null $appService */
+            $appService = $appointment->services()->first();
+            if ($appService instanceof \Illuminate\Database\Eloquent\Model) {
+                $appService->update(['staff_id' => (int) $validated['staff_id']]);
+            }
+        }
+
+        AuditService::log(
+            action: 'appointment_updated',
+            entityType: 'Appointment',
+            entityId: $appointment->id,
+            oldValues: $oldValues,
+            newValues: $appointment->toArray(),
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Appointment {$appointment->appointment_number} updated successfully.");
+    }
+
     public function customers(Request $request)
     {
         $ctx = $this->getContext($request);
@@ -301,6 +360,41 @@ class OperationsController extends Controller
         );
 
         return back()->with('success', "Customer '{$customer->first_name} {$customer->last_name}' added successfully.");
+    }
+
+    public function updateCustomer(Request $request, Customer $customer)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($customer->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized customer access attempt.');
+        }
+
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:100'],
+            'last_name' => ['required', 'string', 'max:100'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'gender' => ['nullable', 'string', 'max:20'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'status' => ['nullable', 'in:active,inactive'],
+        ]);
+
+        $oldValues = $customer->only(['first_name', 'last_name', 'email', 'phone', 'gender', 'notes', 'status']);
+        $customer->update($validated);
+
+        AuditService::log(
+            action: 'customer_updated',
+            entityType: 'Customer',
+            entityId: $customer->id,
+            oldValues: $oldValues,
+            newValues: $validated,
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Customer '{$customer->first_name} {$customer->last_name}' updated successfully.");
     }
 
     public function services(Request $request)
@@ -385,6 +479,50 @@ class OperationsController extends Controller
         );
 
         return back()->with('success', "Service '{$service->name}' added to menu.");
+    }
+
+    public function updateService(Request $request, Service $service)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($service->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized service access attempt.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'category_id' => ['nullable', 'exists:service_categories,id'],
+            'duration_minutes' => ['required', 'integer', 'min:5'],
+            'price' => ['required', 'numeric', 'min:0'],
+            'cost' => ['nullable', 'numeric', 'min:0'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $oldValues = $service->only(['name', 'category_id', 'duration_minutes', 'price', 'cost', 'description', 'is_active']);
+
+        $service->update([
+            'name' => $validated['name'],
+            'category_id' => $validated['category_id'] ?? $service->category_id,
+            'duration_minutes' => $validated['duration_minutes'],
+            'price' => $validated['price'],
+            'cost' => $validated['cost'] ?? $service->cost,
+            'description' => $validated['description'] ?? null,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $service->is_active,
+        ]);
+
+        AuditService::log(
+            action: 'service_updated',
+            entityType: 'Service',
+            entityId: $service->id,
+            oldValues: $oldValues,
+            newValues: $service->toArray(),
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Service '{$service->name}' updated successfully.");
     }
 
     public function storeServiceCategory(Request $request)
@@ -1038,6 +1176,64 @@ class OperationsController extends Controller
         );
 
         return back()->with('success', "Branch '{$branch->name}' created successfully.");
+    }
+
+    public function updateBranch(Request $request, Branch $branch)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($branch->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized branch access attempt.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'email' => ['nullable', 'email', 'max:255'],
+        ]);
+
+        $oldValues = $branch->only(['name', 'address', 'phone', 'email']);
+        $branch->update($validated);
+
+        AuditService::log(
+            action: 'branch_updated',
+            entityType: 'Branch',
+            entityId: $branch->id,
+            oldValues: $oldValues,
+            newValues: $validated,
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Branch '{$branch->name}' details updated.");
+    }
+
+    public function toggleBranchStatus(Request $request, Branch $branch)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($branch->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized branch access attempt.');
+        }
+
+        $newStatus = $branch->status === 'active' ? 'inactive' : 'active';
+        $oldStatus = $branch->status;
+        $branch->update(['status' => $newStatus]);
+
+        AuditService::log(
+            action: $newStatus === 'active' ? 'branch_activated' : 'branch_deactivated',
+            entityType: 'Branch',
+            entityId: $branch->id,
+            oldValues: ['status' => $oldStatus],
+            newValues: ['status' => $newStatus],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Branch '{$branch->name}' is now {$newStatus}.");
     }
 
     public function roomsResources(Request $request)

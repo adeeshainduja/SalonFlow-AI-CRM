@@ -149,20 +149,28 @@ class SuperAdminController extends Controller
             'admin_name' => ['required', 'string', 'max:255'],
             'admin_email' => ['required', 'email', 'max:255'],
             'admin_phone' => ['nullable', 'string', 'max:50'],
+            'admin_password' => ['required', 'string', 'min:8', 'confirmed'],
+            'admin_status' => ['nullable', 'in:active,inactive'],
         ]);
 
-        $invitationUrl = null;
+        // Prevent duplicate accounts and never overwrite existing user passwords silently
+        if (User::where('email', $validated['admin_email'])->exists()) {
+            return back()->withInput()->withErrors([
+                'admin_email' => "An account with email '{$validated['admin_email']}' already exists. To assign an existing user as Company Admin, please use the 'Assign Existing' action under Company Administrators.",
+            ]);
+        }
+
         $tenant = null;
         $adminUser = null;
 
-        DB::transaction(function () use ($validated, &$invitationUrl, &$tenant, &$adminUser) {
+        DB::transaction(function () use ($validated, &$tenant, &$adminUser) {
             // 1. Create Tenant
             $tenant = Tenant::create([
                 'name' => $validated['name'],
                 'business_name' => $validated['business_name'],
                 'email' => $validated['email'],
-                'phone' => $validated['phone'],
-                'address' => $validated['address'],
+                'phone' => $validated['phone'] ?? null,
+                'address' => $validated['address'] ?? null,
                 'country' => $validated['country'],
                 'currency' => $validated['currency'],
                 'timezone' => $validated['timezone'],
@@ -173,30 +181,27 @@ class SuperAdminController extends Controller
             $branch = Branch::create([
                 'tenant_id' => $tenant->id,
                 'name' => $validated['main_branch_name'],
-                'address' => $validated['address'],
-                'phone' => $validated['phone'],
-                'email' => $validated['email'],
+                'address' => $validated['address'] ?? null,
+                'phone' => $validated['phone'] ?? null,
+                'email' => $validated['email'] ?? null,
                 'is_main_branch' => true,
                 'status' => 'active',
             ]);
 
-            // 3. Create or securely link Company Admin user
-            $adminUser = User::where('email', $validated['admin_email'])->first();
-            if (!$adminUser) {
-                $tempSecret = Str::random(40);
-                $adminUser = User::create([
-                    'name' => $validated['admin_name'],
-                    'email' => $validated['admin_email'],
-                    'password' => Hash::make($tempSecret),
-                    'phone' => $validated['admin_phone'] ?? null,
-                    'status' => 'active',
-                    'is_super_admin' => false,
-                ]);
-            }
+            // 3. Create Company Admin user with hashed password
+            $adminUser = User::create([
+                'name' => $validated['admin_name'],
+                'email' => $validated['admin_email'],
+                'password' => Hash::make($validated['admin_password']),
+                'phone' => $validated['admin_phone'] ?? null,
+                'status' => $validated['admin_status'] ?? 'active',
+                'is_super_admin' => false,
+                'email_verified_at' => now(),
+            ]);
 
             // 4. Create tenant_user membership (is_owner = true)
             $tenant->users()->syncWithoutDetaching([
-                $adminUser->id => ['is_owner' => true, 'status' => 'active'],
+                $adminUser->id => ['is_owner' => true, 'status' => $validated['admin_status'] ?? 'active'],
             ]);
 
             // 5. Assign Company Admin / Salon Owner role scoped to this tenant
@@ -213,7 +218,7 @@ class SuperAdminController extends Controller
                 'tax_rate' => '8.5',
                 'appointment_buffer_minutes' => '15',
                 'cancellation_notice_hours' => '24',
-                'currency_symbol' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
+                'currency_symbol' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
                 'allow_online_booking' => 'true',
                 'platform_provisioned_at' => now()->toIso8601String(),
             ];
@@ -227,16 +232,7 @@ class SuperAdminController extends Controller
                 ]);
             }
 
-            // 7. Generate secure password setup invitation token (no plain-text passwords sent)
-            $token = Str::random(64);
-            DB::table('password_reset_tokens')->updateOrInsert(
-                ['email' => $adminUser->email],
-                ['token' => $token, 'created_at' => now()]
-            );
-
-            $invitationUrl = route('invitation.accept', ['token' => $token, 'email' => $adminUser->email]);
-
-            // 8. Record audit log entry
+            // 7. Record audit log entry (passwords are never logged)
             AuditService::log(
                 action: 'company_created_and_provisioned',
                 entityType: 'Tenant',
@@ -249,6 +245,7 @@ class SuperAdminController extends Controller
                     'admin_user_id' => $adminUser->id,
                     'admin_email' => $adminUser->email,
                     'branch_id' => $branch->id,
+                    'status' => 'active',
                 ],
                 tenantId: $tenant->id,
                 userId: auth()->id()
@@ -256,8 +253,7 @@ class SuperAdminController extends Controller
         });
 
         return redirect()->route('super-admin.companies.show', $tenant)
-            ->with('success', "Company '{$tenant->business_name}' and Company Admin account were provisioned successfully!")
-            ->with('invitation_url', $invitationUrl)
+            ->with('success', "Company '{$tenant->business_name}' and Company Admin account were provisioned successfully! The administrator may log in immediately using their email and password.")
             ->with('admin_email', $adminUser->email);
     }
 
@@ -397,40 +393,41 @@ class SuperAdminController extends Controller
     /**
      * Create a new Company Administrator account with secure invitation token
      */
+    /**
+     * Create a new Company Administrator account with direct password
+     */
     public function storeCompanyAdmin(Request $request)
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
             'tenant_id' => ['required', 'exists:tenants,id'],
             'status' => ['required', 'in:active,inactive'],
         ]);
 
+        if (User::where('email', $validated['email'])->exists()) {
+            return back()->withInput()->withErrors([
+                'email' => "An account with email '{$validated['email']}' already exists. Please use 'Assign Existing' to link this user to the company.",
+            ]);
+        }
+
         $tenant = Tenant::findOrFail($validated['tenant_id']);
         $adminUser = null;
-        $invitationUrl = null;
 
-        DB::transaction(function () use ($validated, $tenant, &$adminUser, &$invitationUrl) {
-            $adminUser = User::where('email', $validated['email'])->first();
-            if (!$adminUser) {
-                $adminUser = User::create([
-                    'name' => $validated['name'],
-                    'email' => $validated['email'],
-                    'phone' => $validated['phone'],
-                    'password' => Hash::make(Str::random(40)),
-                    'status' => $validated['status'],
-                    'is_super_admin' => false,
-                ]);
-            } else {
-                $adminUser->update([
-                    'name' => $validated['name'],
-                    'phone' => $validated['phone'] ?? $adminUser->phone,
-                    'status' => $validated['status'],
-                ]);
-            }
+        DB::transaction(function () use ($validated, $tenant, &$adminUser) {
+            $adminUser = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $validated['phone'],
+                'password' => Hash::make($validated['password']),
+                'status' => $validated['status'],
+                'is_super_admin' => false,
+                'email_verified_at' => now(),
+            ]);
 
-            // Prevent duplicate account memberships and assign scoped owner
+            // Assign tenant ownership membership
             $tenant->users()->syncWithoutDetaching([
                 $adminUser->id => ['is_owner' => true, 'status' => $validated['status']],
             ]);
@@ -441,15 +438,6 @@ class SuperAdminController extends Controller
                     $ownerRole->id => ['tenant_id' => $tenant->id],
                 ]);
             }
-
-            // Expiring single-use invitation token
-            $token = Str::random(64);
-            DB::table('password_reset_tokens')->updateOrInsert(
-                ['email' => $adminUser->email],
-                ['token' => $token, 'created_at' => now()]
-            );
-
-            $invitationUrl = route('invitation.accept', ['token' => $token, 'email' => $adminUser->email]);
 
             AuditService::log(
                 action: 'company_admin_created',
@@ -468,8 +456,7 @@ class SuperAdminController extends Controller
         });
 
         return back()
-            ->with('success', "Company Admin '{$adminUser->name}' created and assigned to {$tenant->business_name}!")
-            ->with('invitation_url', $invitationUrl)
+            ->with('success', "Company Admin '{$adminUser->name}' created and assigned to {$tenant->business_name}! The administrator may log in immediately using their email and password.")
             ->with('admin_email', $adminUser->email);
     }
 

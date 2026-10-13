@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Models\TenantSetting;
 use App\Models\User;
 use App\Services\AuditService;
+use App\Services\CommissionCalculationService;
 use App\Services\CompanyFinanceSettingsService;
 use App\Services\DemoDataProvider;
 use App\Services\TenantContext;
@@ -124,12 +125,17 @@ class AdminController extends Controller
                 'id' => $u->id,
                 'name' => $u->name,
                 'email' => $u->email,
+                'phone' => $u->phone ?? '',
                 'role' => $roleName,
+                'role_id' => $u->roles->first()?->id ?? null,
                 'branch' => $branchName,
+                'branch_id' => $staff?->branches?->first()?->id ?? null,
                 'status' => ucfirst($u->status),
+                'raw_status' => strtolower($u->status),
                 'last_active' => 'Active Now',
                 'avatar' => strtoupper(substr($u->name, 0, 2)),
                 'is_owner' => $u->isOwnerOfTenant($tenantId),
+                'is_super_admin' => $u->isSuperAdmin(),
             ];
         }
 
@@ -147,7 +153,7 @@ class AdminController extends Controller
     }
 
     /**
-     * Store and invite a new company user
+     * Store a new company user with direct email and password authentication
      */
     public function storeUser(Request $request)
     {
@@ -164,29 +170,45 @@ class AdminController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role_id' => ['required', 'exists:roles,id'],
             'branch_id' => ['nullable', 'exists:branches,id'],
+            'status' => ['required', 'in:active,inactive'],
         ]);
 
-        $invitationUrl = null;
+        // Security check: Prevent assigning platform super admin roles
+        $role = Role::findOrFail($validated['role_id']);
+        if ($role->name === 'Platform Super Admin' || $role->name === 'Super Admin' || $role->name === 'super_admin') {
+            abort(403, 'Security violation: Company administrators cannot grant Super Admin privileges.');
+        }
+
+        // Email conflict check within current tenant
+        $existingUser = User::where('email', $validated['email'])->first();
+        if ($existingUser && $tenant->users()->where('users.id', $existingUser->id)->exists()) {
+            return back()->withInput()->withErrors([
+                'email' => "A user with email '{$validated['email']}' already belongs to this company.",
+            ]);
+        }
+
         $user = null;
 
-        DB::transaction(function () use ($validated, $tenant, &$invitationUrl, &$user) {
+        DB::transaction(function () use ($validated, $tenant, $role, &$user) {
             $user = User::where('email', $validated['email'])->first();
             if (!$user) {
                 $user = User::create([
                     'name' => $validated['name'],
                     'email' => $validated['email'],
                     'phone' => $validated['phone'] ?? null,
-                    'password' => Hash::make(Str::random(32)),
-                    'status' => 'active',
+                    'password' => Hash::make($validated['password']),
+                    'status' => $validated['status'],
                     'is_super_admin' => false,
+                    'email_verified_at' => now(),
                 ]);
             }
 
-            // Attach user to tenant
+            // Attach user to tenant with assigned status
             $tenant->users()->syncWithoutDetaching([
-                $user->id => ['is_owner' => false, 'status' => 'active'],
+                $user->id => ['is_owner' => false, 'status' => $validated['status']],
             ]);
 
             // Assign role scoped to tenant
@@ -194,7 +216,7 @@ class AdminController extends Controller
                 $validated['role_id'] => ['tenant_id' => $tenant->id],
             ]);
 
-            // If specific branch selected, assign staff link
+            // If specific branch selected, link staff record
             if (!empty($validated['branch_id'])) {
                 $staff = Staff::firstOrCreate(
                     ['tenant_id' => $tenant->id, 'user_id' => $user->id],
@@ -203,8 +225,8 @@ class AdminController extends Controller
                         'last_name' => explode(' ', $user->name)[1] ?? '',
                         'email' => $user->email,
                         'phone' => $user->phone,
-                        'job_title' => Role::find($validated['role_id'])?->name ?? 'Staff',
-                        'is_active' => true,
+                        'job_title' => $role->display_name ?: $role->name,
+                        'is_active' => $validated['status'] === 'active',
                     ]
                 );
 
@@ -213,17 +235,8 @@ class AdminController extends Controller
                 ]);
             }
 
-            // Create password setup invitation token
-            $token = Str::random(64);
-            DB::table('password_reset_tokens')->updateOrInsert(
-                ['email' => $user->email],
-                ['token' => $token, 'created_at' => now()]
-            );
-
-            $invitationUrl = route('invitation.accept', ['token' => $token, 'email' => $user->email]);
-
             AuditService::log(
-                action: 'company_user_invited',
+                action: 'company_user_created',
                 entityType: 'User',
                 entityId: $user->id,
                 oldValues: null,
@@ -233,16 +246,148 @@ class AdminController extends Controller
                     'email' => $user->email,
                     'role_id' => $validated['role_id'],
                     'branch_id' => $validated['branch_id'] ?? null,
+                    'status' => $validated['status'],
                 ],
                 tenantId: $tenant->id,
                 userId: auth()->id()
             );
         });
 
-        return back()
-            ->with('success', "Invitation sent to {$user->email}!")
-            ->with('invitation_url', $invitationUrl)
-            ->with('invited_email', $user->email);
+        return back()->with('success', "User '{$user->name}' created successfully! The user can now log in immediately using their email and password.");
+    }
+
+    /**
+     * Authorized password reset for company user
+     */
+    public function resetUserPassword(Request $request, User $user)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if (!$user->tenants()->where('tenants.id', $tenantId)->exists()) {
+            abort(403, 'User does not belong to this company.');
+        }
+
+        if ($user->isSuperAdmin() && !auth()->user()->isSuperAdmin()) {
+            abort(403, 'Cannot modify Super Admin accounts.');
+        }
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user->update([
+            'password' => Hash::make($validated['password']),
+            'must_change_password' => false,
+        ]);
+
+        AuditService::log(
+            action: 'user_password_reset_by_admin',
+            entityType: 'User',
+            entityId: $user->id,
+            oldValues: null,
+            newValues: ['reset_by_admin_id' => auth()->id()],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Password for user '{$user->name}' has been reset successfully.");
+    }
+
+    public function updateUser(Request $request, User $user)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if (!$user->tenants()->where('tenants.id', $tenantId)->exists()) {
+            abort(403, 'User does not belong to this company.');
+        }
+
+        if ($user->isSuperAdmin() && !auth()->user()->isSuperAdmin()) {
+            abort(403, 'Cannot modify Super Admin accounts.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'role_id' => ['required', 'exists:roles,id'],
+            'branch_id' => ['nullable', 'exists:branches,id'],
+            'status' => ['required', 'in:active,inactive'],
+        ]);
+
+        DB::transaction(function () use ($user, $validated, $tenantId) {
+            $user->update([
+                'name' => $validated['name'],
+                'phone' => $validated['phone'] ?? $user->phone,
+                'status' => $validated['status'],
+            ]);
+
+            $user->tenants()->updateExistingPivot($tenantId, [
+                'status' => $validated['status'],
+            ]);
+
+            $user->roles()->wherePivot('tenant_id', $tenantId)->detach();
+            $user->roles()->attach($validated['role_id'], ['tenant_id' => $tenantId]);
+
+            if (!empty($validated['branch_id'])) {
+                $staff = $user->staff()->where('tenant_id', $tenantId)->first();
+                if ($staff) {
+                    $staff->branches()->sync([$validated['branch_id'] => ['is_primary' => true]]);
+                }
+            }
+
+            AuditService::log(
+                action: 'company_user_updated',
+                entityType: 'User',
+                entityId: $user->id,
+                oldValues: null,
+                newValues: [
+                    'user_id' => $user->id,
+                    'tenant_id' => $tenantId,
+                    'role_id' => $validated['role_id'],
+                    'status' => $validated['status'],
+                ],
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+        });
+
+        return back()->with('success', "User '{$user->name}' updated successfully.");
+    }
+
+    public function toggleUserStatus(Request $request, User $user)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if (!$user->tenants()->where('tenants.id', $tenantId)->exists()) {
+            abort(403, 'User does not belong to this company.');
+        }
+
+        if ($user->id === auth()->id()) {
+            return back()->with('error', 'You cannot deactivate your own account.');
+        }
+
+        if ($user->isSuperAdmin() && !auth()->user()->isSuperAdmin()) {
+            abort(403, 'Cannot modify Super Admin accounts.');
+        }
+
+        $newStatus = $user->status === 'active' ? 'inactive' : 'active';
+
+        $user->update(['status' => $newStatus]);
+        $user->tenants()->updateExistingPivot($tenantId, ['status' => $newStatus]);
+
+        AuditService::log(
+            action: $newStatus === 'active' ? 'user_activated' : 'user_deactivated',
+            entityType: 'User',
+            entityId: $user->id,
+            oldValues: ['status' => $user->status],
+            newValues: ['status' => $newStatus],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "User '{$user->name}' is now {$newStatus}.");
     }
 
     public function roles(Request $request)
@@ -420,10 +565,47 @@ class AdminController extends Controller
 
     public function financeSettings(Request $request, CompanyFinanceSettingsService $financeService)
     {
+        $user = auth()->user();
+        $isSuperAdmin = $user && $user->isSuperAdmin();
+
+        // If Super Admin provided a company via query param, enter company context
+        if ($isSuperAdmin && $request->filled('tenant_id')) {
+            $switchTenant = Tenant::find($request->tenant_id);
+            if ($switchTenant) {
+                session(['impersonated_tenant_id' => $switchTenant->id]);
+                TenantContext::setTenant($switchTenant);
+            }
+        }
+
+        $activeTenantId = session('impersonated_tenant_id') ?? session('active_tenant_id');
+
+        // If Super Admin is in Platform Workspace without a selected company:
+        if ($isSuperAdmin && !$activeTenantId) {
+            $allCompanies = Tenant::orderBy('business_name')->get();
+            $currentTenant = [
+                'id' => null,
+                'name' => 'Platform Workspace (All Companies)',
+            ];
+            $currentBranch = [
+                'id' => null,
+                'name' => 'All Branches',
+            ];
+
+            return view('admin.finance-settings', [
+                'currentTenant' => $currentTenant,
+                'currentBranch' => $currentBranch,
+                'allCompanies' => $allCompanies,
+                'requiresCompanySelection' => true,
+                'settings' => [],
+                'commissionRules' => [],
+                'staffMembers' => collect(),
+                'canEdit' => false,
+            ]);
+        }
+
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
-        $user = auth()->user();
         $isCompanyAdmin = $user ? ($user->isCompanyAdmin($tenantId) || $user->isSuperAdmin()) : true;
         $canEdit = $isCompanyAdmin;
 
@@ -436,16 +618,33 @@ class AdminController extends Controller
         $settings = $financeService->getSettings($tenantId);
         $commissionRules = (new CommissionCalculationService())->getRules($tenantId);
         $staffMembers = Staff::where('tenant_id', $tenantId)->get();
+        $allCompanies = $isSuperAdmin ? Tenant::orderBy('business_name')->get() : collect();
 
-        return view('admin.finance-settings', array_merge($ctx, compact('settings', 'commissionRules', 'staffMembers', 'canEdit')));
+        return view('admin.finance-settings', array_merge($ctx, compact('settings', 'commissionRules', 'staffMembers', 'canEdit', 'allCompanies')));
     }
 
     public function updateFinanceSettings(Request $request, CompanyFinanceSettingsService $financeService)
     {
+        $user = auth()->user();
+        $isSuperAdmin = $user && $user->isSuperAdmin();
+
+        if ($isSuperAdmin && $request->filled('tenant_id')) {
+            $switchTenant = Tenant::find($request->tenant_id);
+            if ($switchTenant) {
+                session(['impersonated_tenant_id' => $switchTenant->id]);
+                TenantContext::setTenant($switchTenant);
+            }
+        }
+
+        $activeTenantId = session('impersonated_tenant_id') ?? session('active_tenant_id');
+
+        if ($isSuperAdmin && !$activeTenantId) {
+            return back()->with('error', 'Please select a company before attempting to save finance rules.');
+        }
+
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
-        $user = auth()->user();
         if ($user && !$user->isCompanyAdmin($tenantId) && !$user->isSuperAdmin()) {
             abort(403, 'Unauthorized. Only Company Admins and Super Admins in selected company context may edit Finance Rules.');
         }
