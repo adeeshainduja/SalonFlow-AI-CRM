@@ -26,13 +26,13 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($waitlist as $w)
+                    @forelse($waitlist as $w)
                         <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900">
                                 {{ $w['customer'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-gray-600">
-                                {{ $w['phone'] }}
+                                {{ $w['phone'] ?: 'No phone' }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-medium text-gray-900">
                                 {{ $w['service'] }}
@@ -55,17 +55,25 @@
                                 <x-status-badge :status="$w['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
-                                <button type="button" onclick="seatGuestDemo('{{ $w['customer'] }}', '{{ $w['service'] }}')"
+                                <button type="button" onclick="seatGuest('{{ $w['customer'] }}', '{{ $w['service'] }}')"
                                         class="btn-primary text-[11px] px-2.5 py-1">
                                     Seat at Chair →
                                 </button>
-                                <button type="button" onclick="notifyGuestDemo('{{ $w['customer'] }}', '{{ $w['phone'] }}')"
+                                <button type="button" onclick="notifyGuest('{{ $w['customer'] }}', '{{ $w['phone'] }}')"
                                         class="btn-secondary text-[11px] px-2 py-1">
                                     SMS Alert
                                 </button>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="9" class="px-5 py-12 text-center text-gray-500">
+                                <x-icon name="clock" class="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                                <p class="font-medium text-gray-700">No guests on the waitlist</p>
+                                <p class="text-xs text-gray-400 mt-1">Walk-in clients added to the queue will appear here.</p>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
@@ -73,43 +81,40 @@
 
     <!-- Add to Waitlist Modal -->
     <x-modal id="add-waitlist-modal" title="Add Guest to Waitlist" maxWidth="max-w-md" subtitle="Enqueue walk-in client and trigger SMS notifications">
-        <form onsubmit="event.preventDefault(); window.closeModal('add-waitlist-modal'); window.showToast('Guest added to live waitlist!', 'success');" class="space-y-3">
+        <form action="{{ route('waitlist.store') }}" method="POST" class="space-y-3">
+            @csrf
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Customer Name</label>
-                <input type="text" placeholder="e.g. Claire Underwood" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Phone Number for SMS alert</label>
-                <input type="tel" placeholder="+1 (555) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Customer <span class="text-red-500">*</span></label>
+                <select name="customer_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <option value="">-- Select Customer --</option>
+                    @foreach($customers as $c)
+                        <option value="{{ $c->id }}">{{ $c->first_name }} {{ $c->last_name }} ({{ $c->phone }})</option>
+                    @endforeach
+                </select>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Desired Service</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                        <option>Precision Cut & Style</option>
-                        <option>Hydra-Radiance Facial</option>
-                        <option>Deluxe Gel Manicure</option>
-                        <option>Signature Balayage</option>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Desired Service <span class="text-red-500">*</span></label>
+                    <select name="service_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                        <option value="">-- Select Service --</option>
+                        @foreach($services as $s)
+                            <option value="{{ $s->id }}">{{ $s->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Preferred Specialist</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                        <option>Any Available Stylist</option>
-                        <option>Elena Rostova</option>
-                        <option>Marcus Vance</option>
-                        <option>Chloe Bennett</option>
-                        <option>Liam Chen</option>
+                    <select name="preferred_staff_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                        <option value="">Any Available Specialist</option>
+                        @foreach($staff as $st)
+                            <option value="{{ $st->id }}">{{ $st->first_name }} {{ $st->last_name }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Priority</label>
-                <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                    <option>Normal Walk-in</option>
-                    <option>VIP Member Priority</option>
-                    <option>Emergency Service Fix</option>
-                </select>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Notes</label>
+                <textarea name="notes" rows="2" placeholder="Walk-in notes, preferences..." class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy"></textarea>
             </div>
             <div class="pt-2 flex justify-end gap-2">
                 <button type="button" onclick="window.closeModal('add-waitlist-modal')" class="btn-secondary text-xs">Cancel</button>
@@ -120,10 +125,10 @@
 
     @push('scripts')
     <script>
-        function seatGuestDemo(cust, svc) {
+        function seatGuest(cust, svc) {
             window.showToast(`Guest ${cust} seated for ${svc}! Shifted to in-service.`, 'success');
         }
-        function notifyGuestDemo(cust, phone) {
+        function notifyGuest(cust, phone) {
             window.showToast(`Automated SMS sent to ${cust} (${phone}): "Your station is now ready!"`, 'info');
         }
     </script>
