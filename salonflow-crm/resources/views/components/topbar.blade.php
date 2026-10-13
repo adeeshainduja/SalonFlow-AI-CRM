@@ -1,11 +1,39 @@
 @props(['currentTenant' => null, 'currentBranch' => null])
 
 @php
+    $user = auth()->user();
     $tenant = $currentTenant ?? \App\Services\DemoDataProvider::getCurrentTenant();
-    $tenants = \App\Services\DemoDataProvider::getTenants();
+    
+    if ($user && $user->isSuperAdmin()) {
+        $dbTenants = \App\Models\Tenant::all();
+        $tenants = $dbTenants->isNotEmpty() ? $dbTenants->map(fn($t) => ['id' => $t->id, 'name' => $t->business_name])->toArray() : \App\Services\DemoDataProvider::getTenants();
+    } elseif ($user) {
+        $userTenants = $user->tenants()->wherePivot('status', 'active')->get();
+        $tenants = $userTenants->isNotEmpty() ? $userTenants->map(fn($t) => ['id' => $t->id, 'name' => $t->business_name])->toArray() : [$tenant];
+    } else {
+        $tenants = \App\Services\DemoDataProvider::getTenants();
+    }
+
     $branches = \App\Services\DemoDataProvider::getBranches($tenant['id']);
-    $activeBranch = $currentBranch ?? $branches[0];
+    if (!empty($tenant['id'])) {
+        $dbBranches = \App\Models\Branch::where('tenant_id', $tenant['id'])->get();
+        if ($dbBranches->isNotEmpty()) {
+            $branches = $dbBranches->map(fn($b) => ['id' => $b->id, 'name' => $b->name])->toArray();
+        }
+    }
+    $activeBranch = $currentBranch ?? ($branches[0] ?? ['id' => 1, 'name' => 'Main Location']);
 @endphp
+
+@if(session('impersonated_tenant_id'))
+    <div class="bg-amber-500 text-slate-950 font-semibold px-4 py-1.5 text-xs flex items-center justify-between shadow-xs sticky top-0 z-40 border-b border-amber-600">
+        <div class="flex items-center gap-2">
+            <span>⚡ <strong>SUPER ADMIN CONTEXT:</strong> Currently managing <span class="underline">{{ $tenant['name'] }}</span></span>
+        </div>
+        <a href="{{ route('super-admin.stop-impersonating') }}" class="font-bold text-xs bg-slate-950 hover:bg-slate-800 text-white px-2.5 py-0.5 rounded transition-colors">
+            Exit Impersonation ✕
+        </a>
+    </div>
+@endif
 
 <header class="h-16 bg-white border-b border-gray-200 sticky top-0 z-30 flex items-center justify-between px-4 lg:px-6">
 
@@ -161,20 +189,25 @@
             <button type="button"
                     onclick="const el = document.getElementById('user-profile-menu'); el.classList.toggle('hidden');"
                     class="flex items-center gap-2 p-1 rounded-lg hover:bg-gray-100 focus:outline-none">
-                <div class="w-8 h-8 rounded-full bg-navy text-white text-xs font-semibold flex items-center justify-center border border-gray-300">
-                    AA
+                <div class="w-8 h-8 rounded-full text-white text-xs font-semibold flex items-center justify-center border border-gray-300 shadow-2xs"
+                     style="background-color: #161E54;">
+                    {{ strtoupper(substr($user?->name ?? 'Demo User', 0, 2)) }}
                 </div>
                 <div class="hidden md:flex flex-col text-left">
-                    <span class="text-xs font-semibold text-gray-900 leading-tight">Alice Alpha</span>
-                    <span class="text-[10px] text-gray-500">Salon Owner</span>
+                    <span class="text-xs font-semibold text-gray-900 leading-tight">{{ $user?->name ?? 'Demo User' }}</span>
+                    <span class="text-[10px] text-gray-500">
+                        {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Member' : 'Guest Demo') }}
+                    </span>
                 </div>
                 <x-icon name="chevron-down" class="w-3 h-3 text-gray-400 hidden md:block" />
             </button>
-            <div id="user-profile-menu" class="hidden absolute right-0 mt-2 w-52 bg-white border border-gray-200 rounded-lg shadow-xl py-1 z-50 text-xs">
+            <div id="user-profile-menu" class="hidden absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-xl py-1 z-50 text-xs">
                 <div class="px-3 py-2 border-b border-gray-100">
-                    <p class="font-semibold text-gray-900">Alice Alpha</p>
-                    <p class="text-gray-500 text-[11px] truncate">owner@salonalpha.fake</p>
-                    <span class="inline-block mt-1 text-[10px] font-semibold bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded">Owner • Full Access</span>
+                    <p class="font-semibold text-gray-900">{{ $user?->name ?? 'Demo User' }}</p>
+                    <p class="text-gray-500 text-[11px] truncate">{{ $user?->email ?? 'guest@salonflow.fake' }}</p>
+                    <span class="inline-block mt-1 text-[10px] font-semibold {{ $user?->isSuperAdmin() ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700' }} px-1.5 py-0.5 rounded">
+                        {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Administrator' : 'Guest Mode') }}
+                    </span>
                 </div>
                 <a href="{{ route('admin.settings') }}" class="flex items-center gap-2 px-3 py-2 text-gray-700 hover:bg-gray-50">
                     <x-icon name="settings" class="w-4 h-4 text-gray-400" /> Salon Settings
@@ -182,14 +215,24 @@
                 <a href="{{ route('admin.roles') }}" class="flex items-center gap-2 px-3 py-2 text-gray-700 hover:bg-gray-50">
                     <x-icon name="roles" class="w-4 h-4 text-gray-400" /> Roles & Permissions
                 </a>
-                <a href="{{ route('super-admin.tenants') }}" class="flex items-center gap-2 px-3 py-2 text-amber-700 hover:bg-amber-50">
-                    <x-icon name="admin" class="w-4 h-4 text-amber-500" /> Super Admin Portal
-                </a>
+                @if($user && $user->isSuperAdmin())
+                    <a href="{{ route('super-admin.dashboard') }}" class="flex items-center gap-2 px-3 py-2 text-amber-700 hover:bg-amber-50 font-semibold">
+                        <x-icon name="admin" class="w-4 h-4 text-amber-500" /> Platform Super Admin Console
+                    </a>
+                @endif
                 <div class="border-t border-gray-100 my-1"></div>
-                <button type="button" onclick="window.showToast('Signed out of demo session.', 'info')"
-                        class="w-full text-left flex items-center gap-2 px-3 py-2 text-rose-600 hover:bg-rose-50">
-                    <x-icon name="logout" class="w-4 h-4 text-rose-500" /> Sign Out
-                </button>
+                @if($user)
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="w-full text-left flex items-center gap-2 px-3 py-2 text-rose-600 hover:bg-rose-50">
+                            <x-icon name="logout" class="w-4 h-4 text-rose-500" /> Sign Out
+                        </button>
+                    </form>
+                @else
+                    <a href="{{ route('login') }}" class="flex items-center gap-2 px-3 py-2 text-indigo-600 hover:bg-indigo-50 font-semibold">
+                        <x-icon name="login" class="w-4 h-4 text-indigo-600" /> Sign In
+                    </a>
+                @endif
             </div>
         </div>
 

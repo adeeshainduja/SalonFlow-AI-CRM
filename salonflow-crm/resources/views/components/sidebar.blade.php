@@ -71,11 +71,17 @@
                 <a href="{{ route('operations.customers') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.customers') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="customers" class="w-3.5 h-3.5 opacity-80" /> Customers
                 </a>
-                <a href="{{ route('operations.services') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.services') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                <a href="{{ route('operations.services') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.services*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="services" class="w-3.5 h-3.5 opacity-80" /> Services
+                </a>
+                <a href="{{ route('operations.packages') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.packages*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="services" class="w-3.5 h-3.5 opacity-80" /> Packages
                 </a>
                 <a href="{{ route('operations.staff') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.staff') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="staff" class="w-3.5 h-3.5 opacity-80" /> Staff
+                </a>
+                <a href="{{ route('operations.stylist-levels') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.stylist-levels*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="staff" class="w-3.5 h-3.5 opacity-80" /> Stylist Levels
                 </a>
                 <a href="{{ route('operations.branches') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.branches') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="branches" class="w-3.5 h-3.5 opacity-80" /> Branches
@@ -264,6 +270,9 @@
                 <a href="{{ route('admin.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.settings') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="settings" class="w-3.5 h-3.5 opacity-80" /> Settings
                 </a>
+                <a href="{{ route('admin.finance-settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.finance-settings') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="dollar" class="w-3.5 h-3.5 opacity-80" /> Finance Settings
+                </a>
             </div>
         </div>
 
@@ -271,14 +280,16 @@
 
     <!-- Sidebar Bottom Footer -->
     <div class="p-3 border-t border-white/10 bg-black/15 shrink-0 space-y-1.5">
-        <a href="{{ route('super-admin.tenants') }}"
+        @if(auth()->check() && auth()->user()->isSuperAdmin())
+        <a href="{{ route('super-admin.dashboard') }}"
            class="flex items-center justify-between px-3 py-1.5 rounded-md text-xs text-amber-200/90 hover:text-amber-100 hover:bg-white/5 transition-colors">
             <span class="flex items-center gap-2">
                 <x-icon name="roles" class="w-3.5 h-3.5 text-amber-300" />
                 Super Admin
             </span>
-            <span class="text-[10px] bg-amber-400/20 text-amber-300 border border-amber-400/30 px-1 py-0.2 rounded font-mono">SAAS</span>
+            <span class="text-[10px] bg-amber-400/20 text-amber-300 border border-amber-400/30 px-1 py-0.2 rounded font-mono">ROOT</span>
         </a>
+        @endif
 
         <a href="{{ route('booking.index') }}" target="_blank"
            class="flex items-center justify-between px-3 py-1.5 rounded-md text-xs text-emerald-200/90 hover:text-emerald-100 hover:bg-white/5 transition-colors">

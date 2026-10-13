@@ -285,34 +285,33 @@
     <!-- QUICK MODAL: RECORD EXPENSE -->
     <!-- ========================================== -->
     <x-modal id="quick-modal-expense" title="Record Operating Expense" maxWidth="max-w-md" subtitle="Track supplies, maintenance or utilities">
-        <form onsubmit="event.preventDefault(); window.closeModal('quick-modal-expense'); window.showToast('Expense recorded & submitted for approval!', 'success');" class="space-y-3">
+        <form method="POST" action="{{ route('finance.expenses.store') }}" enctype="multipart/form-data" class="space-y-3">
+            @csrf
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Expense Title</label>
-                <input type="text" placeholder="e.g. Shampoo bar re-stock" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Expense Description / Title</label>
+                <input type="text" name="description" placeholder="e.g. Shampoo bar re-stock, salon utilities" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Category</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
-                        <option>Salon Supplies & Products</option>
-                        <option>Operations & Cleaning</option>
-                        <option>Utilities & Tech</option>
-                        <option>Marketing & Advertising</option>
-                        <option>Client Amenities</option>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Payment Method</label>
+                    <select name="payment_method" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                        <option value="Cash">Cash from Drawer</option>
+                        <option value="Company Card">Company Card</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Amount ($)</label>
-                    <input type="number" step="0.01" placeholder="150.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <input type="number" step="0.01" name="amount" placeholder="150.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                 </div>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Vendor / Payee</label>
-                <input type="text" placeholder="Vendor name" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Expense Date</label>
+                <input type="date" name="expense_date" value="{{ date('Y-m-d') }}" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Attach Receipt (Demo upload)</label>
-                <input type="file" class="w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-xs file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200">
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Attach Receipt</label>
+                <input type="file" name="receipt" class="w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-xs file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200">
             </div>
             <div class="pt-2 flex justify-end gap-2">
                 <button type="button" onclick="window.closeModal('quick-modal-expense')" class="btn-secondary text-xs">Cancel</button>
