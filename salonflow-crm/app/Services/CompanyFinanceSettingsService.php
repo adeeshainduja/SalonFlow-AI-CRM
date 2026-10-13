@@ -36,6 +36,8 @@ class CompanyFinanceSettingsService
             'financial_year_start' => 1, // January
             'default_tax_rate' => 8.5,
             'tax_inclusive_pricing' => false,
+            'tax_calculation_basis' => 'item_level',
+            'tax_number' => '',
             'invoice_prefix' => 'INV-' . date('Y') . '-',
             'payment_terms_days' => 0, // Due on receipt
             'decimal_precision' => 2,

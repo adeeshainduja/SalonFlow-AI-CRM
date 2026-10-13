@@ -58,12 +58,15 @@ class AdminController extends Controller
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
             'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-            'branches_count' => $tenant->branches()->count(),
+            'branches_count' => 0,
             'status' => $tenant->status,
             'created_at' => $tenant->created_at->format('Y-m-d'),
         ];
 
-        $branches = $tenant->branches()->get()->map(function ($b) {
+        $branchModels = $tenant->branches()->withCount('staff')->get();
+        $currentTenant['branches_count'] = $branchModels->count();
+
+        $branches = $branchModels->map(function (Branch $b): array {
             return [
                 'id' => $b->id,
                 'tenant_id' => $b->tenant_id,
@@ -73,7 +76,7 @@ class AdminController extends Controller
                 'phone' => $b->phone ?? '',
                 'email' => $b->email ?? '',
                 'is_main' => (bool) $b->is_main_branch,
-                'staff_count' => $b->staff()->count(),
+                'staff_count' => (int) ($b->staff_count ?? 0),
                 'chairs' => 8,
                 'status' => $b->status,
                 'hours' => '08:30 AM - 08:30 PM',
@@ -420,9 +423,21 @@ class AdminController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
-        $settings = $financeService->getSettings($tenantId);
+        $user = auth()->user();
+        $isCompanyAdmin = $user ? ($user->isCompanyAdmin($tenantId) || $user->isSuperAdmin()) : true;
+        $canEdit = $isCompanyAdmin;
 
-        return view('admin.finance-settings', array_merge($ctx, compact('settings')));
+        // Security check: view permissions
+        $canView = $canEdit || ($user && ($user->hasRole('Accountant', $tenantId) || $user->hasRole('Branch Manager', $tenantId) || $user->hasRole('Finance Manager', $tenantId) || $user->hasPermission('finance.view', $tenantId)));
+        if ($user && !$canView && !$canEdit) {
+            abort(403, 'Unauthorized to view company finance rules and settings.');
+        }
+
+        $settings = $financeService->getSettings($tenantId);
+        $commissionRules = (new CommissionCalculationService())->getRules($tenantId);
+        $staffMembers = Staff::where('tenant_id', $tenantId)->get();
+
+        return view('admin.finance-settings', array_merge($ctx, compact('settings', 'commissionRules', 'staffMembers', 'canEdit')));
     }
 
     public function updateFinanceSettings(Request $request, CompanyFinanceSettingsService $financeService)
@@ -430,12 +445,19 @@ class AdminController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
+        $user = auth()->user();
+        if ($user && !$user->isCompanyAdmin($tenantId) && !$user->isSuperAdmin()) {
+            abort(403, 'Unauthorized. Only Company Admins and Super Admins in selected company context may edit Finance Rules.');
+        }
+
         $validated = $request->validate([
             // General
             'currency' => ['required', 'string', 'max:10'],
             'financial_year_start' => ['required', 'integer', 'between:1,12'],
             'default_tax_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'tax_inclusive_pricing' => ['nullable', 'boolean'],
+            'tax_calculation_basis' => ['nullable', 'string'],
+            'tax_number' => ['nullable', 'string', 'max:50'],
             'invoice_prefix' => ['required', 'string', 'max:20'],
             'payment_terms_days' => ['required', 'integer', 'min:0'],
             'decimal_precision' => ['required', 'integer', 'between:0,4'],

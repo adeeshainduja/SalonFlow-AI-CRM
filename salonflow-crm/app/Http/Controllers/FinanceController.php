@@ -66,12 +66,15 @@ class FinanceController extends Controller
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
             'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-            'branches_count' => $tenant->branches()->count(),
+            'branches_count' => 0,
             'status' => $tenant->status,
             'created_at' => $tenant->created_at->format('Y-m-d'),
         ];
 
-        $branches = $tenant->branches()->get()->map(function ($b) {
+        $branchModels = $tenant->branches()->withCount('staff')->get();
+        $currentTenant['branches_count'] = $branchModels->count();
+
+        $branches = $branchModels->map(function (Branch $b): array {
             return [
                 'id' => $b->id,
                 'tenant_id' => $b->tenant_id,
@@ -81,7 +84,7 @@ class FinanceController extends Controller
                 'phone' => $b->phone ?? '',
                 'email' => $b->email ?? '',
                 'is_main' => (bool) $b->is_main_branch,
-                'staff_count' => $b->staff()->count(),
+                'staff_count' => (int) ($b->staff_count ?? 0),
                 'chairs' => 8,
                 'status' => $b->status,
                 'hours' => '08:30 AM - 08:30 PM',
@@ -835,5 +838,15 @@ class FinanceController extends Controller
         });
 
         return back()->with('success', "Refund of \${$validated['amount']} for invoice '{$sale->invoice_number}' recorded successfully.");
+    }
+
+    public function settings(Request $request, AdminController $adminController)
+    {
+        return $adminController->financeSettings($request, $this->financeService);
+    }
+
+    public function updateSettings(Request $request, AdminController $adminController)
+    {
+        return $adminController->updateFinanceSettings($request, $this->financeService);
     }
 }

@@ -115,6 +115,9 @@ Route::prefix('finance')->name('finance.')->group(function () {
     Route::post('/commissions/payout', [FinanceController::class, 'payoutCommissions'])->name('commissions.payout');
     Route::get('/refunds', [FinanceController::class, 'refunds'])->name('refunds');
     Route::post('/refunds', [FinanceController::class, 'storeRefund'])->name('refunds.store');
+    Route::get('/settings', [AdminController::class, 'financeSettings'])->name('settings');
+    Route::post('/settings', [AdminController::class, 'updateFinanceSettings'])->name('settings.update');
+    Route::get('/rules-settings', [AdminController::class, 'financeSettings'])->name('rules-settings');
 });
 
 // Inventory Module
