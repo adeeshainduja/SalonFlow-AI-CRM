@@ -94,7 +94,9 @@
             <div class="flex items-center gap-3 text-xs flex-wrap">
                 <div class="px-3.5 py-2 bg-gray-50 rounded-lg border border-gray-200">
                     <span class="text-gray-500 block text-[10px] uppercase font-bold tracking-wider">Default Commission Rate</span>
-                    <span class="text-[#111111] font-bold text-sm font-mono">{{ $settings['default_commission_rate'] ?? 25 }}%</span>
+                    <span class="text-[#111111] font-bold text-sm font-mono">
+                        {{ (isset($settings['default_commission_rate']) && $settings['default_commission_rate'] !== null) ? $settings['default_commission_rate'] . '%' : 'Not Configured' }}
+                    </span>
                 </div>
                 <div class="px-3.5 py-2 bg-gray-50 rounded-lg border border-gray-200">
                     <span class="text-gray-500 block text-[10px] uppercase font-bold tracking-wider">Current Tax Rate</span>
