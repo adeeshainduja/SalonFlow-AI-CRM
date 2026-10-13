@@ -73,7 +73,12 @@ class Staff extends Model
         'is_active',
         // Extended attributes:
         'employee_code',
+        'nic',
         'address',
+        'city',
+        'district',
+        'province',
+        'postal_code',
         'profile_photo',
         'employment_type',
         'joining_date',

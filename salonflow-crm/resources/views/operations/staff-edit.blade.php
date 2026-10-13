@@ -114,26 +114,59 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Email Address</label>
                         <input type="email" name="email" value="{{ old('email', $staff->email) }}"
-                               placeholder="employee@salon.com"
+                               placeholder="employee@salon.lk"
                                class="w-full text-xs border border-gray-300 rounded-lg p-2.5">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Telephone Number</label>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Mobile (+94)</label>
                         <input type="text" name="phone" value="{{ old('phone', $staff->phone) }}"
-                               placeholder="+1 (555) 000-0000"
-                               class="w-full text-xs border border-gray-300 rounded-lg p-2.5">
+                               placeholder="077 123 4567 / +94 77 123 4567"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">NIC Number</label>
+                        <input type="text" name="nic" value="{{ old('nic', $staff->nic) }}"
+                               placeholder="199012345678 or 901234567V"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Address</label>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Address Line</label>
                     <input type="text" name="address" value="{{ old('address', $staff->address) }}"
-                           placeholder="Residential address or street info"
+                           placeholder="Residential address / Premises"
                            class="w-full text-xs border border-gray-300 rounded-lg p-2.5">
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">City / Town</label>
+                        <input type="text" name="city" value="{{ old('city', $staff->city) }}"
+                               placeholder="e.g. Colombo 03"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2.5">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">District</label>
+                        <input type="text" name="district" value="{{ old('district', $staff->district) }}"
+                               placeholder="e.g. Colombo"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2.5">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Province</label>
+                        <input type="text" name="province" value="{{ old('province', $staff->province) }}"
+                               placeholder="e.g. Western"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2.5">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Postal Code</label>
+                        <input type="text" name="postal_code" value="{{ old('postal_code', $staff->postal_code) }}"
+                               placeholder="e.g. 00300"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono">
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -194,7 +227,7 @@
                             @foreach($stylistLevels as $lvl)
                                 <option value="{{ $lvl['id'] }}" data-name="{{ $lvl['name'] }}" data-premium="{{ $lvl['default_premium'] }}"
                                         {{ old('stylist_level_id', $staff->stylist_level_id) == $lvl['id'] ? 'selected' : '' }}>
-                                    {{ $lvl['name'] }} (+${{ number_format($lvl['default_premium'], 2) }} default)
+                                    {{ $lvl['name'] }} (+{{ format_currency($lvl['default_premium']) }} default)
                                 </option>
                             @endforeach
                         </select>
@@ -345,13 +378,13 @@
                                         {{ $svc['category'] ?? 'General' }}
                                     </td>
                                     <td class="p-3 font-mono text-gray-600">
-                                        ${{ number_format($svc['price'], 2) }}
+                                        @currency($svc['price'])
                                     </td>
                                     <td class="p-3">
                                         <input type="number" step="0.01" min="0"
                                                name="service_prices[{{ $svcId }}]"
                                                value="{{ $customPrice !== null ? $customPrice : '' }}"
-                                               placeholder="Base (${{ number_format($svc['price'], 2) }})"
+                                               placeholder="Base ({{ format_currency($svc['price']) }})"
                                                class="w-28 text-xs border border-gray-300 rounded p-1 font-mono">
                                     </td>
                                     <td class="p-3">
@@ -365,7 +398,7 @@
                                         <input type="number" step="0.01" min="0"
                                                name="service_premiums[{{ $svcId }}]"
                                                value="{{ $premiumOverride !== null ? $premiumOverride : '' }}"
-                                               placeholder="+$0.00"
+                                               placeholder="+Rs. 0.00"
                                                class="w-24 text-xs border border-gray-300 rounded p-1 font-mono">
                                     </td>
                                 </tr>
@@ -405,7 +438,7 @@
                                     <input type="radio" name="commission_type" value="fixed"
                                            {{ old('commission_type', $staff->commission_type) === 'fixed' ? 'checked' : '' }}
                                            class="text-emerald-700 focus:ring-emerald-600" onchange="toggleCommInputs()">
-                                    <span>Fixed Amount ($) per service</span>
+                                    <span>Fixed Amount (Rs.) per service</span>
                                 </label>
                             </div>
                         </div>
@@ -422,12 +455,12 @@
                         </div>
 
                         <div id="comm-fixed-box" class="hidden">
-                            <label class="block text-xs font-semibold text-gray-700 mb-1">Fixed Commission Amount ($)</label>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Fixed Commission Amount (Rs.)</label>
                             <div class="relative">
-                                <span class="absolute left-3 top-2.5 text-xs font-bold text-gray-400">$</span>
+                                <span class="absolute left-3 top-2.5 text-xs font-bold text-gray-400">Rs.</span>
                                 <input type="number" step="0.50" min="0" name="commission_amount"
                                        value="{{ old('commission_amount', $staff->commission_amount) }}"
-                                       class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono pl-8">
+                                       class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono pl-9">
                             </div>
                         </div>
                     </div>
@@ -446,7 +479,7 @@
                             </div>
                             <div class="flex justify-between">
                                 <span class="text-gray-500">Level Default Premium:</span>
-                                <strong id="summary-level-premium" class="font-mono text-emerald-700 font-semibold">+${{ number_format($staff->stylistLevel?->default_premium ?? 0, 2) }}</strong>
+                                <strong id="summary-level-premium" class="font-mono text-emerald-700 font-semibold">+@currency($staff->stylistLevel?->default_premium ?? 0)</strong>
                             </div>
                             <p class="text-[11px] text-gray-400 pt-1 border-t border-gray-100">
                                 This surcharge is dynamically added to service checkouts in POS when clients select this stylist.
@@ -455,13 +488,13 @@
 
                         <div>
                             <label class="block text-xs font-semibold text-gray-700 mb-1">
-                                Individual Stylist Premium Override ($)
+                                Individual Stylist Premium Override (Rs.)
                             </label>
                             <div class="relative">
-                                <span class="absolute left-3 top-2.5 text-xs font-bold text-gray-400">$</span>
+                                <span class="absolute left-3 top-2.5 text-xs font-bold text-gray-400">Rs.</span>
                                 <input type="number" step="0.50" min="0" name="individual_premium" id="individual-premium-input"
                                        value="{{ old('individual_premium', $staff->individual_premium) }}"
-                                       class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono pl-8"
+                                       class="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono pl-9"
                                        placeholder="0.00">
                             </div>
                             <span class="text-[11px] text-gray-400 block mt-1">
@@ -627,7 +660,7 @@
             const jobTitleInput = document.getElementById('page-job-title');
 
             if (nameEl) nameEl.innerText = name || 'Standard Stylist';
-            if (premEl) premEl.innerText = '+ $' + premium.toFixed(2);
+            if (premEl) premEl.innerText = '+ Rs. ' + premium.toFixed(2);
             if (jobTitleInput && opt.value && (!jobTitleInput.value || jobTitleInput.value.includes('Stylist'))) {
                 jobTitleInput.value = name;
             }

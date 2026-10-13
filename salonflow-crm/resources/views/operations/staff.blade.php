@@ -45,7 +45,7 @@
                                     </span>
                                     @if(isset($s['effective_premium']) && (float)$s['effective_premium'] > 0)
                                         <span class="text-[10px] text-amber-700 font-mono font-bold bg-amber-50 px-1 py-0.5 rounded border border-amber-200" id="staff-card-premium-{{ $s['id'] }}">
-                                            +${{ number_format($s['effective_premium'], 2) }}
+                                            +@currency($s['effective_premium'])
                                         </span>
                                     @endif
                                 </div>
@@ -80,7 +80,7 @@
                     <div class="grid grid-cols-3 gap-2 my-3 text-center">
                         <div class="bg-gray-50/80 p-2 rounded-lg border border-gray-100">
                             <span class="text-[10px] text-gray-400 block">Today's Sales</span>
-                            <span class="text-xs font-bold text-gray-900 font-mono">${{ number_format($s['today_revenue'], 0) }}</span>
+                            <span class="text-xs font-bold text-gray-900 font-mono">@currency($s['today_revenue'], 0)</span>
                         </div>
                         <div class="bg-gray-50/80 p-2 rounded-lg border border-gray-100">
                             <span class="text-[10px] text-gray-400 block">Appointments</span>
@@ -89,7 +89,7 @@
                         <div class="bg-gray-50/80 p-2 rounded-lg border border-gray-100">
                             <span class="text-[10px] text-gray-400 block">Commission</span>
                             <span class="text-xs font-bold text-emerald-700 font-mono" id="staff-card-comm-{{ $s['id'] }}">
-                                {{ $s['commission_type'] === 'fixed' ? '$'.number_format($s['commission_amount'], 2) : $s['commission_rate'].'%' }}
+                                {{ $s['commission_type'] === 'fixed' ? format_currency($s['commission_amount']) : $s['commission_rate'].'%' }}
                             </span>
                         </div>
                     </div>
@@ -202,23 +202,51 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Email Address</label>
-                        <input type="email" id="edit-email" name="email" placeholder="staff@salon.com"
+                        <input type="email" id="edit-email" name="email" placeholder="staff@salon.lk"
                                class="w-full text-xs border border-gray-300 rounded-lg p-2">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Telephone Number</label>
-                        <input type="text" id="edit-phone" name="phone" placeholder="+1 (555) 000-0000"
-                               class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                        <input type="text" id="edit-phone" name="phone" placeholder="077 123 4567 / +94 77 123 4567"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">NIC Number</label>
+                        <input type="text" id="edit-nic" name="nic" placeholder="199012345678 or 901234567V"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Residential Address</label>
-                    <input type="text" id="edit-address" name="address" placeholder="Street address, City, State"
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Address Line</label>
+                    <input type="text" id="edit-address" name="address" placeholder="Street address / Premises"
                            class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">City / Town</label>
+                        <input type="text" id="edit-city" name="city" placeholder="e.g. Colombo 03"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">District</label>
+                        <input type="text" id="edit-district" name="district" placeholder="e.g. Colombo"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Province</label>
+                        <input type="text" id="edit-province" name="province" placeholder="e.g. Western"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Postal Code</label>
+                        <input type="text" id="edit-postal-code" name="postal_code" placeholder="e.g. 00300"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -268,7 +296,7 @@
                             <option value="">-- No Stylist Level (Standard) --</option>
                             @foreach($stylistLevels as $lvl)
                                 <option value="{{ $lvl['id'] }}" data-name="{{ $lvl['name'] }}" data-premium="{{ $lvl['default_premium'] }}">
-                                    {{ $lvl['name'] }} (+${{ number_format($lvl['default_premium'], 2) }})
+                                    {{ $lvl['name'] }} (+{{ format_currency($lvl['default_premium']) }})
                                 </option>
                             @endforeach
                         </select>
@@ -379,7 +407,7 @@
                                         {{ $svc['name'] }}
                                         <span class="block text-[10px] text-gray-400">{{ $svc['category'] ?? '' }}</span>
                                     </td>
-                                    <td class="p-2 font-mono text-gray-600">${{ number_format($svc['price'], 2) }}</td>
+                                    <td class="p-2 font-mono text-gray-600">@currency($svc['price'])</td>
                                     <td class="p-2">
                                         <input type="number" step="0.01" min="0" name="service_prices[{{ $svc['id'] }}]" id="modal-svc-price-{{ $svc['id'] }}"
                                                placeholder="Base" class="w-24 text-xs border border-gray-300 rounded p-1 font-mono">
@@ -390,7 +418,7 @@
                                     </td>
                                     <td class="p-2">
                                         <input type="number" step="0.01" min="0" name="service_premiums[{{ $svc['id'] }}]" id="modal-svc-prem-{{ $svc['id'] }}"
-                                               placeholder="+$0.00" class="w-20 text-xs border border-gray-300 rounded p-1 font-mono">
+                                               placeholder="+Rs. 0.00" class="w-24 text-xs border border-gray-300 rounded p-1 font-mono">
                                     </td>
                                 </tr>
                             @endforeach
@@ -420,7 +448,7 @@
                                 <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs">
                                     <input type="radio" id="modal-comm-type-fixed" name="commission_type" value="fixed"
                                            class="text-emerald-700 focus:ring-emerald-600" onchange="modalToggleCommType()">
-                                    <span>Fixed Amount ($)</span>
+                                    <span>Fixed Amount (Rs.)</span>
                                 </label>
                             </div>
                         </div>
@@ -435,11 +463,11 @@
                         </div>
 
                         <div id="modal-comm-fixed-box" class="hidden">
-                            <label class="block text-xs font-semibold text-gray-700 mb-1">Fixed Amount ($)</label>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Fixed Amount (Rs.)</label>
                             <div class="relative">
-                                <span class="absolute left-2.5 top-2 text-xs font-bold text-gray-400">$</span>
+                                <span class="absolute left-2.5 top-2 text-xs font-bold text-gray-400">Rs.</span>
                                 <input type="number" step="0.50" min="0" id="modal-comm-amount" name="commission_amount"
-                                       class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono pl-7">
+                                       class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono pl-9">
                             </div>
                         </div>
                     </div>
@@ -458,21 +486,21 @@
                             </div>
                             <div class="flex justify-between">
                                 <span class="text-gray-500">Default Level Premium:</span>
-                                <strong id="modal-stylist-level-premium-display" class="font-mono text-emerald-700">+$0.00</strong>
+                                <strong id="modal-stylist-level-premium-display" class="font-mono text-emerald-700">+Rs. 0.00</strong>
                             </div>
                         </div>
 
                         <div>
                             <label class="block text-xs font-semibold text-gray-700 mb-1">
-                                Individual Stylist Premium Override ($)
+                                Individual Stylist Premium Override (Rs.)
                             </label>
                             <div class="relative">
-                                <span class="absolute left-2.5 top-2 text-xs font-bold text-gray-400">$</span>
+                                <span class="absolute left-2.5 top-2 text-xs font-bold text-gray-400">Rs.</span>
                                 <input type="number" step="0.50" min="0" id="modal-individual-premium" name="individual_premium"
-                                       placeholder="0.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono pl-7">
+                                       placeholder="0.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono pl-9">
                             </div>
                             <span class="text-[10px] text-gray-400 block mt-1">
-                                Overrides level default when greater than $0.00.
+                                Overrides level default when greater than Rs. 0.00.
                             </span>
                         </div>
                     </div>
@@ -682,20 +710,48 @@
                     <select name="stylist_level_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
                         <option value="">-- Standard Stylist --</option>
                         @foreach($stylistLevels as $lvl)
-                            <option value="{{ $lvl['id'] }}">{{ $lvl['name'] }} (+${{ number_format($lvl['default_premium'], 2) }})</option>
+                            <option value="{{ $lvl['id'] }}">{{ $lvl['name'] }} (+{{ format_currency($lvl['default_premium']) }})</option>
                         @endforeach
                     </select>
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
                     <label class="block font-semibold text-gray-700 mb-1">Email Address</label>
-                    <input type="email" name="email" placeholder="email@salon.com" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    <input type="email" name="email" placeholder="email@salon.lk" class="w-full text-xs border border-gray-300 rounded-lg p-2">
                 </div>
                 <div>
-                    <label class="block font-semibold text-gray-700 mb-1">Phone Number</label>
-                    <input type="text" name="phone" placeholder="+1 (555) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    <label class="block font-semibold text-gray-700 mb-1">Mobile (+94)</label>
+                    <input type="text" name="phone" placeholder="077 123 4567" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">NIC Number</label>
+                    <input type="text" name="nic" placeholder="199012345678 or 901234567V" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Address</label>
+                <input type="text" name="address" placeholder="Residential address / Street" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">City / Town</label>
+                    <input type="text" name="city" placeholder="e.g. Colombo 03" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">District</label>
+                    <input type="text" name="district" placeholder="e.g. Colombo" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Province</label>
+                    <input type="text" name="province" placeholder="e.g. Western" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Postal Code</label>
+                    <input type="text" name="postal_code" placeholder="e.g. 00300" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
                 </div>
             </div>
 
@@ -804,7 +860,7 @@
             const jobTitleInput = document.getElementById('edit-job-title');
 
             if (nameEl) nameEl.innerText = name || 'Standard Stylist';
-            if (premEl) premEl.innerText = '+ $' + premium.toFixed(2);
+            if (premEl) premEl.innerText = '+ Rs. ' + premium.toFixed(2);
             if (jobTitleInput && opt.value && (!jobTitleInput.value || jobTitleInput.value.includes('Stylist'))) {
                 jobTitleInput.value = name;
             }
@@ -860,7 +916,12 @@
             document.getElementById('edit-employee-code').value = st.employee_code || '';
             document.getElementById('edit-email').value = st.email || '';
             document.getElementById('edit-phone').value = st.phone || '';
+            if (document.getElementById('edit-nic')) document.getElementById('edit-nic').value = st.nic || '';
             document.getElementById('edit-address').value = st.address || '';
+            if (document.getElementById('edit-city')) document.getElementById('edit-city').value = st.city || '';
+            if (document.getElementById('edit-district')) document.getElementById('edit-district').value = st.district || '';
+            if (document.getElementById('edit-province')) document.getElementById('edit-province').value = st.province || '';
+            if (document.getElementById('edit-postal-code')) document.getElementById('edit-postal-code').value = st.postal_code || '';
             document.getElementById('edit-color-code').value = st.color_code || '#4F46E5';
             document.getElementById('edit-bio').value = st.bio || '';
 
@@ -1041,7 +1102,7 @@
 
             if (cardComm) {
                 cardComm.innerText = st.commission_type === 'fixed'
-                    ? '$' + (parseFloat(st.commission_amount) || 0).toFixed(2)
+                    ? 'Rs. ' + (parseFloat(st.commission_amount) || 0).toFixed(2)
                     : (parseFloat(st.commission_rate) || 0) + '%';
             }
 
@@ -1052,7 +1113,7 @@
 
             if (cardPremium) {
                 if (parseFloat(st.effective_premium) > 0) {
-                    cardPremium.innerText = '+ $' + parseFloat(st.effective_premium).toFixed(2);
+                    cardPremium.innerText = '+ Rs. ' + parseFloat(st.effective_premium).toFixed(2);
                     cardPremium.classList.remove('hidden');
                 } else {
                     cardPremium.classList.add('hidden');
@@ -1116,9 +1177,9 @@
             document.getElementById('view-modal-employment-type').innerText = st.employment_type || 'Full-Time';
             document.getElementById('view-modal-joining-date').innerText = st.joining_date || 'N/A';
             document.getElementById('view-modal-comm').innerText = st.commission_type === 'fixed'
-                ? '$' + (parseFloat(st.commission_amount) || 0).toFixed(2)
+                ? 'Rs. ' + (parseFloat(st.commission_amount) || 0).toFixed(2)
                 : (st.commission_rate || 35) + '%';
-            document.getElementById('view-modal-premium').innerText = '+ $' + (parseFloat(st.effective_premium) || 0).toFixed(2);
+            document.getElementById('view-modal-premium').innerText = '+ Rs. ' + (parseFloat(st.effective_premium) || 0).toFixed(2);
             document.getElementById('view-modal-services-count').innerText = (st.assigned_service_ids?.length || 0) + ' services qualified';
 
             const avatar = document.getElementById('view-modal-avatar');
@@ -1176,7 +1237,7 @@
             document.getElementById('staff-modal-name').innerText = st.name;
             document.getElementById('staff-modal-role').innerText = st.role;
             document.getElementById('staff-modal-comm').innerText = st.commission_type === 'fixed'
-                ? '$' + (parseFloat(st.commission_amount) || 0).toFixed(2)
+                ? 'Rs. ' + (parseFloat(st.commission_amount) || 0).toFixed(2)
                 : (st.commission_rate || 35) + '%';
 
             const listEl = document.getElementById('staff-modal-schedule-list');
