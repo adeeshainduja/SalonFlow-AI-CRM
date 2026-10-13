@@ -94,9 +94,14 @@ Route::prefix('finance')->name('finance.')->group(function () {
     Route::get('/sales', [FinanceController::class, 'sales'])->name('sales');
     Route::get('/payroll', [FinanceController::class, 'payroll'])->name('payroll');
     Route::post('/payroll/run', [FinanceController::class, 'runPayroll'])->name('payroll.run');
+    Route::post('/payroll/approve', [FinanceController::class, 'approvePayroll'])->name('payroll.approve');
     Route::get('/expenses', [FinanceController::class, 'expenses'])->name('expenses');
     Route::post('/expenses', [FinanceController::class, 'storeExpense'])->name('expenses.store');
+    Route::post('/expenses/{expense}/status', [FinanceController::class, 'updateExpenseStatus'])->name('expenses.status');
     Route::get('/commissions', [FinanceController::class, 'commissions'])->name('commissions');
+    Route::post('/commissions/rules', [FinanceController::class, 'storeCommissionRule'])->name('commissions.rules.store');
+    Route::post('/commissions/{commission}/status', [FinanceController::class, 'updateCommissionStatus'])->name('commissions.status');
+    Route::post('/commissions/payout', [FinanceController::class, 'payoutCommissions'])->name('commissions.payout');
     Route::get('/refunds', [FinanceController::class, 'refunds'])->name('refunds');
     Route::post('/refunds', [FinanceController::class, 'storeRefund'])->name('refunds.store');
 });
@@ -105,12 +110,17 @@ Route::prefix('finance')->name('finance.')->group(function () {
 Route::prefix('inventory')->name('inventory.')->group(function () {
     Route::get('/products', [InventoryController::class, 'products'])->name('products');
     Route::post('/products', [InventoryController::class, 'storeProduct'])->name('products.store');
+    Route::post('/products/{product}/update', [InventoryController::class, 'updateProduct'])->name('products.update');
+    Route::delete('/products/{product}/image', [InventoryController::class, 'deleteProductImage'])->name('products.image.delete');
     Route::get('/stock', [InventoryController::class, 'stock'])->name('stock');
     Route::post('/stock/adjust', [InventoryController::class, 'adjustStock'])->name('stock.adjust');
     Route::get('/suppliers', [InventoryController::class, 'suppliers'])->name('suppliers');
     Route::post('/suppliers', [InventoryController::class, 'storeSupplier'])->name('suppliers.store');
     Route::get('/purchase-orders', [InventoryController::class, 'purchaseOrders'])->name('purchase-orders');
+    Route::get('/purchase-orders/{order}', [InventoryController::class, 'showPurchaseOrder'])->name('purchase-orders.show');
     Route::post('/purchase-orders', [InventoryController::class, 'storePurchaseOrder'])->name('purchase-orders.store');
+    Route::post('/purchase-orders/{order}/update', [InventoryController::class, 'updatePurchaseOrder'])->name('purchase-orders.update');
+    Route::post('/purchase-orders/{order}/status', [InventoryController::class, 'updatePurchaseOrderStatus'])->name('purchase-orders.status');
     Route::post('/purchase-orders/{order}/receive', [InventoryController::class, 'receivePurchaseOrder'])->name('purchase-orders.receive');
     Route::get('/stock-transfers', [InventoryController::class, 'stockTransfers'])->name('stock-transfers');
     Route::post('/stock-transfers', [InventoryController::class, 'storeStockTransfer'])->name('stock-transfers.store');
@@ -157,6 +167,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/activity-log', [AdminController::class, 'activityLog'])->name('activity-log');
     Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
     Route::post('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
+    Route::get('/settings/finance', [AdminController::class, 'financeSettings'])->name('finance-settings');
+    Route::post('/settings/finance', [AdminController::class, 'updateFinanceSettings'])->name('finance-settings.update');
 });
 
 // Platform Super Admin Routes

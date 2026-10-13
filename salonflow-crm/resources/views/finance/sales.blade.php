@@ -1,7 +1,7 @@
 <x-layouts.app :currentTenant="$currentTenant" :currentBranch="$currentBranch">
     <x-slot name="title">Sales Transactions & Invoices</x-slot>
 
-    <x-page-header title="Sales & Invoice Ledger" subtitle="Itemized receipt records, customer charges, tips, discounts, and payment methods">
+    <x-page-header title="Sales Ledger & Invoice Audits" subtitle="Itemized receipt records, customer charges, tips, discounts, and payment methods for {{ $currentTenant['name'] }}">
         <x-slot name="actions">
             <button type="button" onclick="window.exportTableToCSV('sales-ledger-table', 'sales-ledger.csv')" class="btn-secondary text-xs">
                 <x-icon name="download" class="w-3.5 h-3.5" /> Export Sales CSV
@@ -24,22 +24,28 @@
                         <th class="px-5 py-3.5">Discount</th>
                         <th class="px-5 py-3.5">Tax</th>
                         <th class="px-5 py-3.5">Grand Total</th>
+                        <th class="px-5 py-3.5">Paid / Bal</th>
                         <th class="px-5 py-3.5">Tender Method</th>
                         <th class="px-5 py-3.5">Status</th>
                         <th class="px-5 py-3.5 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($sales as $s)
+                    @forelse($sales as $s)
                         <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-navy">
-                                {{ $s['invoice_no'] }}
+                                <a href="javascript:void(0)" onclick="openInvoiceModal({{ json_encode($s) }})" class="hover:underline">
+                                    {{ $s['invoice_no'] }}
+                                </a>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900">
-                                {{ $s['customer'] }}
+                                <div>{{ $s['customer'] }}</div>
+                                @if(!empty($s['customer_phone']) && $s['customer_phone'] !== 'N/A')
+                                    <div class="text-[10px] text-gray-400 font-mono font-normal">{{ $s['customer_phone'] }}</div>
+                                @endif
                             </td>
                             <td class="px-5 py-3.5">
-                                <span class="font-medium text-gray-800">{{ $s['items_summary'] }}</span>
+                                <span class="font-medium text-gray-800 line-clamp-1 max-w-xs">{{ $s['items_summary'] }}</span>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono">
                                 ${{ number_format($s['subtotal'], 2) }}
@@ -53,38 +59,109 @@
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-gray-900">
                                 ${{ number_format($s['total'], 2) }}
                             </td>
-                            <td class="px-5 py-3.5 whitespace-nowrap text-gray-600">
+                            <td class="px-5 py-3.5 whitespace-nowrap font-mono text-[11px]">
+                                <span class="text-emerald-700 font-bold">${{ number_format($s['paid_amount'] ?? $s['total'], 2) }}</span>
+                                @if(isset($s['outstanding']) && $s['outstanding'] > 0)
+                                    <span class="text-rose-600 block">Bal: ${{ number_format($s['outstanding'], 2) }}</span>
+                                @endif
+                            </td>
+                            <td class="px-5 py-3.5 whitespace-nowrap text-gray-600 font-mono">
                                 {{ $s['payment_method'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <x-status-badge :status="$s['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
-                                <button type="button" onclick="window.showToast('Viewing invoice {{ $s['invoice_no'] }}', 'info'); window.openModal('invoice-preview-modal');"
+                                <button type="button" onclick="openInvoiceModal({{ json_encode($s) }})"
                                         class="btn-secondary text-[11px] px-2 py-1">
-                                    Invoice →
+                                    Invoice Details →
                                 </button>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="11" class="text-center py-8 text-gray-400">
+                                No sales invoices recorded for this company. Open POS to process checkout!
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
     </div>
 
     <!-- Invoice Preview Modal -->
-    <x-modal id="invoice-preview-modal" title="Invoice Summary" maxWidth="max-w-md" subtitle="Itemized receipt and fiscal details">
-        <div class="space-y-3 text-xs font-mono p-2">
-            <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-1">
-                <div class="flex justify-between"><span>Status:</span> <span class="text-emerald-700 font-bold">Paid in Full</span></div>
-                <div class="flex justify-between"><span>Payment Method:</span> <span>Credit Card (Visa)</span></div>
-                <div class="flex justify-between"><span>Date/Time:</span> <span>{{ now()->format('Y-m-d h:i A') }}</span></div>
+    <x-modal id="invoice-preview-modal" title="Sale Invoice & Fiscal Details" maxWidth="max-w-md">
+        <div class="space-y-3 text-xs p-1" id="printable-invoice-content">
+            <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-1.5">
+                <div class="flex justify-between"><span class="text-gray-500">Invoice:</span> <strong id="inv-modal-number" class="font-mono text-navy">INV-0000</strong></div>
+                <div class="flex justify-between"><span class="text-gray-500">Customer:</span> <span id="inv-modal-customer" class="font-bold">Walk-in</span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Date/Time:</span> <span id="inv-modal-date" class="font-mono">{{ now()->format('Y-m-d h:i A') }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500">Cashier:</span> <span id="inv-modal-cashier">Front Desk</span></div>
             </div>
-            <p class="text-center text-gray-500 text-[11px]">Print or export receipt copy for customer accounting.</p>
+
+            <!-- Itemized lines -->
+            <div>
+                <span class="text-gray-500 font-bold uppercase tracking-wider text-[10px] block mb-1">Itemized Services & Retail</span>
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-gray-50 text-gray-500 text-[10px]">
+                            <tr><th class="p-2">Item</th><th class="p-2 text-center">Qty</th><th class="p-2 text-right">Price</th></tr>
+                        </thead>
+                        <tbody id="inv-modal-items" class="divide-y divide-gray-100 font-mono">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Totals -->
+            <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-1 font-mono text-xs">
+                <div class="flex justify-between"><span>Subtotal:</span> <span id="inv-modal-subtotal">$0.00</span></div>
+                <div class="flex justify-between text-emerald-700"><span>Discount:</span> <span id="inv-modal-discount">-$0.00</span></div>
+                <div class="flex justify-between text-gray-500"><span>Tax:</span> <span id="inv-modal-tax">$0.00</span></div>
+                <div class="flex justify-between font-bold text-gray-900 text-sm pt-1 border-t border-gray-200"><span>Grand Total:</span> <span id="inv-modal-total" class="text-navy">$0.00</span></div>
+            </div>
         </div>
-        <x-slot name="footer">
+
+        <div class="pt-3 border-t border-gray-200 flex justify-end gap-2">
             <button type="button" onclick="window.closeModal('invoice-preview-modal')" class="btn-secondary text-xs">Close</button>
             <button type="button" onclick="window.print()" class="btn-primary text-xs">Print Receipt</button>
-        </x-slot>
+        </div>
     </x-modal>
+
+    @push('scripts')
+    <script>
+        function openInvoiceModal(sale) {
+            document.getElementById('inv-modal-number').innerText = sale.invoice_no;
+            document.getElementById('inv-modal-customer').innerText = sale.customer;
+            document.getElementById('inv-modal-date').innerText = sale.date || 'Today';
+            document.getElementById('inv-modal-cashier').innerText = sale.cashier || 'Front Desk';
+
+            document.getElementById('inv-modal-subtotal').innerText = '$' + Number(sale.subtotal).toFixed(2);
+            document.getElementById('inv-modal-discount').innerText = '-$' + Number(sale.discount).toFixed(2);
+            document.getElementById('inv-modal-tax').innerText = '$' + Number(sale.tax).toFixed(2);
+            document.getElementById('inv-modal-total').innerText = '$' + Number(sale.total).toFixed(2);
+
+            const tbody = document.getElementById('inv-modal-items');
+            tbody.innerHTML = '';
+
+            const items = sale.items || [];
+            if (items.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="3" class="p-2 text-center text-gray-400 font-sans">${sale.items_summary || 'Salon Services'}</td></tr>`;
+            } else {
+                items.forEach(it => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td class="p-2 font-sans font-medium">${it.name} ${it.stylist ? '<span class="text-gray-400 text-[10px]">(' + it.stylist + ')</span>' : ''}</td>
+                        <td class="p-2 text-center">${it.quantity}</td>
+                        <td class="p-2 text-right">$${Number(it.total).toFixed(2)}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            window.openModal('invoice-preview-modal');
+        }
+    </script>
+    @endpush
 </x-layouts.app>
