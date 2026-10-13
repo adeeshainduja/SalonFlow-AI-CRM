@@ -129,7 +129,7 @@
                 </span>
                 <x-icon name="chevron-right" class="w-3.5 h-3.5 transition-transform duration-200 text-gray-400" data-accordion-chevron />
             </button>
-            <div id="accordion-finance" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ request()->routeIs('finance.*') ? '' : 'hidden' }}">
+            <div id="accordion-finance" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ (request()->routeIs('finance.*') || request()->routeIs('admin.finance-settings*')) ? '' : 'hidden' }}">
                 <a href="{{ route('finance.overview') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.overview') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="finance" class="w-3.5 h-3.5 opacity-80" /> Overview
                 </a>
@@ -147,6 +147,9 @@
                 </a>
                 <a href="{{ route('finance.refunds') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.refunds') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="refunds" class="w-3.5 h-3.5 opacity-80" /> Refunds
+                </a>
+                <a href="{{ route('finance.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ (request()->routeIs('finance.settings*') || request()->routeIs('finance.rules-settings*') || request()->routeIs('admin.finance-settings*')) ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="settings" class="w-3.5 h-3.5 opacity-80" /> Finance Rules & Settings
                 </a>
             </div>
         </div>
