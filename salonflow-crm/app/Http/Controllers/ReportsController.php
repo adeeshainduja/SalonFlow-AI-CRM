@@ -46,9 +46,9 @@ class ReportsController extends Controller
             'slug' => $tenant->name,
             'name' => $tenant->business_name,
             'domain' => $tenant->name . '.salonflow.io',
-            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-            'currency_code' => $tenant->currency ?: 'USD',
-            'timezone' => $tenant->timezone,
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'USD' ? '$' : 'Rs.')),
+            'currency_code' => $tenant->currency ?: 'LKR',
+            'timezone' => $tenant->timezone ?: 'Asia/Colombo',
             'phone' => $tenant->phone ?? '',
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
@@ -100,7 +100,7 @@ class ReportsController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
         $branchId = $request->filled('branch_id') ? (int) $request->branch_id : ($ctx['currentBranch']['id'] ?? null);
-        $curr = $ctx['currentTenant']['currency'] ?? '$';
+        $curr = $ctx['currentTenant']['currency'] ?? 'Rs.';
 
         $salesQuery = Sale::where('tenant_id', $tenantId)->whereIn('status', ['completed', 'finalized']);
         $expenseQuery = Expense::where('tenant_id', $tenantId);
