@@ -39,10 +39,12 @@
                 </button>
 
                 <!-- Open Register Action -->
-                <a href="{{ route('pos.index') }}" class="btn-primary text-xs">
-                    <x-icon name="pos" class="w-4 h-4" />
-                    <span>POS Terminal</span>
-                </a>
+                @if(auth()->user()->isSuperAdmin() || auth()->user()->isCompanyAdmin($currentTenant['id'] ?? null) || auth()->user()->hasPermission('pos.access', $currentTenant['id'] ?? null) || auth()->user()->hasPermission('pos.create', $currentTenant['id'] ?? null) || auth()->user()->hasPermission('pos.view', $currentTenant['id'] ?? null))
+                    <a href="{{ route('pos.index') }}" class="btn-primary text-xs">
+                        <x-icon name="pos" class="w-4 h-4" />
+                        <span>POS Terminal</span>
+                    </a>
+                @endif
             </div>
         </div>
     </div>
@@ -96,6 +98,18 @@
         </div>
     @endif
 
+    @php
+        $tId = $currentTenant['id'] ?? null;
+        $canPos = auth()->user()->isSuperAdmin() || auth()->user()->isCompanyAdmin($tId) || auth()->user()->hasPermission('pos.access', $tId) || auth()->user()->hasPermission('pos.create', $tId) || auth()->user()->hasPermission('pos.view', $tId);
+        $canAppointment = auth()->user()->isSuperAdmin() || auth()->user()->isCompanyAdmin($tId) || auth()->user()->hasPermission('appointments.create', $tId);
+        $canExpense = auth()->user()->isSuperAdmin() || auth()->user()->isCompanyAdmin($tId) || auth()->user()->hasPermission('finance_expenses.create', $tId);
+        $canCustomer = auth()->user()->isSuperAdmin() || auth()->user()->isCompanyAdmin($tId) || auth()->user()->hasPermission('customers.create', $tId);
+        $canClosing = auth()->user()->isSuperAdmin() || auth()->user()->isCompanyAdmin($tId) || auth()->user()->hasPermission('finance_sales.view', $tId) || auth()->user()->hasPermission('pos.access', $tId);
+        $canProduct = auth()->user()->isSuperAdmin() || auth()->user()->isCompanyAdmin($tId) || auth()->user()->hasPermission('inventory_products.create', $tId);
+        $hasAnyQuickAction = $canPos || $canAppointment || $canExpense || $canCustomer || $canClosing || $canProduct;
+    @endphp
+
+    @if($hasAnyQuickAction)
     <!-- ========================================== -->
     <!-- 2. SIX QUICK ACTION CARDS (ALL WHITE) -->
     <!-- ========================================== -->
@@ -105,44 +119,57 @@
             <span class="text-[11px] text-gray-400">Common front-desk workflows</span>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
+            @if($canPos)
             <x-quick-action-card
                 title="Open POS Register"
                 description="Create sales and process payments"
                 icon="pos"
                 link="{{ route('pos.index') }}"
             />
+            @endif
+            @if($canAppointment)
             <x-quick-action-card
                 title="Book Appointment"
                 description="Schedule a customer appointment"
                 icon="calendar"
                 onclick="window.openModal('quick-modal-appointment')"
             />
+            @endif
+            @if($canExpense)
             <x-quick-action-card
                 title="Record Expense"
                 description="Add a new business expense"
                 icon="expenses"
                 onclick="window.openModal('quick-modal-expense')"
             />
+            @endif
+            @if($canCustomer)
             <x-quick-action-card
                 title="Add Customer"
                 description="Register a new salon customer"
                 icon="user-plus"
                 onclick="window.openModal('quick-modal-customer')"
             />
+            @endif
+            @if($canClosing)
             <x-quick-action-card
                 title="Daily Closing Sheet"
                 description="Review and reconcile daily sales"
                 icon="receipt"
                 onclick="window.openModal('quick-modal-closing')"
             />
+            @endif
+            @if($canProduct)
             <x-quick-action-card
                 title="Add Product"
                 description="Register a new inventory product"
                 icon="products"
                 onclick="window.openModal('quick-modal-product')"
             />
+            @endif
         </div>
     </div>
+    @endif
 
     <!-- ========================================== -->
     <!-- 3. TEN PERFORMANCE KPI TILES -->
@@ -204,7 +231,7 @@
                     <div class="flex items-center justify-between">
                         <span class="truncate max-w-[180px] text-gray-700 font-medium">{{ $svc['name'] }}</span>
                         <div class="flex items-center gap-2 font-mono">
-                            <span class="text-gray-900 font-bold">${{ number_format($svc['revenue'], 2) }}</span>
+                            <span class="text-gray-900 font-bold">@currency($svc['revenue'])</span>
                             <span class="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.2 rounded">{{ $svc['percent'] }}%</span>
                         </div>
                     </div>
@@ -410,7 +437,7 @@
                                 {{ $apt['time'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900">
-                                ${{ number_format($apt['price'], 2) }}
+                                @currency($apt['price'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <span class="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded font-medium border border-gray-200">
@@ -487,7 +514,7 @@
                                 </td>
                                 <td class="py-2.5 text-gray-500">{{ $s['category'] }}</td>
                                 <td class="py-2.5 font-mono">{{ $s['today_appointments'] }} appointments</td>
-                                <td class="py-2.5 font-bold font-mono text-gray-900">${{ number_format($s['today_revenue'], 2) }}</td>
+                                <td class="py-2.5 font-bold font-mono text-gray-900">@currency($s['today_revenue'])</td>
                                 <td class="py-2.5">
                                     <div class="flex items-center gap-2">
                                         <div class="w-16 bg-gray-100 rounded-full h-1.5 overflow-hidden">
