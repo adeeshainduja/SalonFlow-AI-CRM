@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AiAutomationController;
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingPortalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceController;
@@ -15,29 +16,76 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Web Routes - SalonFlow AI CRM SaaS Frontend
+| Web Routes - SalonFlow AI CRM SaaS Platform
 |--------------------------------------------------------------------------
 */
+
+// Authentication Routes
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.post');
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+// Secure Invitation & Password Setup
+Route::get('/invitation/{token}', [AuthController::class, 'showSetPassword'])->name('invitation.accept');
+Route::post('/invitation/{token}', [AuthController::class, 'setPassword'])->name('invitation.set-password');
 
 // Dashboard
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/dashboard', [DashboardController::class, 'index']);
 
-// POS Terminal
+// POS Terminal & Dynamic Checkout Workflow
 Route::prefix('pos')->name('pos.')->group(function () {
     Route::get('/', [PosController::class, 'index'])->name('index');
+    Route::get('/customers/search', [PosController::class, 'searchCustomers'])->name('customers.search');
+    Route::post('/customers/register', [PosController::class, 'registerCustomer'])->name('customers.register');
+    Route::get('/customers/{customer}/history', [PosController::class, 'customerHistory'])->name('customers.history');
+    Route::get('/services/{service}/configuration', [PosController::class, 'serviceConfiguration'])->name('services.configuration');
+    Route::post('/calculate-price', [PosController::class, 'calculateServicePrice'])->name('calculate-price');
+    Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
+    Route::get('/sales/{sale}/invoice', [PosController::class, 'invoice'])->name('invoice');
 });
 
-// Operations Module
+// Operations Module & Company Admin Catalog Management
 Route::prefix('operations')->name('operations.')->group(function () {
     Route::get('/calendar', [OperationsController::class, 'calendar'])->name('calendar');
     Route::get('/appointments', [OperationsController::class, 'appointments'])->name('appointments');
     Route::get('/customers', [OperationsController::class, 'customers'])->name('customers');
+    Route::post('/customers', [OperationsController::class, 'storeCustomer'])->name('customers.store');
+    
+    // Services & Methods
     Route::get('/services', [OperationsController::class, 'services'])->name('services');
+    Route::post('/services', [OperationsController::class, 'storeService'])->name('services.store');
+    Route::get('/services/{service}/manage', [OperationsController::class, 'serviceManage'])->name('services.manage');
+    Route::post('/services/{service}/methods', [OperationsController::class, 'storeServiceMethod'])->name('services.methods.store');
+    Route::delete('/services/methods/{method}', [OperationsController::class, 'deleteServiceMethod'])->name('services.methods.delete');
+    Route::post('/services/{service}/option-groups', [OperationsController::class, 'storeServiceOptionGroup'])->name('services.option-groups.store');
+    Route::post('/services/option-groups/{group}/values', [OperationsController::class, 'storeServiceOptionValue'])->name('services.option-values.store');
+    Route::delete('/services/option-values/{value}', [OperationsController::class, 'deleteServiceOptionValue'])->name('services.option-values.delete');
+
+    // Stylist Levels & Pricing
+    Route::get('/stylist-levels', [OperationsController::class, 'stylistLevels'])->name('stylist-levels');
+    Route::post('/stylist-levels', [OperationsController::class, 'storeStylistLevel'])->name('stylist-levels.store');
+
+    // Packages (Bundles & Prepaid)
+    Route::get('/packages', [OperationsController::class, 'packages'])->name('packages');
+    Route::post('/packages', [OperationsController::class, 'storePackage'])->name('packages.store');
+
     Route::get('/staff', [OperationsController::class, 'staff'])->name('staff');
+    Route::post('/staff', [OperationsController::class, 'storeStaff'])->name('staff.store');
+    Route::get('/staff/{staff}', [OperationsController::class, 'showStaff'])->name('staff.show');
+    Route::get('/staff/{staff}/edit', [OperationsController::class, 'editStaff'])->name('staff.edit');
+    Route::put('/staff/{staff}', [OperationsController::class, 'updateStaff'])->name('staff.update');
+    Route::patch('/staff/{staff}/toggle-status', [OperationsController::class, 'toggleStaffStatus'])->name('staff.toggle-status');
     Route::get('/branches', [OperationsController::class, 'branches'])->name('branches');
+    Route::post('/branches', [OperationsController::class, 'storeBranch'])->name('branches.store');
+    Route::post('/appointments', [OperationsController::class, 'storeAppointment'])->name('appointments.store');
+    Route::post('/appointments/{appointment}/status', [OperationsController::class, 'updateAppointmentStatus'])->name('appointments.status');
     Route::get('/rooms-resources', [OperationsController::class, 'roomsResources'])->name('rooms-resources');
+    Route::post('/rooms', [OperationsController::class, 'storeRoom'])->name('rooms.store');
+    Route::post('/resources', [OperationsController::class, 'storeResource'])->name('resources.store');
     Route::get('/waitlist', [OperationsController::class, 'waitlist'])->name('waitlist');
+    Route::post('/waitlist', [OperationsController::class, 'storeWaitlist'])->name('waitlist.store');
+    Route::post('/waitlist/{waitlist}/status', [OperationsController::class, 'updateWaitlistStatus'])->name('waitlist.status');
 });
 
 // Finance Module
@@ -45,18 +93,27 @@ Route::prefix('finance')->name('finance.')->group(function () {
     Route::get('/overview', [FinanceController::class, 'overview'])->name('overview');
     Route::get('/sales', [FinanceController::class, 'sales'])->name('sales');
     Route::get('/payroll', [FinanceController::class, 'payroll'])->name('payroll');
+    Route::post('/payroll/run', [FinanceController::class, 'runPayroll'])->name('payroll.run');
     Route::get('/expenses', [FinanceController::class, 'expenses'])->name('expenses');
+    Route::post('/expenses', [FinanceController::class, 'storeExpense'])->name('expenses.store');
     Route::get('/commissions', [FinanceController::class, 'commissions'])->name('commissions');
     Route::get('/refunds', [FinanceController::class, 'refunds'])->name('refunds');
+    Route::post('/refunds', [FinanceController::class, 'storeRefund'])->name('refunds.store');
 });
 
 // Inventory Module
 Route::prefix('inventory')->name('inventory.')->group(function () {
     Route::get('/products', [InventoryController::class, 'products'])->name('products');
+    Route::post('/products', [InventoryController::class, 'storeProduct'])->name('products.store');
     Route::get('/stock', [InventoryController::class, 'stock'])->name('stock');
+    Route::post('/stock/adjust', [InventoryController::class, 'adjustStock'])->name('stock.adjust');
     Route::get('/suppliers', [InventoryController::class, 'suppliers'])->name('suppliers');
+    Route::post('/suppliers', [InventoryController::class, 'storeSupplier'])->name('suppliers.store');
     Route::get('/purchase-orders', [InventoryController::class, 'purchaseOrders'])->name('purchase-orders');
+    Route::post('/purchase-orders', [InventoryController::class, 'storePurchaseOrder'])->name('purchase-orders.store');
+    Route::post('/purchase-orders/{order}/receive', [InventoryController::class, 'receivePurchaseOrder'])->name('purchase-orders.receive');
     Route::get('/stock-transfers', [InventoryController::class, 'stockTransfers'])->name('stock-transfers');
+    Route::post('/stock-transfers', [InventoryController::class, 'storeStockTransfer'])->name('stock-transfers.store');
 });
 
 // AI Automation Module
@@ -65,16 +122,22 @@ Route::prefix('ai')->name('ai.')->group(function () {
     Route::get('/receptionist', [AiAutomationController::class, 'receptionist'])->name('receptionist');
     Route::get('/call-agent', [AiAutomationController::class, 'callAgent'])->name('call-agent');
     Route::get('/chat-agent', [AiAutomationController::class, 'chatAgent'])->name('chat-agent');
+    Route::post('/chat', [AiAutomationController::class, 'chat'])->name('chat.post');
+    Route::post('/call-webhook', [AiAutomationController::class, 'callWebhook'])->name('call-webhook');
     Route::get('/conversations', [AiAutomationController::class, 'conversations'])->name('conversations');
     Route::get('/workflows', [AiAutomationController::class, 'workflows'])->name('workflows');
+    Route::post('/workflows/{workflow}/execute', [AiAutomationController::class, 'executeWorkflow'])->name('workflows.execute');
 });
 
 // Marketing Module
 Route::prefix('marketing')->name('marketing.')->group(function () {
     Route::get('/offers', [MarketingController::class, 'offers'])->name('offers');
+    Route::post('/offers', [MarketingController::class, 'storeOffer'])->name('offers.store');
     Route::get('/loyalty', [MarketingController::class, 'loyalty'])->name('loyalty');
     Route::get('/memberships', [MarketingController::class, 'memberships'])->name('memberships');
+    Route::post('/memberships', [MarketingController::class, 'storeMembership'])->name('memberships.store');
     Route::get('/campaigns', [MarketingController::class, 'campaigns'])->name('campaigns');
+    Route::post('/campaigns', [MarketingController::class, 'storeCampaign'])->name('campaigns.store');
     Route::get('/reviews', [MarketingController::class, 'reviews'])->name('reviews');
 });
 
@@ -85,22 +148,81 @@ Route::prefix('reports')->name('reports.')->group(function () {
     Route::get('/export', [ReportsController::class, 'export'])->name('export');
 });
 
-// Administration Module
+// Administration Module (Company Admin & Users)
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/users', [AdminController::class, 'users'])->name('users');
+    Route::post('/users', [AdminController::class, 'storeUser'])->name('users.store');
     Route::get('/roles', [AdminController::class, 'roles'])->name('roles');
+    Route::post('/roles', [AdminController::class, 'storeRole'])->name('roles.store');
     Route::get('/activity-log', [AdminController::class, 'activityLog'])->name('activity-log');
     Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
+    Route::post('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
 });
 
-// Platform Super Admin
+// Platform Super Admin Routes
 Route::prefix('super-admin')->name('super-admin.')->group(function () {
+    // Legacy route kept for backwards compatibility
     Route::get('/tenants', [SuperAdminController::class, 'tenants'])->name('tenants');
+
+    Route::middleware(['super_admin'])->group(function () {
+        Route::get('/dashboard', [SuperAdminController::class, 'dashboard'])->name('dashboard');
+
+        // Companies Management
+        Route::get('/companies', [SuperAdminController::class, 'companies'])->name('companies.index');
+        Route::get('/companies/create', [SuperAdminController::class, 'createCompany'])->name('companies.create');
+        Route::post('/companies', [SuperAdminController::class, 'storeCompany'])->name('companies.store');
+        Route::get('/companies/{company}', [SuperAdminController::class, 'showCompany'])->name('companies.show');
+        Route::get('/companies/{company}/edit', [SuperAdminController::class, 'editCompany'])->name('companies.edit');
+        Route::put('/companies/{company}', [SuperAdminController::class, 'updateCompany'])->name('companies.update');
+        Route::post('/companies/{company}/toggle-status', [SuperAdminController::class, 'toggleCompanyStatus'])->name('companies.toggle-status');
+        Route::post('/companies/{company}/impersonate', [SuperAdminController::class, 'impersonate'])->name('companies.impersonate');
+        Route::get('/impersonate/{company}', [SuperAdminController::class, 'impersonate'])->name('impersonate');
+        Route::post('/stop-impersonating', [SuperAdminController::class, 'stopImpersonating'])->name('stop-impersonating');
+        Route::get('/stop-impersonating', [SuperAdminController::class, 'stopImpersonating'])->name('stop-impersonating.get');
+
+        // Company Admins Management
+        Route::get('/company-admins', [SuperAdminController::class, 'companyAdmins'])->name('company-admins');
+        Route::post('/company-admins/assign', [SuperAdminController::class, 'assignAdminToCompany'])->name('company-admins.assign');
+        Route::post('/company-admins/{user}/regenerate-invite', [SuperAdminController::class, 'regenerateInvite'])->name('company-admins.regenerate-invite');
+
+        // Platform Users Management
+        Route::get('/users', [SuperAdminController::class, 'users'])->name('users');
+        Route::post('/users/super-admin', [SuperAdminController::class, 'storeSuperAdmin'])->name('users.store-super-admin');
+
+        // Platform Settings & Telemetry
+        Route::get('/settings', [SuperAdminController::class, 'settings'])->name('settings');
+        Route::post('/settings', [SuperAdminController::class, 'updateSettings'])->name('settings.update');
+
+        // Platform Reports & Audit Logs
+        Route::get('/reports', [SuperAdminController::class, 'reports'])->name('reports');
+        Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs'])->name('audit-logs');
+    });
 });
 
 // Customer Public Booking Portal
 Route::get('/booking', [BookingPortalController::class, 'index'])->name('booking.index');
+Route::post('/booking', [BookingPortalController::class, 'book'])->name('booking.store');
+Route::get('/booking/available-slots', [BookingPortalController::class, 'availableSlots'])->name('booking.slots');
 
-// Authentication Helper Routes
-Route::get('/login', fn() => redirect('/'))->name('login');
-Route::post('/logout', fn() => redirect('/'))->name('logout');
+// Context Switcher Helpers
+Route::post('/switch-branch/{branch}', function (\App\Models\Branch $branch) {
+    if (auth()->check() && !auth()->user()->hasBranchAccess($branch->id)) {
+        abort(403, 'Unauthorized branch access attempt.');
+    }
+    session(['active_branch_id' => $branch->id]);
+    return back()->with('info', "Active branch switched to '{$branch->name}'");
+})->name('switch-branch');
+
+Route::post('/switch-tenant/{tenant}', function (\App\Models\Tenant $tenant) {
+    if (auth()->check()) {
+        if (!auth()->user()->isSuperAdmin() && !auth()->user()->belongsToTenant($tenant->id)) {
+            abort(403, 'Unauthorized company access attempt.');
+        }
+        if (auth()->user()->isSuperAdmin()) {
+            session(['impersonated_tenant_id' => $tenant->id]);
+        } else {
+            session(['active_tenant_id' => $tenant->id]);
+        }
+    }
+    return redirect()->route('dashboard')->with('info', "Switched to '{$tenant->business_name}'");
+})->name('switch-tenant');

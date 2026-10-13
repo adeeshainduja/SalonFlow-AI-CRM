@@ -12,7 +12,16 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias([
+            'super_admin' => \App\Http\Middleware\SuperAdminMiddleware::class,
+            'tenant' => \App\Http\Middleware\TenantMiddleware::class,
+            'permission' => \App\Http\Middleware\CheckPermissionMiddleware::class,
+            'branch.access' => \App\Http\Middleware\BranchAccessMiddleware::class,
+        ]);
+
+        $middleware->web(append: [
+            \App\Http\Middleware\TenantMiddleware::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
