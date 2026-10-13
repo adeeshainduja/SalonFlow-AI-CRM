@@ -53,7 +53,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($customers as $c)
+                    @forelse($customers as $c)
                         <tr class="cust-row hover:bg-gray-50/75 transition-colors cursor-pointer"
                             data-name="{{ strtolower($c['name']) }}"
                             data-phone="{{ strtolower($c['phone']) }}"
@@ -98,7 +98,18 @@
                                 </button>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="9" class="px-5 py-12 text-center">
+                                <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">👤</div>
+                                <p class="text-xs font-semibold text-gray-900 mb-1">No customers yet. Add your first customer.</p>
+                                <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Create client profiles to track appointment history, custom preferences, and loyalty points.</p>
+                                <button type="button" onclick="window.openModal('new-customer-modal')" class="btn-primary text-xs">
+                                    <span>➕</span> Add Customer
+                                </button>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
