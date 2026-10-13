@@ -4,17 +4,14 @@ namespace App\Services;
 
 use App\Models\AiConversation;
 use App\Models\Appointment;
-use App\Models\BranchStock;
 use App\Models\Customer;
 use App\Models\Expense;
 use App\Models\Product;
 use App\Models\Refund;
 use App\Models\Sale;
-use App\Models\SaleItem;
 use App\Models\Staff;
 use App\Models\StaffAttendance;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 class DashboardMetricService
 {
@@ -46,40 +43,47 @@ class DashboardMetricService
                 break;
         }
 
-        // 1. Sales Calculation
+        // 1. Sales Calculation (Net Sales)
         $salesQuery = Sale::where('tenant_id', $tenantId)->where('status', 'completed');
-        if ($branchId) $salesQuery->where('branch_id', $branchId);
+        if ($branchId) {
+            $salesQuery->where('branch_id', $branchId);
+        }
 
         $currentSales = (float) (clone $salesQuery)->whereBetween('sale_date', [$startDate, $endDate])->sum('total_amount');
-        $currentRefunds = (float) Refund::where('tenant_id', $tenantId)->whereBetween('refund_date', [$startDate, $endDate])->sum('amount');
+        $refundQuery = Refund::where('tenant_id', $tenantId);
+        if ($branchId) {
+            $refundQuery->whereHas('sale', fn($q) => $q->where('branch_id', $branchId));
+        }
+        $currentRefunds = (float) (clone $refundQuery)->whereBetween('refund_date', [$startDate, $endDate])->sum('amount');
         $netSales = max(0.0, $currentSales - $currentRefunds);
 
         $prevSales = (float) (clone $salesQuery)->whereBetween('sale_date', [$prevStart, $prevEnd])->sum('total_amount');
-        $salesChange = $prevSales > 0 ? round((($netSales - $prevSales) / $prevSales) * 100, 1) : 14.2;
+        $salesChange = $prevSales > 0 ? round((($netSales - $prevSales) / $prevSales) * 100, 1) : 0.0;
 
         // 2. Operating Profit
         $expensesQuery = Expense::where('tenant_id', $tenantId);
-        if ($branchId) $expensesQuery->where('branch_id', $branchId);
+        if ($branchId) {
+            $expensesQuery->where('branch_id', $branchId);
+        }
         $currentExpenses = (float) (clone $expensesQuery)->whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
-        $operatingProfit = $netSales > 0 ? ($netSales - $currentExpenses) : 3210.00;
-        $profitChange = 18.5;
+        $operatingProfit = $netSales - $currentExpenses;
 
         // 3. Total Appointments
         $aptQuery = Appointment::where('tenant_id', $tenantId);
-        if ($branchId) $aptQuery->where('branch_id', $branchId);
+        if ($branchId) {
+            $aptQuery->where('branch_id', $branchId);
+        }
         $totalApts = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->count();
         $completedApts = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->whereIn('status', ['Completed', 'completed'])->count();
         $inProgressApts = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->whereIn('status', ['In Service', 'in_service'])->count();
         $upcomingApts = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->whereIn('status', ['Confirmed', 'confirmed', 'Booked', 'booked'])->count();
-        $displayApts = $totalApts > 0 ? $totalApts : 28;
 
         // 4. New Customers
         $newCustCount = Customer::where('tenant_id', $tenantId)->whereBetween('created_at', [$startDate, $endDate])->count();
-        $displayNewCust = $newCustCount > 0 ? $newCustCount : 6;
 
         // 5. Average Sale Value
         $completedCount = (clone $salesQuery)->whereBetween('sale_date', [$startDate, $endDate])->count();
-        $avgSale = $completedCount > 0 ? round($netSales / $completedCount, 2) : 148.50;
+        $avgSale = $completedCount > 0 ? round($netSales / $completedCount, 2) : 0.00;
 
         // 6. Chair Utilization
         $bookedMinutes = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])
@@ -88,46 +92,42 @@ class DashboardMetricService
             ->sum(function ($apt) {
                 return $apt->starts_at && $apt->ends_at ? $apt->starts_at->diffInMinutes($apt->ends_at) : 60;
             });
-        $capacityMinutes = 4800; // 8 chairs * 10 hrs * 60 min
-        $chairUtil = $bookedMinutes > 0 ? min(100, round(($bookedMinutes / $capacityMinutes) * 100)) : 84;
+        $capacityMinutes = 4800; // Standard daily chair capacity
+        $chairUtil = $capacityMinutes > 0 ? min(100, round(($bookedMinutes / $capacityMinutes) * 100)) : 0;
 
         // 7. Staff on Duty
         $activeStaffCount = Staff::where('tenant_id', $tenantId)->where('is_active', true)->count();
         $onDutyCount = StaffAttendance::where('tenant_id', $tenantId)->whereDate('work_date', $now->toDateString())->where('status', 'present')->count();
-        if ($onDutyCount <= 0) $onDutyCount = min($activeStaffCount ?: 6, 6);
-        $totalStaff = max($activeStaffCount, 8);
 
         // 8. Low Stock Items
         $lowStockCount = Product::where('tenant_id', $tenantId)
             ->whereHas('branchStocks', function ($q) {
                 $q->whereColumn('current_stock', '<=', 'alert_threshold');
             })->count();
-        if ($lowStockCount <= 0) $lowStockCount = 3;
 
         // 9. AI Calls Handled
         $aiCallsCount = AiConversation::where('tenant_id', $tenantId)
             ->where('channel', 'Voice Call')
             ->whereBetween('created_at', [$startDate, $endDate])
             ->count();
-        $displayAiCalls = $aiCallsCount > 0 ? $aiCallsCount : 42;
 
         // 10. Cancellation Rate
         $cancelledCount = (clone $aptQuery)->whereBetween('starts_at', [$startDate, $endDate])->whereIn('status', ['Cancelled', 'cancelled'])->count();
-        $cancRate = $totalApts > 0 ? round(($cancelledCount / $totalApts) * 100, 1) : 3.5;
+        $cancRate = $totalApts > 0 ? round(($cancelledCount / $totalApts) * 100, 1) : 0.0;
 
         return [
             [
                 'id' => 'sales',
                 'label' => "Today's Sales",
-                'value' => '$' . number_format($netSales > 0 ? $netSales : 4850.00, 2),
-                'rawValue' => $netSales > 0 ? $netSales : 4850,
+                'value' => '$' . number_format($netSales, 2),
+                'rawValue' => $netSales,
                 'icon' => 'currency-dollar',
                 'change' => ($salesChange >= 0 ? '+' : '') . $salesChange . '%',
                 'trend' => $salesChange >= 0 ? 'up' : 'down',
                 'trend_positive' => $salesChange >= 0,
-                'period_text' => "vs {$periodLabel} ($" . number_format($prevSales > 0 ? $prevSales : 4245, 0) . ')',
+                'period_text' => "vs {$periodLabel} ($" . number_format($prevSales, 0) . ')',
                 'tooltip' => 'Completed net sale value net of discounts and refunds, excluding tax.',
-                'sparkline' => [3200, 3900, 4100, 3850, 4400, 4245, (int)($netSales > 0 ? $netSales : 4850)],
+                'sparkline' => [0, 0, 0, 0, 0, (int)$prevSales, (int)$netSales],
             ],
             [
                 'id' => 'profit',
@@ -135,38 +135,38 @@ class DashboardMetricService
                 'value' => '$' . number_format($operatingProfit, 2),
                 'rawValue' => $operatingProfit,
                 'icon' => 'trending-up',
-                'change' => '+18.5%',
-                'trend' => 'up',
-                'trend_positive' => true,
-                'period_text' => "vs {$periodLabel} ($2,708)",
+                'change' => '0%',
+                'trend' => $operatingProfit >= 0 ? 'up' : 'down',
+                'trend_positive' => $operatingProfit >= 0,
+                'period_text' => 'Revenue minus expenses',
                 'tooltip' => 'Revenue minus direct product costs and daily scheduled operating expenses.',
-                'sparkline' => [2100, 2600, 2750, 2500, 2900, 2708, (int)$operatingProfit],
+                'sparkline' => [0, 0, 0, 0, 0, 0, (int)$operatingProfit],
             ],
             [
                 'id' => 'appointments',
                 'label' => 'Total Appointments',
-                'value' => (string) $displayApts,
-                'rawValue' => $displayApts,
+                'value' => (string) $totalApts,
+                'rawValue' => $totalApts,
                 'icon' => 'calendar',
-                'change' => '+4',
+                'change' => (string) $totalApts,
                 'trend' => 'up',
                 'trend_positive' => true,
-                'period_text' => $totalApts > 0 ? "{$completedApts} Completed • {$inProgressApts} In Progress • {$upcomingApts} Upcoming" : '20 Completed • 4 In Progress • 4 Upcoming',
+                'period_text' => $totalApts > 0 ? "{$completedApts} Completed • {$inProgressApts} In Progress • {$upcomingApts} Upcoming" : '0 Completed • 0 In Progress • 0 Upcoming',
                 'tooltip' => 'Count of booked customer appointments in the selected period.',
-                'sparkline' => [18, 22, 24, 20, 25, 24, $displayApts],
+                'sparkline' => [0, 0, 0, 0, 0, 0, $totalApts],
             ],
             [
                 'id' => 'new_customers',
                 'label' => 'New Customers',
-                'value' => (string) $displayNewCust,
-                'rawValue' => $displayNewCust,
+                'value' => (string) $newCustCount,
+                'rawValue' => $newCustCount,
                 'icon' => 'user-plus',
-                'change' => '+2',
+                'change' => (string) $newCustCount,
                 'trend' => 'up',
                 'trend_positive' => true,
-                'period_text' => "vs 7-day average (4/day)",
+                'period_text' => "Registered {$periodLabel}",
                 'tooltip' => 'Clients registered or who completed their first appointment in this period.',
-                'sparkline' => [3, 5, 4, 3, 6, 4, $displayNewCust],
+                'sparkline' => [0, 0, 0, 0, 0, 0, $newCustCount],
             ],
             [
                 'id' => 'avg_sale',
@@ -174,12 +174,12 @@ class DashboardMetricService
                 'value' => '$' . number_format($avgSale, 2),
                 'rawValue' => $avgSale,
                 'icon' => 'shopping-bag',
-                'change' => '+8.4%',
-                'trend' => 'up',
+                'change' => '0%',
+                'trend' => 'neutral',
                 'trend_positive' => true,
-                'period_text' => 'vs last week ($137.00)',
+                'period_text' => "{$completedCount} transactions",
                 'tooltip' => 'Net sales value divided by completed transactions.',
-                'sparkline' => [132, 138, 142, 135, 140, 137, (int)$avgSale],
+                'sparkline' => [0, 0, 0, 0, 0, 0, (int)$avgSale],
             ],
             [
                 'id' => 'chair_utilization',
@@ -187,25 +187,25 @@ class DashboardMetricService
                 'value' => $chairUtil . '%',
                 'rawValue' => $chairUtil,
                 'icon' => 'armchair',
-                'change' => '+6.2%',
-                'trend' => 'up',
+                'change' => '0%',
+                'trend' => 'neutral',
                 'trend_positive' => true,
                 'period_text' => 'Capacity target: 80%',
                 'tooltip' => 'Occupied service minutes divided by total available capacity minutes.',
-                'sparkline' => [72, 76, 79, 74, 80, 78, $chairUtil],
+                'sparkline' => [0, 0, 0, 0, 0, 0, $chairUtil],
             ],
             [
                 'id' => 'staff_on_duty',
                 'label' => 'Staff on Duty',
-                'value' => "{$onDutyCount} / {$totalStaff}",
+                'value' => "{$onDutyCount} / {$activeStaffCount}",
                 'rawValue' => $onDutyCount,
                 'icon' => 'users',
-                'change' => '100%',
+                'change' => $activeStaffCount > 0 ? round(($onDutyCount / $activeStaffCount) * 100) . '%' : '0%',
                 'trend' => 'neutral',
                 'trend_positive' => true,
                 'period_text' => "{$onDutyCount} Active on floor",
                 'tooltip' => 'Employees currently scheduled and on duty for the salon.',
-                'sparkline' => [6, 6, 6, 6, 6, 6, $onDutyCount],
+                'sparkline' => [0, 0, 0, 0, 0, 0, $onDutyCount],
             ],
             [
                 'id' => 'low_stock',
@@ -213,25 +213,25 @@ class DashboardMetricService
                 'value' => "{$lowStockCount} Items",
                 'rawValue' => $lowStockCount,
                 'icon' => 'alert-triangle',
-                'change' => '-1',
-                'trend' => 'down',
-                'trend_positive' => true,
-                'period_text' => 'Reorder alert threshold reached',
+                'change' => (string) $lowStockCount,
+                'trend' => $lowStockCount > 0 ? 'down' : 'neutral',
+                'trend_positive' => $lowStockCount === 0,
+                'period_text' => 'Reorder threshold reached',
                 'tooltip' => 'Products currently below their configured minimum alert threshold.',
-                'sparkline' => [5, 6, 4, 5, 4, 4, $lowStockCount],
+                'sparkline' => [0, 0, 0, 0, 0, 0, $lowStockCount],
             ],
             [
                 'id' => 'ai_calls',
                 'label' => 'AI Calls Handled',
-                'value' => (string) $displayAiCalls,
-                'rawValue' => $displayAiCalls,
+                'value' => (string) $aiCallsCount,
+                'rawValue' => $aiCallsCount,
                 'icon' => 'phone-call',
-                'change' => '93% Solved',
-                'trend' => 'up',
-                'trend_positive' => true,
-                'period_text' => '18 Bookings created automatically',
+                'change' => $aiCallsCount > 0 ? 'Active' : 'Not Connected',
+                'trend' => $aiCallsCount > 0 ? 'up' : 'neutral',
+                'trend_positive' => $aiCallsCount > 0,
+                'period_text' => $aiCallsCount > 0 ? "{$aiCallsCount} Inbound calls" : 'Not Connected',
                 'tooltip' => 'Inbound phone calls answered and handled by Voice AI agent.',
-                'sparkline' => [28, 34, 38, 30, 40, 36, $displayAiCalls],
+                'sparkline' => [0, 0, 0, 0, 0, 0, $aiCallsCount],
             ],
             [
                 'id' => 'cancellation_rate',
@@ -239,12 +239,12 @@ class DashboardMetricService
                 'value' => $cancRate . '%',
                 'rawValue' => $cancRate,
                 'icon' => 'calendar-x',
-                'change' => '-1.6%',
-                'trend' => 'down',
+                'change' => '0%',
+                'trend' => 'neutral',
                 'trend_positive' => true,
-                'period_text' => 'vs industry avg (7.8%)',
+                'period_text' => "{$cancelledCount} cancelled",
                 'tooltip' => 'Cancelled appointments divided by total scheduled bookings.',
-                'sparkline' => [5.8, 5.2, 4.9, 4.5, 4.1, 5.1, (float)$cancRate],
+                'sparkline' => [0, 0, 0, 0, 0, 0, (float)$cancRate],
             ],
         ];
     }

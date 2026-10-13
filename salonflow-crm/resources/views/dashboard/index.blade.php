@@ -13,13 +13,13 @@
                         Branch Open • Live
                     </span>
                     <span class="text-xs text-gray-400">•</span>
-                    <span class="text-xs font-medium text-gray-600">{{ $currentBranch['name'] }}</span>
+                    <span class="text-xs font-medium text-gray-600">{{ $currentBranch['name'] ?? ($currentTenant['name'] ?? 'Main Location') }}</span>
                 </div>
                 <h1 class="text-2xl font-bold text-gray-900 tracking-tight">
                     Salon Dashboard
                 </h1>
                 <p class="text-xs text-gray-500 mt-0.5">
-                    Welcome back, Alice! You have <strong class="text-gray-800">{{ count($appointments) }} appointments</strong> scheduled and <strong class="text-gray-800">6 staff on duty</strong> today.
+                    Welcome back, {{ auth()->user()?->name ?? 'Administrator' }}! You have <strong class="text-gray-800">{{ count($appointments) }} appointments</strong> scheduled and <strong class="text-gray-800">{{ $kpis[6]['rawValue'] ?? count($staff) }} staff on duty</strong> today.
                 </p>
             </div>
 
@@ -46,6 +46,55 @@
             </div>
         </div>
     </div>
+
+    <!-- ========================================== -->
+    <!-- ONBOARDING CHECKLIST (IF EMPTY OR SETUP IN PROGRESS) -->
+    <!-- ========================================== -->
+    @if(!empty($isOnboarding))
+        <div class="mb-8 bg-white border border-indigo-100 rounded-2xl p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100">Setup Guide</span>
+                        <span class="text-xs text-gray-500">{{ $completedStepsCount }} of {{ count($onboardingSteps) }} steps completed</span>
+                    </div>
+                    <h2 class="text-lg font-bold text-gray-900 mt-1">Get {{ $currentTenant['name'] }} Ready for Clients</h2>
+                    <p class="text-xs text-gray-500">Complete these essential onboarding steps to start taking bookings and ringing sales.</p>
+                </div>
+                <div class="w-full sm:w-48">
+                    <div class="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                        <div class="bg-[#161E54] h-2 rounded-full transition-all duration-500" style="width: {{ round(($completedStepsCount / count($onboardingSteps)) * 100) }}%"></div>
+                    </div>
+                    <span class="text-[11px] font-mono text-gray-500 block text-right mt-1">{{ round(($completedStepsCount / count($onboardingSteps)) * 100) }}% Ready</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                @foreach($onboardingSteps as $step)
+                    <a href="{{ $step['route'] }}" class="p-3.5 rounded-xl border {{ $step['completed'] ? 'border-emerald-200 bg-emerald-50/30' : 'border-gray-200 bg-gray-50/50 hover:bg-white hover:border-indigo-300' }} transition-all flex items-start gap-3 group">
+                        <div class="w-7 h-7 rounded-lg {{ $step['completed'] ? 'bg-emerald-100 text-emerald-700' : 'bg-white border border-gray-200 text-gray-500 group-hover:border-indigo-300 group-hover:text-indigo-600' }} flex items-center justify-center shrink-0 mt-0.5">
+                            @if($step['completed'])
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" /></svg>
+                            @else
+                                <span class="text-xs font-bold">{{ $loop->iteration }}</span>
+                            @endif
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-xs font-bold text-gray-900 group-hover:text-indigo-600 transition-colors">{{ $step['title'] }}</h4>
+                                @if($step['completed'])
+                                    <span class="text-[10px] text-emerald-700 font-semibold">Done</span>
+                                @else
+                                    <span class="text-[10px] text-indigo-600 font-medium group-hover:underline">Start →</span>
+                                @endif
+                            </div>
+                            <p class="text-[11px] text-gray-500 mt-0.5 leading-tight">{{ $step['desc'] }}</p>
+                        </div>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     <!-- ========================================== -->
     <!-- 2. SIX QUICK ACTION CARDS (ALL WHITE) -->
@@ -140,10 +189,18 @@
                 <span class="text-[11px] text-gray-400">Revenue %</span>
             </div>
             <div class="relative h-52 w-full flex items-center justify-center">
-                <canvas id="top-services-chart"></canvas>
+                @if(!empty($topServices))
+                    <canvas id="top-services-chart"></canvas>
+                @else
+                    <div class="text-center py-8 text-gray-400">
+                        <x-icon name="scissors" class="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                        <p class="text-xs font-medium text-gray-600">No service revenue yet</p>
+                        <p class="text-[10px] text-gray-400 mt-0.5">Top services will calculate automatically upon checkout.</p>
+                    </div>
+                @endif
             </div>
             <div class="mt-3 space-y-2 text-xs border-t border-gray-100 pt-3">
-                @foreach(array_slice($topServices, 0, 4) as $svc)
+                @forelse(array_slice($topServices, 0, 4) as $svc)
                     <div class="flex items-center justify-between">
                         <span class="truncate max-w-[180px] text-gray-700 font-medium">{{ $svc['name'] }}</span>
                         <div class="flex items-center gap-2 font-mono">
@@ -151,7 +208,9 @@
                             <span class="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.2 rounded">{{ $svc['percent'] }}%</span>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <p class="text-[11px] text-gray-400 text-center py-1">No services registered or sold yet.</p>
+                @endforelse
             </div>
         </div>
     </div>
@@ -161,7 +220,7 @@
     <!-- ========================================== -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
 
-        <!-- D. AI BUSINESS ASSISTANT (REFINED NAVY #161E54 CARD) -->
+        <!-- D. AI BUSINESS ASSISTANT -->
         <div class="lg:col-span-1 ai-assistant-card p-5 flex flex-col justify-between">
             <div>
                 <!-- Header -->
@@ -175,7 +234,7 @@
                             <span class="text-[10px] text-indigo-200">Neural Reception & Telephony</span>
                         </div>
                     </div>
-                    <span class="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold">
+                    <span class="text-[10px] font-mono bg-gray-500/20 text-gray-300 border border-gray-500/30 px-2 py-0.5 rounded-full font-semibold">
                         {{ $aiData['agent_status'] }}
                     </span>
                 </div>
@@ -185,7 +244,7 @@
                     <div class="bg-white/5 border border-white/10 rounded-lg p-2.5">
                         <div class="text-[11px] text-gray-300">Calls Handled</div>
                         <div class="text-lg font-bold text-white font-mono">{{ $aiData['inbound_calls_today'] }}</div>
-                        <div class="text-[10px] text-emerald-300 font-medium">{{ $aiData['resolution_rate'] }}% auto-resolved</div>
+                        <div class="text-[10px] text-gray-300 font-medium">{{ $aiData['resolution_rate'] }}% auto-resolved</div>
                     </div>
                     <div class="bg-white/5 border border-white/10 rounded-lg p-2.5">
                         <div class="text-[11px] text-gray-300">Bookings Made</div>
@@ -224,14 +283,14 @@
                     <h3 class="text-sm font-bold text-gray-900 tracking-tight">Salon Live Operations</h3>
                     <p class="text-xs text-gray-500">Real-time floor occupancy, stations in service, and waiting queue</p>
                 </div>
-                <span class="text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                <span class="text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200 px-2 py-0.5 rounded-full">
                     {{ count($liveOps['chairs_in_service']) }} Stations Occupied
                 </span>
             </div>
 
             <!-- Chairs / Rooms In-Service Grid -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-                @foreach($liveOps['chairs_in_service'] as $chair)
+                @forelse($liveOps['chairs_in_service'] as $chair)
                     <div class="p-3 rounded-lg border border-gray-200 bg-gray-50/50 hover:bg-gray-50 transition-colors">
                         <div class="flex items-center justify-between text-xs mb-1">
                             <span class="font-bold text-gray-900">{{ $chair['chair'] }}</span>
@@ -241,12 +300,16 @@
                         </div>
                         <div class="text-xs text-gray-700 font-medium">{{ $chair['client'] }}</div>
                         <div class="text-[11px] text-gray-500">{{ $chair['service'] }} • Stylist: {{ $chair['staff'] }}</div>
-                        <!-- Progress bar -->
                         <div class="w-full bg-gray-200 rounded-full h-1.5 mt-2 overflow-hidden">
                             <div class="bg-navy h-1.5 rounded-full" style="width: {{ $chair['progress'] }}%"></div>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <div class="col-span-2 p-6 text-center text-gray-400 bg-gray-50/50 rounded-lg border border-dashed border-gray-200">
+                        <p class="text-xs font-medium text-gray-600">All styling stations currently available</p>
+                        <p class="text-[11px] text-gray-400 mt-0.5">Active appointments will display in this live station monitor.</p>
+                    </div>
+                @endforelse
             </div>
 
             <!-- Queue & Upcoming arrivals bar -->
@@ -254,7 +317,7 @@
                 <div>
                     <span class="font-semibold text-gray-700 block mb-1">Waiting Area ({{ count($liveOps['waiting_queue']) }})</span>
                     <div class="space-y-1.5">
-                        @foreach($liveOps['waiting_queue'] as $wait)
+                        @forelse($liveOps['waiting_queue'] as $wait)
                             <div class="flex items-center justify-between bg-white p-2 rounded border border-gray-200">
                                 <div>
                                     <span class="font-medium text-gray-900">{{ $wait['name'] }}</span>
@@ -262,14 +325,16 @@
                                 </div>
                                 <span class="text-[11px] text-amber-700 font-semibold">Waiting {{ $wait['wait_time'] }}</span>
                             </div>
-                        @endforeach
+                        @empty
+                            <p class="text-[11px] text-gray-400 italic bg-gray-50 p-2 rounded text-center">Queue is currently empty</p>
+                        @endforelse
                     </div>
                 </div>
 
                 <div>
                     <span class="font-semibold text-gray-700 block mb-1">Next Expected Arrivals</span>
                     <div class="space-y-1.5">
-                        @foreach($liveOps['upcoming_arrivals'] as $arr)
+                        @forelse($liveOps['upcoming_arrivals'] as $arr)
                             <div class="flex items-center justify-between bg-white p-2 rounded border border-gray-200">
                                 <div>
                                     <span class="font-medium text-gray-900">{{ $arr['name'] }}</span>
@@ -277,7 +342,9 @@
                                 </div>
                                 <span class="text-[11px] font-mono text-indigo-700 font-bold">{{ $arr['time'] }}</span>
                             </div>
-                        @endforeach
+                        @empty
+                            <p class="text-[11px] text-gray-400 italic bg-gray-50 p-2 rounded text-center">No upcoming arrivals in queue</p>
+                        @endforelse
                     </div>
                 </div>
             </div>
@@ -319,7 +386,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach(array_slice($appointments, 0, 6) as $apt)
+                    @forelse(array_slice($appointments, 0, 6) as $apt)
                         <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <div class="flex items-center gap-2.5">
@@ -361,7 +428,20 @@
                                 </button>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="8" class="px-5 py-8 text-center text-gray-400">
+                                <div class="flex flex-col items-center justify-center py-4">
+                                    <x-icon name="calendar" class="w-8 h-8 text-gray-300 mb-2" />
+                                    <p class="font-medium text-gray-600 text-xs">No appointments scheduled</p>
+                                    <p class="text-[11px] text-gray-400 mt-0.5">Bookings created in the calendar or client portal will show here.</p>
+                                    <button type="button" onclick="window.openModal('quick-modal-appointment')" class="btn-secondary text-xs mt-3">
+                                        + Book First Appointment
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
@@ -397,7 +477,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100 text-gray-700">
-                        @foreach(array_slice($staff, 0, 5) as $s)
+                        @forelse(array_slice($staff, 0, 5) as $s)
                             <tr class="hover:bg-gray-50/50">
                                 <td class="py-2.5 font-bold text-gray-900 flex items-center gap-2">
                                     <div class="w-6 h-6 rounded-full bg-navy text-white text-[10px] font-bold flex items-center justify-center">
@@ -420,7 +500,20 @@
                                     <x-status-badge :status="$s['status']" />
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="6" class="py-8 text-center text-gray-400">
+                                    <div class="flex flex-col items-center justify-center py-4">
+                                        <x-icon name="users" class="w-8 h-8 text-gray-300 mb-2" />
+                                        <p class="font-medium text-gray-600 text-xs">No employees found</p>
+                                        <p class="text-[11px] text-gray-400 mt-0.5">Add staff members to assign bookings and calculate commissions.</p>
+                                        <a href="{{ route('operations.staff') }}" class="btn-secondary text-xs mt-3">
+                                            + Add First Staff Member
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
@@ -440,7 +533,7 @@
             <p class="text-xs text-gray-500 mb-4">Products currently below safe reorder thresholds.</p>
 
             <div class="space-y-3">
-                @foreach($stockAlerts as $item)
+                @forelse($stockAlerts as $item)
                     <div class="p-3 rounded-lg border border-rose-100 bg-rose-50/40 flex items-center justify-between gap-3">
                         <div class="min-w-0">
                             <h4 class="text-xs font-bold text-gray-900 truncate">{{ $item['name'] }}</h4>
@@ -454,12 +547,17 @@
                             Reorder
                         </button>
                     </div>
-                @endforeach
+                @empty
+                    <div class="p-6 text-center text-gray-400 rounded-lg border border-dashed border-gray-200">
+                        <p class="text-xs font-medium text-gray-600">All products in stock</p>
+                        <p class="text-[11px] text-gray-400 mt-0.5">No products currently below their minimum alert threshold.</p>
+                    </div>
+                @endforelse
             </div>
 
             <div class="mt-4 pt-3 border-t border-gray-100">
                 <a href="{{ route('inventory.purchase-orders') }}" class="w-full btn-secondary text-xs justify-center">
-                    <x-icon name="purchase_orders" class="w-3.5 h-3.5" /> Create Multi-Item PO
+                    <x-icon name="purchase_orders" class="w-3.5 h-3.5" /> Create Purchase Order
                 </a>
             </div>
         </div>
@@ -476,11 +574,11 @@
                 new window.Chart(revCanvas, {
                     type: 'line',
                     data: {
-                        labels: ['Mon 06', 'Tue 07', 'Wed 08', 'Thu 09', 'Fri 10', 'Sat 11', 'Sun 12 (Today)'],
+                        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun (Today)'],
                         datasets: [
                             {
                                 label: 'Gross Sales ($)',
-                                data: [3200, 3900, 4100, 3850, 4400, 4245, 4850],
+                                data: [0, 0, 0, 0, 0, 0, {{ $kpis[0]['rawValue'] ?? 0 }}],
                                 borderColor: '#161E54',
                                 backgroundColor: 'rgba(22, 30, 84, 0.08)',
                                 fill: true,
@@ -490,8 +588,8 @@
                                 pointRadius: 4,
                             },
                             {
-                                label: 'Operating Costs & Payroll ($)',
-                                data: [1100, 1300, 1350, 1350, 1500, 1537, 1640],
+                                label: 'Operating Costs ($)',
+                                data: [0, 0, 0, 0, 0, 0, 0],
                                 borderColor: '#94A3B8',
                                 backgroundColor: 'transparent',
                                 borderDash: [4, 4],
@@ -540,13 +638,13 @@
 
             // 2. Top Services Donut Chart
             const donutCanvas = document.getElementById('top-services-chart');
-            if (donutCanvas && window.Chart) {
+            if (donutCanvas && window.Chart && {{ count($topServices) }} > 0) {
                 new window.Chart(donutCanvas, {
                     type: 'doughnut',
                     data: {
-                        labels: ['Balayage & Color', 'Oxygen Facials', 'Keratin Smooth', 'Spa Pedicure', 'Precision Cut', 'Massage'],
+                        labels: {!! json_encode(array_column($topServices, 'name')) !!},
                         datasets: [{
-                            data: [38, 22, 15, 12, 10, 3],
+                            data: {!! json_encode(array_column($topServices, 'percent')) !!},
                             backgroundColor: [
                                 '#161E54',
                                 '#2563EB',

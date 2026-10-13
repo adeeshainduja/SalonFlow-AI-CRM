@@ -26,57 +26,60 @@ class AdminController extends Controller
         $tenant = TenantContext::getTenant();
 
         if (!$tenant) {
-            $tenantId = $request->query('tenant_id', 1);
-            $tenant = Tenant::find($tenantId) ?? Tenant::first();
-            if ($tenant) {
-                TenantContext::setTenant($tenant);
+            $tenantId = session('active_tenant_id') ?? session('impersonated_tenant_id') ?? $request->query('tenant_id');
+            if ($tenantId) {
+                $tenant = Tenant::find($tenantId);
             }
         }
 
-        if ($tenant) {
-            $currentTenant = [
-                'id' => $tenant->id,
-                'slug' => $tenant->name,
-                'name' => $tenant->business_name,
-                'domain' => $tenant->name . '.salonflow.io',
-                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
-                'currency_code' => $tenant->currency,
-                'timezone' => $tenant->timezone,
-                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
-                'email' => $tenant->email,
-                'address' => $tenant->address ?? '',
-                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-                'branches_count' => $tenant->branches()->count(),
-                'status' => $tenant->status,
-                'created_at' => $tenant->created_at->format('Y-m-d'),
+        if (!$tenant && auth()->check() && !auth()->user()->isSuperAdmin()) {
+            $tenant = auth()->user()->tenants()->wherePivot('status', 'active')->first();
+        }
+
+        if (!$tenant && auth()->check() && auth()->user()->isSuperAdmin()) {
+            $tenant = Tenant::first();
+        }
+
+        if (!$tenant) {
+            abort(403, 'No company context selected or available.');
+        }
+
+        TenantContext::setTenant($tenant);
+
+        $currentTenant = [
+            'id' => $tenant->id,
+            'slug' => $tenant->name,
+            'name' => $tenant->business_name,
+            'domain' => $tenant->name . '.salonflow.io',
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
+            'currency_code' => $tenant->currency ?: 'USD',
+            'timezone' => $tenant->timezone,
+            'phone' => $tenant->phone ?? '',
+            'email' => $tenant->email,
+            'address' => $tenant->address ?? '',
+            'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+            'branches_count' => $tenant->branches()->count(),
+            'status' => $tenant->status,
+            'created_at' => $tenant->created_at->format('Y-m-d'),
+        ];
+
+        $branches = $tenant->branches()->get()->map(function ($b) {
+            return [
+                'id' => $b->id,
+                'tenant_id' => $b->tenant_id,
+                'name' => $b->name,
+                'code' => 'BR-' . $b->id,
+                'address' => $b->address ?? '',
+                'phone' => $b->phone ?? '',
+                'email' => $b->email ?? '',
+                'is_main' => (bool) $b->is_main_branch,
+                'staff_count' => $b->staff()->count(),
+                'chairs' => 8,
+                'status' => $b->status,
+                'hours' => '08:30 AM - 08:30 PM',
             ];
+        })->toArray();
 
-            $branches = $tenant->branches()->get()->map(function ($b) {
-                return [
-                    'id' => $b->id,
-                    'tenant_id' => $b->tenant_id,
-                    'name' => $b->name,
-                    'code' => 'BR-' . $b->id,
-                    'address' => $b->address ?? '',
-                    'phone' => $b->phone ?? '',
-                    'email' => $b->email ?? '',
-                    'is_main' => (bool) $b->is_main_branch,
-                    'staff_count' => $b->staff()->count(),
-                    'chairs' => 8,
-                    'status' => $b->status,
-                    'hours' => '08:30 AM - 08:30 PM',
-                ];
-            })->toArray();
-
-            if (empty($branches)) {
-                $branches = DemoDataProvider::getBranches($tenant->id);
-            }
-        } else {
-            $currentTenant = DemoDataProvider::getCurrentTenant(1);
-            $branches = DemoDataProvider::getBranches(1);
-        }
-
-        // Active Branch resolution
         $activeBranchId = session('active_branch_id');
         $currentBranch = null;
         if ($activeBranchId) {
@@ -87,8 +90,8 @@ class AdminController extends Controller
                 }
             }
         }
-        if (!$currentBranch) {
-            $currentBranch = $branches[0] ?? ['id' => 1, 'name' => 'Main Branch'];
+        if (!$currentBranch && !empty($branches)) {
+            $currentBranch = $branches[0];
         }
 
         return compact('currentTenant', 'branches', 'currentBranch');
@@ -127,12 +130,8 @@ class AdminController extends Controller
             ];
         }
 
-        // If no users returned, provide fallback
-        if (empty($users)) {
-            $users = [
-                ['id' => 1, 'name' => 'Alice Alpha', 'email' => 'owner@salonalpha.fake', 'role' => 'Salon Owner', 'branch' => 'All Branches', 'status' => 'Active', 'last_active' => 'Active Now', 'avatar' => 'AA', 'is_owner' => true],
-            ];
-        }
+        // No users found -> empty array
+        // Handled naturally by blade view empty state
 
         // Available roles for assignment
         $availableRoles = Role::where(function ($q) use ($tenantId) {
@@ -353,12 +352,7 @@ class AdminController extends Controller
             ];
         }
 
-        if (empty($logs)) {
-            $logs = [
-                ['id' => 1, 'user' => 'Alice Alpha (Owner)', 'action' => 'Approved Expense', 'entity' => 'EXP-2026-089 (Professional Organic Color Bar)', 'ip' => '192.168.1.42', 'date' => 'Today at 01:15 PM'],
-                ['id' => 2, 'user' => 'AI Voice Receptionist', 'action' => 'Created Appointment', 'entity' => 'APT-2026-101 (Sarah Jenkins - Balayage)', 'ip' => '10.0.4.12', 'date' => 'Today at 09:14 AM'],
-            ];
-        }
+        // Handled naturally by blade view empty state
 
         return view('admin.activity-log', array_merge($ctx, compact('logs')));
     }

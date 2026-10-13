@@ -23,7 +23,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($logs as $l)
+                    @forelse($logs as $l)
                         <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-gray-500 text-[11px]">
                                 {{ $l['date'] }}
@@ -43,12 +43,20 @@
                                 {{ $l['ip'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right">
-                                <button type="button" onclick="window.showToast('Inspected event record payload demo', 'info')" class="text-navy font-semibold hover:underline text-[11px]">
+                                <button type="button" onclick="window.showToast('Activity event inspected.', 'info')" class="text-navy font-semibold hover:underline text-[11px]">
                                     Inspect →
                                 </button>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-5 py-12 text-center text-gray-500">
+                                <x-icon name="shield" class="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                                <p class="font-medium text-gray-700">No activity log entries yet</p>
+                                <p class="text-xs text-gray-400 mt-1">Audit log events will be captured automatically when platform actions occur.</p>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
