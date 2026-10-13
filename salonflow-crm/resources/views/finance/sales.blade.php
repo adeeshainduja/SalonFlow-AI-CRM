@@ -80,8 +80,13 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="text-center py-8 text-gray-400">
-                                No sales invoices recorded for this company. Open POS to process checkout!
+                            <td colspan="11" class="text-center py-12">
+                                <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">💳</div>
+                                <p class="text-xs font-semibold text-gray-900 mb-1">No sales recorded for this period.</p>
+                                <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Open the POS terminal to process appointments, retail checkout, and customer payments.</p>
+                                <a href="{{ route('pos.index') }}" class="btn-primary text-xs inline-flex items-center gap-1.5">
+                                    <span>🛒</span> Open POS Terminal
+                                </a>
                             </td>
                         </tr>
                     @endforelse
