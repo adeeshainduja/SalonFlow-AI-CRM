@@ -180,7 +180,7 @@
                     <select name="service_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                         <option value="">Select service...</option>
                         @foreach($quickServices as $s)
-                            <option value="{{ $s->id }}">{{ $s->name }} (${{ number_format($s->price, 2) }}, {{ $s->duration_minutes }}m)</option>
+                            <option value="{{ $s->id }}">{{ $s->name }} ({{ format_currency($s->price) }}, {{ $s->duration_minutes }}m)</option>
                         @endforeach
                     </select>
                 </div>
@@ -226,21 +226,37 @@
             @csrf
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">First Name</label>
-                    <input type="text" name="first_name" placeholder="Jane" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">First Name <span class="text-rose-500">*</span></label>
+                    <input type="text" name="first_name" placeholder="Kasun" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Last Name</label>
-                    <input type="text" name="last_name" placeholder="Doe" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                    <input type="text" name="last_name" placeholder="Perera" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Mobile (+94) <span class="text-rose-500">*</span></label>
+                    <input type="tel" name="phone" placeholder="077 123 4567" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy font-mono" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Alt Phone</label>
+                    <input type="tel" name="alt_phone" placeholder="011 234 5678" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy font-mono">
                 </div>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Phone Number</label>
-                <input type="tel" name="phone" placeholder="+1 (555) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
-            </div>
-            <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Email Address</label>
-                <input type="email" name="email" placeholder="jane.doe@example.com" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                <input type="email" name="email" placeholder="client@example.lk" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">City / Town</label>
+                    <input type="text" name="city" placeholder="e.g. Colombo 03" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">District</label>
+                    <input type="text" name="district" placeholder="e.g. Colombo" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                </div>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Customer Notes</label>

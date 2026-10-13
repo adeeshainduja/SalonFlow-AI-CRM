@@ -32,7 +32,22 @@
             $branches = $dbBranches->map(fn($b) => ['id' => $b->id, 'name' => $b->name])->toArray();
         }
     }
-    $activeBranch = $currentBranch ?? ($branches[0] ?? ['id' => null, 'name' => 'No Branch Assigned']);
+    $activeBranch = $currentBranch ?? null;
+    if (!$activeBranch && session('active_branch_id')) {
+        $found = collect($branches)->firstWhere('id', session('active_branch_id'));
+        if ($found) {
+            $activeBranch = $found;
+        }
+    }
+    if (!$activeBranch && $user && !empty($tenant['id'])) {
+        $userStaff = $user->staff()->where('tenant_id', $tenant['id'])->first();
+        if ($userStaff && $userStaff->branches->isNotEmpty()) {
+            $sb = $userStaff->branches->first();
+            $activeBranch = ['id' => $sb->id, 'name' => $sb->name];
+        }
+    }
+    $activeBranch = $activeBranch ?? ($branches[0] ?? ['id' => null, 'name' => 'Main Flagship Branch']);
+    $effectiveRole = $user ? $user->getEffectiveRole($tenant['id'] ?? null) : 'Guest';
 @endphp
 
 <header class="bg-white border-b border-[#E5E7EB] sticky top-0 z-30">
@@ -133,6 +148,18 @@
             </div>
 
             <!-- 6. Quick Create "New" Button -->
+            @php
+                $canCreateAnything = $user && (
+                    $user->isSuperAdmin() ||
+                    $user->isCompanyAdmin($tenant['id'] ?? null) ||
+                    $user->hasPermission('appointments.create', $tenant['id'] ?? null) ||
+                    $user->hasPermission('pos.create', $tenant['id'] ?? null) ||
+                    $user->hasPermission('pos.access', $tenant['id'] ?? null) ||
+                    $user->hasPermission('customers.create', $tenant['id'] ?? null) ||
+                    $user->hasPermission('finance_expenses.create', $tenant['id'] ?? null)
+                );
+            @endphp
+            @if($canCreateAnything)
             <div class="relative shrink-0">
                 <button type="button"
                         id="quick-create-btn"
@@ -145,23 +172,32 @@
                     <x-icon name="chevron-down" class="w-3 h-3 text-gray-300" />
                 </button>
                 <div id="quick-create-menu" class="hidden absolute right-0 mt-2 w-48 bg-white border border-[#E5E7EB] rounded-lg shadow-xl py-1 z-50 text-xs">
-                    <button type="button" onclick="window.openModal('quick-modal-appointment'); document.getElementById('quick-create-menu').classList.add('hidden');"
-                            class="w-full text-left px-3 py-2 text-[#111111] hover:bg-gray-50 flex items-center gap-2 cursor-pointer">
-                        <x-icon name="calendar" class="w-4 h-4 text-indigo-600" /> New Appointment
-                    </button>
-                    <a href="{{ route('pos.index') }}" class="w-full text-left px-3 py-2 text-[#111111] hover:bg-gray-50 flex items-center gap-2">
-                        <x-icon name="pos" class="w-4 h-4 text-emerald-600" /> Open POS Sale
-                    </a>
-                    <button type="button" onclick="window.openModal('quick-modal-customer'); document.getElementById('quick-create-menu').classList.add('hidden');"
-                            class="w-full text-left px-3 py-2 text-[#111111] hover:bg-gray-50 flex items-center gap-2 cursor-pointer">
-                        <x-icon name="customers" class="w-4 h-4 text-blue-600" /> Add Customer
-                    </button>
-                    <button type="button" onclick="window.openModal('quick-modal-expense'); document.getElementById('quick-create-menu').classList.add('hidden');"
-                            class="w-full text-left px-3 py-2 text-[#111111] hover:bg-gray-50 flex items-center gap-2 border-t border-gray-100 cursor-pointer">
-                        <x-icon name="expenses" class="w-4 h-4 text-amber-600" /> Record Expense
-                    </button>
+                    @if($user && ($user->isCompanyAdmin($tenant['id'] ?? null) || $user->hasPermission('appointments.create', $tenant['id'] ?? null)))
+                        <button type="button" onclick="window.openModal('quick-modal-appointment'); document.getElementById('quick-create-menu').classList.add('hidden');"
+                                class="w-full text-left px-3 py-2 text-[#111111] hover:bg-gray-50 flex items-center gap-2 cursor-pointer">
+                            <x-icon name="calendar" class="w-4 h-4 text-indigo-600" /> New Appointment
+                        </button>
+                    @endif
+                    @if($user && ($user->isCompanyAdmin($tenant['id'] ?? null) || $user->hasPermission('pos.create', $tenant['id'] ?? null) || $user->hasPermission('pos.access', $tenant['id'] ?? null)))
+                        <a href="{{ route('pos.index') }}" class="w-full text-left px-3 py-2 text-[#111111] hover:bg-gray-50 flex items-center gap-2">
+                            <x-icon name="pos" class="w-4 h-4 text-emerald-600" /> Open POS Sale
+                        </a>
+                    @endif
+                    @if($user && ($user->isCompanyAdmin($tenant['id'] ?? null) || $user->hasPermission('customers.create', $tenant['id'] ?? null)))
+                        <button type="button" onclick="window.openModal('quick-modal-customer'); document.getElementById('quick-create-menu').classList.add('hidden');"
+                                class="w-full text-left px-3 py-2 text-[#111111] hover:bg-gray-50 flex items-center gap-2 cursor-pointer">
+                            <x-icon name="customers" class="w-4 h-4 text-blue-600" /> Add Customer
+                        </button>
+                    @endif
+                    @if($user && ($user->isCompanyAdmin($tenant['id'] ?? null) || $user->hasPermission('finance_expenses.create', $tenant['id'] ?? null)))
+                        <button type="button" onclick="window.openModal('quick-modal-expense'); document.getElementById('quick-create-menu').classList.add('hidden');"
+                                class="w-full text-left px-3 py-2 text-[#111111] hover:bg-gray-50 flex items-center gap-2 border-t border-gray-100 cursor-pointer">
+                            <x-icon name="expenses" class="w-4 h-4 text-amber-600" /> Record Expense
+                        </button>
+                    @endif
                 </div>
             </div>
+            @endif
 
             <!-- 7. User Profile Dropdown -->
             <div class="relative shrink-0">
@@ -174,22 +210,42 @@
                          style="background-color: #161E54;">
                         {{ strtoupper(substr($user?->name ?? 'User', 0, 2)) }}
                     </div>
-                    <div class="hidden sm:flex flex-col text-left leading-tight max-w-[100px] lg:max-w-[130px] truncate">
+                    <div class="hidden sm:flex flex-col text-left leading-tight max-w-[120px] lg:max-w-[160px] truncate">
                         <span class="text-xs font-semibold text-[#111111] truncate">{{ $user?->name ?? 'User' }}</span>
-                        <span class="text-[10px] text-[#4A4A4A] truncate">
-                            {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Member' : 'Guest') }}
+                        <span class="text-[10px] text-[#4A4A4A] truncate font-medium">
+                            {{ $effectiveRole }}
                         </span>
                     </div>
                     <x-icon name="chevron-down" class="w-3 h-3 text-[#4A4A4A] hidden sm:block shrink-0" />
                 </button>
-                <div id="user-profile-menu" class="hidden absolute right-0 mt-2 w-56 bg-white border border-[#E5E7EB] rounded-lg shadow-xl py-1 z-50 text-xs">
-                    <div class="px-3 py-2 border-b border-gray-100">
-                        <p class="font-semibold text-[#111111] truncate">{{ $user?->name ?? 'User' }}</p>
-                        <p class="text-[#4A4A4A] text-[11px] truncate">{{ $user?->email ?? '' }}</p>
-                        <span class="inline-block mt-1 text-[10px] font-semibold {{ $user?->isSuperAdmin() ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700' }} px-1.5 py-0.5 rounded">
-                            {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Administrator' : 'Guest') }}
-                        </span>
+                <div id="user-profile-menu" class="hidden absolute right-0 mt-2 w-64 bg-white border border-[#E5E7EB] rounded-lg shadow-xl py-1 z-50 text-xs">
+                    <div class="px-3.5 py-2.5 border-b border-gray-100">
+                        <div class="flex items-center gap-2 mb-2">
+                            <div class="w-8 h-8 rounded-full text-white text-xs font-semibold flex items-center justify-center border border-gray-300 shadow-2xs shrink-0"
+                                 style="background-color: #161E54;">
+                                {{ strtoupper(substr($user?->name ?? 'User', 0, 2)) }}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <p class="font-bold text-[#111111] truncate">{{ $user?->name ?? 'User' }}</p>
+                                <p class="text-[#4A4A4A] text-[11px] truncate">{{ $user?->email ?? '' }}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-1 pt-1 border-t border-gray-100">
+                            <span class="text-[10px] text-gray-500 font-medium">Role:</span>
+                            <span class="inline-block text-[10px] font-semibold px-2 py-0.5 rounded {{ $effectiveRole === 'Super Admin' ? 'bg-amber-100 text-amber-800' : ($effectiveRole === 'Salon Owner' ? 'bg-indigo-100 text-indigo-800' : ($effectiveRole === 'Branch Manager' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-50 text-emerald-700')) }}">
+                                {{ $effectiveRole }}
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between gap-1 pt-1 text-[11px] text-gray-600 truncate">
+                            <span class="text-[10px] text-gray-500 font-medium">Company:</span>
+                            <span class="font-medium text-[#111111] truncate max-w-[150px]" title="{{ $tenant['name'] }}">🏛️ {{ $tenant['name'] }}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-1 pt-0.5 text-[11px] text-gray-600 truncate">
+                            <span class="text-[10px] text-gray-500 font-medium">Branch:</span>
+                            <span class="font-medium text-[#111111] truncate max-w-[150px]" title="{{ $activeBranch['name'] ?? 'Main Branch' }}">📍 {{ $activeBranch['name'] ?? 'Main Branch' }}</span>
+                        </div>
                     </div>
+
                     @if($user && $user->isSuperAdmin() && session('impersonated_tenant_id'))
                         <div class="px-3 py-2 bg-amber-50/70 border-b border-gray-100 flex flex-col gap-0.5">
                             <span class="text-[10px] text-amber-800 font-semibold uppercase tracking-wider">Active Workspace</span>
@@ -200,17 +256,37 @@
                         </a>
                         <div class="border-t border-gray-100 my-1"></div>
                     @endif
-                    <a href="{{ route('admin.settings') }}" class="flex items-center gap-2 px-3 py-2 text-[#4A4A4A] hover:text-[#111111] hover:bg-gray-50">
-                        <x-icon name="settings" class="w-4 h-4 text-gray-400" /> Salon Settings
-                    </a>
-                    <a href="{{ route('admin.roles') }}" class="flex items-center gap-2 px-3 py-2 text-[#4A4A4A] hover:text-[#111111] hover:bg-gray-50">
-                        <x-icon name="roles" class="w-4 h-4 text-gray-400" /> Roles & Permissions
-                    </a>
+
+                    <!-- User Account Actions -->
+                    <button type="button"
+                            onclick="window.openModal('user-profile-modal'); document.getElementById('user-profile-menu').classList.add('hidden');"
+                            class="w-full text-left flex items-center gap-2 px-3 py-2 text-[#4A4A4A] hover:text-[#111111] hover:bg-gray-50 cursor-pointer">
+                        <x-icon name="user" class="w-4 h-4 text-gray-400" /> My Profile
+                    </button>
+                    <button type="button"
+                            onclick="window.openModal('change-password-modal'); document.getElementById('user-profile-menu').classList.add('hidden');"
+                            class="w-full text-left flex items-center gap-2 px-3 py-2 text-[#4A4A4A] hover:text-[#111111] hover:bg-gray-50 cursor-pointer">
+                        <x-icon name="lock" class="w-4 h-4 text-gray-400" /> Change Password
+                    </button>
+
+                    @if($user && ($user->isCompanyAdmin($tenant['id'] ?? null) || $user->hasPermission('admin_settings.view', $tenant['id'] ?? null)))
+                        <a href="{{ route('admin.settings') }}" class="flex items-center gap-2 px-3 py-2 text-[#4A4A4A] hover:text-[#111111] hover:bg-gray-50">
+                            <x-icon name="settings" class="w-4 h-4 text-gray-400" /> Salon Settings
+                        </a>
+                    @endif
+
+                    @if($user && ($user->isCompanyAdmin($tenant['id'] ?? null) || $user->hasPermission('admin_roles.view', $tenant['id'] ?? null)))
+                        <a href="{{ route('admin.roles') }}" class="flex items-center gap-2 px-3 py-2 text-[#4A4A4A] hover:text-[#111111] hover:bg-gray-50">
+                            <x-icon name="roles" class="w-4 h-4 text-gray-400" /> Roles & Permissions
+                        </a>
+                    @endif
+
                     @if($user && $user->isSuperAdmin())
                         <a href="{{ route('super-admin.dashboard') }}" class="flex items-center gap-2 px-3 py-2 text-amber-700 hover:bg-amber-50 font-semibold">
                             <x-icon name="admin" class="w-4 h-4 text-amber-500" /> Platform Super Admin Console
                         </a>
                     @endif
+
                     <div class="border-t border-gray-100 my-1"></div>
                     @if($user)
                         <form method="POST" action="{{ route('logout') }}">
@@ -229,6 +305,55 @@
 
         </div>
     </div>
+
+    <!-- User Profile Modal -->
+    <x-modal id="user-profile-modal" title="My Account Profile" maxWidth="max-w-md" subtitle="Authenticated user information and active company role">
+        <div class="space-y-4 text-xs">
+            <div class="flex items-center gap-3 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                <div class="w-12 h-12 rounded-full text-white text-base font-bold flex items-center justify-center border border-gray-300 shadow-2xs shrink-0"
+                     style="background-color: #161E54;">
+                    {{ strtoupper(substr($user?->name ?? 'User', 0, 2)) }}
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h4 class="font-bold text-gray-900 text-sm truncate">{{ $user?->name ?? 'User' }}</h4>
+                    <p class="text-gray-500 text-xs truncate">{{ $user?->email ?? '' }}</p>
+                    <span class="inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded {{ $effectiveRole === 'Super Admin' ? 'bg-amber-100 text-amber-800' : ($effectiveRole === 'Salon Owner' ? 'bg-indigo-100 text-indigo-800' : ($effectiveRole === 'Branch Manager' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-50 text-emerald-700')) }}">
+                        {{ $effectiveRole }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-200">
+                    <span class="text-[10px] uppercase font-semibold text-gray-500 block mb-0.5">Active Company</span>
+                    <span class="font-bold text-gray-900 block truncate" title="{{ $tenant['name'] }}">🏛️ {{ $tenant['name'] }}</span>
+                </div>
+                <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-200">
+                    <span class="text-[10px] uppercase font-semibold text-gray-500 block mb-0.5">Assigned Branch</span>
+                    <span class="font-bold text-gray-900 block truncate" title="{{ $activeBranch['name'] ?? 'Main Branch' }}">📍 {{ $activeBranch['name'] ?? 'Main Branch' }}</span>
+                </div>
+                <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-200">
+                    <span class="text-[10px] uppercase font-semibold text-gray-500 block mb-0.5">Phone</span>
+                    <span class="font-medium text-gray-900 block truncate">{{ $user?->phone ?: 'Not provided' }}</span>
+                </div>
+                <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-200">
+                    <span class="text-[10px] uppercase font-semibold text-gray-500 block mb-0.5">Account Status</span>
+                    <span class="font-semibold text-emerald-700 block">{{ ucfirst($user?->status ?? 'active') }}</span>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-gray-200 flex items-center justify-between">
+                <button type="button"
+                        onclick="window.closeModal('user-profile-modal'); window.openModal('change-password-modal');"
+                        class="btn-secondary text-xs flex items-center gap-1.5">
+                    <x-icon name="lock" class="w-3.5 h-3.5 text-gray-500" /> Change Password
+                </button>
+                <button type="button" onclick="window.closeModal('user-profile-modal')" class="btn-primary text-xs">
+                    Close
+                </button>
+            </div>
+        </div>
+    </x-modal>
 
     <!-- Mobile Secondary Toolbar: Search, Company Selector, Branch Selector, Date/Time -->
     <div class="md:hidden border-t border-[#E5E7EB] bg-[#F7F8FB] px-3 py-2 flex items-center gap-2 overflow-x-auto">
