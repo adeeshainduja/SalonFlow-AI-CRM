@@ -104,10 +104,11 @@
 
     <!-- Stock Adjustment Modal -->
     <x-modal id="stock-adjust-modal" title="Adjust Physical Stock Count" maxWidth="max-w-md" subtitle="Record inventory reconciliation discrepancy or damage">
-        <form onsubmit="event.preventDefault(); window.closeModal('stock-adjust-modal'); window.showToast('Stock quantity updated in system!', 'success');" class="space-y-3">
+        <form method="POST" action="{{ route('inventory.stock.adjust') }}" class="space-y-3">
+            @csrf
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Select Product</label>
-                <select class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                <select name="product_id" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                     @foreach($products as $p)
                         <option value="{{ $p['id'] }}">{{ $p['name'] }} (Current: {{ $p['stock'] }})</option>
                     @endforeach
@@ -116,21 +117,21 @@
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Adjustment Type</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                        <option>Physical Count Recalibration</option>
-                        <option>Damaged in Salon (-)</option>
-                        <option>Internal Backbar Usage (-)</option>
-                        <option>Return to Vendor (-)</option>
+                    <select name="adjustment_type" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                        <option value="Physical Count Recalibration">Physical Count Recalibration</option>
+                        <option value="Damaged in Salon (-)">Damaged in Salon (-)</option>
+                        <option value="Internal Backbar Usage (-)">Internal Backbar Usage (-)</option>
+                        <option value="Return to Vendor (-)">Return to Vendor (-)</option>
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">New Total Qty</label>
-                    <input type="number" placeholder="25" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <input type="number" name="new_quantity" placeholder="25" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Audit Reason / Discrepancy Note</label>
-                <textarea rows="2" placeholder="Explain discrepancy for compliance..." class="w-full text-xs border border-gray-300 rounded-lg p-2" required></textarea>
+                <textarea name="reason" rows="2" placeholder="Explain discrepancy for compliance..." class="w-full text-xs border border-gray-300 rounded-lg p-2" required></textarea>
             </div>
             <div class="pt-2 flex justify-end gap-2">
                 <button type="button" onclick="window.closeModal('stock-adjust-modal')" class="btn-secondary text-xs">Cancel</button>

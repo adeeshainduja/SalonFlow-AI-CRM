@@ -21,12 +21,55 @@ class Product extends Model
         'sku',
         'barcode',
         'description',
+        'image_path',
         'type',
         'unit_price',
         'cost_price',
         'min_stock_alert',
         'is_active',
     ];
+
+    protected $appends = ['image_url'];
+
+    public function getImagePathAttribute(): ?string
+    {
+        if (array_key_exists('image_path', $this->attributes) && !empty($this->attributes['image_path'])) {
+            return $this->attributes['image_path'];
+        }
+
+        $desc = $this->attributes['description'] ?? '';
+        if (is_string($desc) && str_starts_with($desc, '__IMG__:')) {
+            $parts = explode("\n", $desc, 2);
+            return trim(substr($parts[0], 8));
+        }
+
+        return null;
+    }
+
+    public function getCleanDescriptionAttribute(): string
+    {
+        $desc = $this->attributes['description'] ?? '';
+        if (is_string($desc) && str_starts_with($desc, '__IMG__:')) {
+            $parts = explode("\n", $desc, 2);
+            return trim($parts[1] ?? '');
+        }
+        return (string) $desc;
+    }
+
+    public function getImageUrlAttribute(): string
+    {
+        $path = $this->image_path;
+        if ($path) {
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
+                return \Illuminate\Support\Facades\Storage::url($path);
+            }
+            if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, '/')) {
+                return $path;
+            }
+        }
+
+        return asset('images/product-placeholder.svg');
+    }
 
     protected function casts(): array
     {
@@ -51,6 +94,11 @@ class Product extends Model
     public function branchStocks(): HasMany
     {
         return $this->hasMany(BranchStock::class);
+    }
+
+    public function branchStock(): HasMany
+    {
+        return $this->branchStocks();
     }
 
     public function stockMovements(): HasMany

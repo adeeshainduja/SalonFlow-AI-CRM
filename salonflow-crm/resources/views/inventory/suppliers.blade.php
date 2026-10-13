@@ -55,23 +55,24 @@
 
     <!-- Add Supplier Modal -->
     <x-modal id="add-supplier-modal" title="Add Vendor / Supplier" maxWidth="max-w-md" subtitle="Onboard manufacturing or wholesale partner">
-        <form onsubmit="event.preventDefault(); window.closeModal('add-supplier-modal'); window.showToast('Supplier partner added!', 'success');" class="space-y-3">
+        <form method="POST" action="{{ route('inventory.suppliers.store') }}" class="space-y-3">
+            @csrf
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Company / Brand Name</label>
-                <input type="text" placeholder="e.g. Pure Botanical Laboratories" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                <input type="text" name="name" placeholder="e.g. Pure Botanical Laboratories" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Contact Representative</label>
-                <input type="text" placeholder="Representative name" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                <input type="text" name="contact_name" placeholder="Representative name" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Email</label>
-                    <input type="email" placeholder="orders@vendor.fake" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <input type="email" name="email" placeholder="orders@vendor.fake" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Phone</label>
-                    <input type="tel" placeholder="+1 (800) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <input type="tel" name="phone" placeholder="+1 (800) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
             </div>
             <div class="pt-2 flex justify-end gap-2">

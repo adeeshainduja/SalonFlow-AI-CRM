@@ -62,26 +62,29 @@
 
     <!-- Create Transfer Modal -->
     <x-modal id="create-transfer-modal" title="Request Inter-Branch Transfer" maxWidth="max-w-md" subtitle="Move inventory items between branches">
-        <form onsubmit="event.preventDefault(); window.closeModal('create-transfer-modal'); window.showToast('Transfer request submitted!', 'success');" class="space-y-3">
+        <form method="POST" action="{{ route('inventory.stock-transfers.store') }}" class="space-y-3">
+            @csrf
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Source Branch</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                        <option>Alpha Downtown Flagship</option>
-                        <option>Alpha Uptown Boutique</option>
+                    <select name="source_branch_id" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                        @foreach($branches as $b)
+                            <option value="{{ $b['id'] }}" {{ $loop->first ? 'selected' : '' }}>{{ $b['name'] }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Destination Branch</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                        <option>Alpha Uptown Boutique</option>
-                        <option>Alpha Westside Spa Retreat</option>
+                    <select name="destination_branch_id" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                        @foreach($branches as $b)
+                            <option value="{{ $b['id'] }}" {{ $loop->last ? 'selected' : '' }}>{{ $b['name'] }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Items to Transfer</label>
-                <textarea rows="3" placeholder="e.g. 6x Organic Cuticle Oil Pen, 4x Caviar Shampoo" class="w-full text-xs border border-gray-300 rounded-lg p-2" required></textarea>
+                <textarea name="notes" rows="3" placeholder="e.g. 6x Organic Cuticle Oil Pen, 4x Caviar Shampoo" class="w-full text-xs border border-gray-300 rounded-lg p-2" required></textarea>
             </div>
             <div class="pt-2 flex justify-end gap-2">
                 <button type="button" onclick="window.closeModal('create-transfer-modal')" class="btn-secondary text-xs">Cancel</button>
