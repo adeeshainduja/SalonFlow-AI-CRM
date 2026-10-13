@@ -10,6 +10,46 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * App\Models\Staff
+ *
+ * @property int $id
+ * @property int $tenant_id
+ * @property int|null $user_id
+ * @property string $first_name
+ * @property string $last_name
+ * @property string|null $employee_code
+ * @property string|null $email
+ * @property string|null $phone
+ * @property string|null $address
+ * @property string|null $profile_photo
+ * @property string $job_title
+ * @property string|null $employment_type
+ * @property string|null $joining_date
+ * @property int|null $stylist_level_id
+ * @property float $individual_premium
+ * @property string $commission_type
+ * @property float $commission_rate
+ * @property float $commission_amount
+ * @property string|null $bio
+ * @property string|null $color_code
+ * @property bool $is_active
+ * @property string $working_status
+ * @property \Carbon\Carbon|null $created_at
+ * @property \Carbon\Carbon|null $updated_at
+ *
+ * @property-read string $full_name
+ * @property-read \App\Models\StylistLevel|null $stylistLevel
+ * @property-read \App\Models\User|null $user
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Branch> $branches
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Service> $services
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ServicePriceRule> $priceRules
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\StaffSchedule> $schedules
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\StaffLeave> $leaves
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\StaffAttendance> $attendance
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Commission> $commissions
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\AppointmentService> $appointmentServices
+ */
 class Staff extends Model
 {
     use HasFactory, BelongsToTenant;

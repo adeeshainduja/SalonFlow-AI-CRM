@@ -1,16 +1,16 @@
 <x-layouts.app :currentTenant="$currentTenant" :currentBranch="$currentBranch">
     <x-slot name="title">Finance Rules & Settings — {{ $currentTenant['name'] }}</x-slot>
 
-    <x-page-header title="Finance Rules & Settings" subtitle="Company-specific financial calculation policies, commission rates, payroll methods, profit models, and approval rules">
+    <x-page-header title="Finance Rules & Settings" subtitle="Company-specific financial calculation policies, commission rates, payroll methods, profit models, and approval rules" :breadcrumbs="['Administration' => (auth()->check() && auth()->user()->isSuperAdmin() && !session('impersonated_tenant_id') ? route('super-admin.settings') : route('admin.settings')), 'Finance Rules & Settings' => null]">
         <x-slot name="actions">
             <a href="{{ route('finance.overview') }}" class="btn-secondary text-xs">
                 ← Finance Overview
             </a>
-            @if($canEdit ?? true)
+            @if(empty($requiresCompanySelection) && ($canEdit ?? true))
                 <button type="submit" form="finance-settings-form" class="btn-primary text-xs bg-[#161E54] text-white hover:bg-[#111840]">
                     <x-icon name="check" class="w-3.5 h-3.5" /> Save Company Rules
                 </button>
-            @else
+            @elseif(empty($requiresCompanySelection))
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-600 border border-gray-200">
                     <x-icon name="shield" class="w-3.5 h-3.5 text-gray-500" /> Read-Only Access
                 </span>
@@ -34,33 +34,88 @@
         </div>
     @endif
 
-    @if(!($canEdit ?? true))
-        <div class="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-lg flex items-center gap-2">
-            <span class="font-bold">Notice:</span> You have read-only access to this company's financial rules. Only authorized Company Admins and Super Admins in selected company context may modify policies.
+    @if(!empty($requiresCompanySelection))
+        <!-- Super Admin in Platform Workspace: Company Selection Required -->
+        <div class="salon-card p-6 mb-6 bg-white border border-[#E5E7EB] rounded-xl shadow-xs text-left">
+            <div class="flex items-start gap-4">
+                <div class="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-2xl shrink-0">
+                    🏛️
+                </div>
+                <div class="flex-1">
+                    <h3 class="text-base font-bold text-[#161E54] tracking-tight">Select a Company to Manage Finance Rules</h3>
+                    <p class="text-xs text-[#4A4A4A] mt-1 leading-relaxed">
+                        Finance Rules & Settings are tenant-specific. You are currently in the <strong>Platform Workspace (All Companies)</strong>. To view or configure company-specific commission rates, tax policies, payroll rules, profit calculations, and approval thresholds, please choose a company below.
+                    </p>
+                    
+                    <div class="mt-4 flex flex-wrap items-center gap-3">
+                        <form method="GET" action="{{ route('finance.settings') }}" class="flex items-center gap-2.5">
+                            <select name="tenant_id" onchange="this.form.submit()" class="text-xs font-semibold text-[#111111] bg-white border border-gray-300 rounded-lg px-3 py-2 focus:ring-1 focus:ring-[#161E54] focus:outline-none cursor-pointer min-w-[280px]">
+                                <option value="">-- Choose a Company to Configure --</option>
+                                @foreach($allCompanies as $comp)
+                                    <option value="{{ $comp->id }}">{{ $comp->business_name }} (ID #{{ $comp->id }})</option>
+                                @endforeach
+                            </select>
+                            <noscript>
+                                <button type="submit" class="px-3.5 py-2 bg-[#161E54] text-white rounded-lg text-xs font-semibold">Load Rules</button>
+                            </noscript>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @else
+        @if(!($canEdit ?? true))
+            <div class="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-lg flex items-center gap-2">
+                <span class="font-bold">Notice:</span> You have read-only access to this company's financial rules. Only authorized Company Admins and Super Admins in selected company context may modify policies.
+            </div>
+        @endif
+
+        <!-- Company Information Card (Pure White Background, Black Primary Text, Grey Descriptions, Navy Headings, Clear Status Badges) -->
+        <div class="salon-card p-5 mb-6 bg-white border border-[#E5E7EB] rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+            <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center text-2xl shrink-0">
+                    🏦
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-base font-bold text-[#161E54] tracking-tight">{{ $currentTenant['name'] }}</h2>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                            Company ID: #{{ $currentTenant['id'] }}
+                        </span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Active Tenant
+                        </span>
+                    </div>
+                    <p class="text-xs text-[#4A4A4A] mt-0.5">
+                        Current Company Finance Configuration • Financial calculation policies configured here apply exclusively to this company.
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 text-xs flex-wrap">
+                <div class="px-3.5 py-2 bg-gray-50 rounded-lg border border-gray-200">
+                    <span class="text-gray-500 block text-[10px] uppercase font-bold tracking-wider">Default Commission Rate</span>
+                    <span class="text-[#111111] font-bold text-sm font-mono">{{ $settings['default_commission_rate'] ?? 25 }}%</span>
+                </div>
+                <div class="px-3.5 py-2 bg-gray-50 rounded-lg border border-gray-200">
+                    <span class="text-gray-500 block text-[10px] uppercase font-bold tracking-wider">Current Tax Rate</span>
+                    <span class="text-[#111111] font-bold text-sm font-mono">{{ $settings['default_tax_rate'] ?? 8.5 }}%</span>
+                </div>
+                @if(auth()->check() && auth()->user()->isSuperAdmin() && !empty($allCompanies) && $allCompanies->count() > 1)
+                    <div class="ml-1">
+                        <select onchange="window.location.href = '{{ route('finance.settings') }}?tenant_id=' + this.value" class="text-xs font-semibold text-[#111111] bg-white border border-gray-300 rounded-lg px-2.5 py-2 focus:ring-1 focus:ring-[#161E54] focus:outline-none cursor-pointer">
+                            @foreach($allCompanies as $comp)
+                                <option value="{{ $comp->id }}" {{ $comp->id == $currentTenant['id'] ? 'selected' : '' }}>
+                                    Switch: {{ $comp->business_name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+            </div>
         </div>
     @endif
 
-    <!-- Company Isolation Badge Banner -->
-    <div class="salon-card p-4 mb-6 bg-gradient-to-r from-[#161E54] to-indigo-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center font-bold text-sm border border-white/20">
-                🏦
-            </div>
-            <div>
-                <h3 class="text-sm font-bold tracking-wide">{{ $currentTenant['name'] }} — Financial Policy Architecture</h3>
-                <p class="text-xs text-white/70">Company ID: #{{ $currentTenant['id'] }} • Financial rules configured here apply exclusively to this company.</p>
-            </div>
-        </div>
-        <div class="flex items-center gap-3 text-xs">
-            <div class="px-3 py-1.5 bg-white/10 rounded-lg border border-white/20 font-mono">
-                Default Commission: <strong class="text-amber-300 font-bold text-sm">{{ $settings['default_commission_rate'] ?? 25 }}%</strong>
-            </div>
-            <div class="px-3 py-1.5 bg-white/10 rounded-lg border border-white/20 font-mono">
-                Tax Rate: <strong class="text-emerald-300 font-bold text-sm">{{ $settings['default_tax_rate'] ?? 8.5 }}%</strong>
-            </div>
-        </div>
-    </div>
-
+    @if(empty($requiresCompanySelection))
     <!-- Main Navigation Tabs for 7 Finance Groups -->
     <div class="salon-card mb-6 p-1.5 flex items-center gap-1 overflow-x-auto text-xs font-semibold bg-white border border-gray-200">
         <button type="button" onclick="switchFinanceTab('tab-general', this)" class="finance-tab-btn px-4 py-2 rounded-lg bg-[#161E54] text-white transition-all whitespace-nowrap">
@@ -743,6 +798,7 @@
             </div>
         </div>
     </form>
+    @endif
 
     <script>
         function switchFinanceTab(tabId, btn) {

@@ -8,6 +8,22 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * App\Models\ServiceOptionGroup
+ *
+ * @property int $id
+ * @property int $tenant_id
+ * @property int $service_id
+ * @property string $name
+ * @property bool $is_required
+ * @property int $sort_order
+ * @property bool $is_active
+ * @property \Carbon\Carbon|null $created_at
+ * @property \Carbon\Carbon|null $updated_at
+ *
+ * @property-read \App\Models\Service|null $service
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\ServiceOptionValue> $values
+ */
 class ServiceOptionGroup extends Model
 {
     use HasFactory, BelongsToTenant;

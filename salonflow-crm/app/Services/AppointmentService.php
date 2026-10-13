@@ -137,12 +137,17 @@ class AppointmentService
             'service' => $service?->name ?? 'Specialist Treatment',
             'room' => $room?->name ?? 'Main Suite',
             'staff' => $staff ? "{$staff->first_name} {$staff->last_name}" : 'Salon Specialist',
+            'staff_id' => $staff?->id,
             'date' => $apt->starts_at ? $apt->starts_at->format('M d, Y') : date('M d, Y'),
+            'raw_date' => $apt->starts_at ? $apt->starts_at->format('Y-m-d') : date('Y-m-d'),
             'time' => $apt->starts_at ? ($apt->starts_at->format('h:i A') . ' - ' . ($apt->ends_at ? $apt->ends_at->format('h:i A') : '')) : '10:00 AM',
+            'raw_time' => $apt->starts_at ? $apt->starts_at->format('H:i') : '10:00',
+            'notes' => $apt->notes ?? '',
             'duration' => ($firstSvc?->duration_minutes ?? 60) . ' min',
             'price' => $totalPrice,
             'booking_source' => $apt->booking_source ?? 'Reception POS',
             'status' => ucfirst(str_replace('_', ' ', $apt->status)),
+            'raw_status' => strtolower($apt->status),
             'status_class' => $statusMap[strtolower($apt->status)] ?? 'info',
         ];
     }

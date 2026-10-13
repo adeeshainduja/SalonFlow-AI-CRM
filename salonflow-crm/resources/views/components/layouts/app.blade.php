@@ -192,40 +192,46 @@
     </x-modal>
 
     <!-- ========================================== -->
+    <!-- ========================================== -->
     <!-- QUICK MODAL: NEW APPOINTMENT -->
     <!-- ========================================== -->
+    @php
+        $layoutTenantId = $currentTenant['id'] ?? (auth()->check() ? auth()->user()->tenant_id : null);
+        $quickStaff = $layoutTenantId ? \App\Models\Staff::withoutGlobalScopes()->where('tenant_id', $layoutTenantId)->where('is_active', true)->get() : collect();
+        $quickServices = $layoutTenantId ? \App\Models\Service::withoutGlobalScopes()->where('tenant_id', $layoutTenantId)->where('is_active', true)->get() : collect();
+        $quickCustomers = $layoutTenantId ? \App\Models\Customer::withoutGlobalScopes()->where('tenant_id', $layoutTenantId)->orderBy('first_name')->limit(100)->get() : collect();
+        $quickCategories = $layoutTenantId ? \App\Models\ProductCategory::withoutGlobalScopes()->where('tenant_id', $layoutTenantId)->get() : collect();
+    @endphp
     <x-modal id="quick-modal-appointment" title="Quick Book Appointment" maxWidth="max-w-lg" subtitle="Create an appointment with instant conflict check">
-        <form onsubmit="event.preventDefault(); window.closeModal('quick-modal-appointment'); window.showToast('Appointment successfully created!', 'success');" class="space-y-3.5">
+        <form method="POST" action="{{ route('operations.appointments.store') }}" class="space-y-3.5">
+            @csrf
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Customer</label>
-                <select class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                <select name="customer_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                     <option value="">Select customer...</option>
-                    <option value="1">Sarah Jenkins (+1 555-892-1201)</option>
-                    <option value="2">Amanda Brooks (+1 555-782-3419)</option>
-                    <option value="3">Michael Torres (+1 555-431-9082)</option>
-                    <option value="4">Emily Zhang (+1 555-674-2190)</option>
-                    <option value="walkin">+ Walk-in Guest</option>
+                    @foreach($quickCustomers as $c)
+                        <option value="{{ $c->id }}">{{ $c->first_name }} {{ $c->last_name }} ({{ $c->phone }})</option>
+                    @endforeach
                 </select>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Service</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
-                        <option value="1">Signature Balayage ($245, 150m)</option>
-                        <option value="2">Precision Cut & Style ($95, 60m)</option>
-                        <option value="3">Keratin Smooth & Repair ($280, 120m)</option>
-                        <option value="4">Hydra-Radiance Facial ($165, 75m)</option>
-                        <option value="6">Deluxe Gel Manicure ($65, 50m)</option>
+                    <select name="service_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                        <option value="">Select service...</option>
+                        @foreach($quickServices as $s)
+                            <option value="{{ $s->id }}">{{ $s->name }} (${{ number_format($s->price, 2) }}, {{ $s->duration_minutes }}m)</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Stylist / Specialist</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
-                        <option value="1">Elena Rostova (Master Stylist)</option>
-                        <option value="2">Marcus Vance (Senior Colorist)</option>
-                        <option value="3">Chloe Bennett (Lead Esthetician)</option>
-                        <option value="4">Liam Chen (Nail Artisan)</option>
+                    <select name="staff_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                        <option value="">Any Available Stylist</option>
+                        @foreach($quickStaff as $st)
+                            <option value="{{ $st->id }}">{{ $st->first_name }} {{ $st->last_name }} ({{ $st->job_title ?? 'Stylist' }})</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
@@ -233,17 +239,17 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Date</label>
-                    <input type="date" value="{{ date('Y-m-d') }}" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <input type="date" name="date" value="{{ date('Y-m-d') }}" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Time Slot</label>
-                    <input type="time" value="14:00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <input type="time" name="time" value="14:00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                 </div>
             </div>
 
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Special Notes / Allergies</label>
-                <textarea rows="2" placeholder="e.g. Sensitive scalp, organic shampoo requested" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy"></textarea>
+                <textarea name="notes" rows="2" placeholder="e.g. Sensitive scalp, organic shampoo requested" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy"></textarea>
             </div>
 
             <div class="pt-2 flex justify-end gap-2">
@@ -257,33 +263,29 @@
     <!-- QUICK MODAL: ADD CUSTOMER -->
     <!-- ========================================== -->
     <x-modal id="quick-modal-customer" title="Add New Customer" maxWidth="max-w-md" subtitle="Create customer profile with VIP tier and preferences">
-        <form onsubmit="event.preventDefault(); window.closeModal('quick-modal-customer'); window.showToast('Customer saved successfully!', 'success');" class="space-y-3">
+        <form method="POST" action="{{ route('operations.customers.store') }}" class="space-y-3">
+            @csrf
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">First Name</label>
-                    <input type="text" placeholder="Jane" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <input type="text" name="first_name" placeholder="Jane" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Last Name</label>
-                    <input type="text" placeholder="Doe" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <input type="text" name="last_name" placeholder="Doe" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
                 </div>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Phone Number</label>
-                <input type="tel" placeholder="+1 (555) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                <input type="tel" name="phone" placeholder="+1 (555) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Email Address</label>
-                <input type="email" placeholder="jane.doe@example.com" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                <input type="email" name="email" placeholder="jane.doe@example.com" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Membership Plan</label>
-                <select class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
-                    <option value="standard">Standard Member</option>
-                    <option value="silver">Silver Care (10% off)</option>
-                    <option value="gold">Gold Glow (15% off)</option>
-                    <option value="vip">VIP Diamond (20% off)</option>
-                </select>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Customer Notes</label>
+                <textarea name="notes" rows="2" placeholder="Preferences, style history, remarks..." class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy"></textarea>
             </div>
             <div class="pt-2 flex justify-end gap-2">
                 <button type="button" onclick="window.closeModal('quick-modal-customer')" class="btn-secondary text-xs">Cancel</button>
@@ -365,44 +367,45 @@
     <!-- QUICK MODAL: ADD PRODUCT -->
     <!-- ========================================== -->
     <x-modal id="quick-modal-product" title="Add Retail Product" maxWidth="max-w-md" subtitle="Create product SKU and set reorder alert thresholds">
-        <form onsubmit="event.preventDefault(); window.closeModal('quick-modal-product'); window.showToast('Product added to inventory!', 'success');" class="space-y-3">
+        <form method="POST" action="{{ route('inventory.products.store') }}" class="space-y-3">
+            @csrf
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Product Name</label>
-                <input type="text" placeholder="e.g. Silk Protein Leave-In Conditioner" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                <input type="text" name="name" placeholder="e.g. Silk Protein Leave-In Conditioner" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Category</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                        <option>Hair Care</option>
-                        <option>Skincare</option>
-                        <option>Nail Care</option>
-                        <option>Spa Amenities</option>
+                    <select name="category_id" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                        <option value="">Select category...</option>
+                        @foreach($quickCategories as $qc)
+                            <option value="{{ $qc->id }}">{{ $qc->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">SKU Code</label>
-                    <input type="text" placeholder="SKU-PRD-105" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
+                    <input type="text" name="sku" placeholder="SKU-PRD-105" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Cost Price ($)</label>
-                    <input type="number" step="0.01" placeholder="12.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <input type="number" step="0.01" name="cost_price" placeholder="12.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Retail Price ($)</label>
-                    <input type="number" step="0.01" placeholder="32.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <input type="number" step="0.01" name="retail_price" placeholder="32.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Initial Stock</label>
-                    <input type="number" placeholder="20" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    <input type="number" name="stock_quantity" placeholder="20" class="w-full text-xs border border-gray-300 rounded-lg p-2">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Min Alert Level</label>
-                    <input type="number" placeholder="5" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    <input type="number" name="low_stock_threshold" placeholder="5" class="w-full text-xs border border-gray-300 rounded-lg p-2">
                 </div>
             </div>
             <div class="pt-2 flex justify-end gap-2">

@@ -129,7 +129,7 @@
                 </span>
                 <x-icon name="chevron-right" class="w-3.5 h-3.5 transition-transform duration-200 text-gray-400" data-accordion-chevron />
             </button>
-            <div id="accordion-finance" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ (request()->routeIs('finance.*') || request()->routeIs('admin.finance-settings*')) ? '' : 'hidden' }}">
+            <div id="accordion-finance" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ (request()->routeIs('finance.*') && !request()->routeIs('finance.settings*') && !request()->routeIs('finance.rules-settings*') && !request()->routeIs('admin.finance-settings*')) ? '' : 'hidden' }}">
                 <a href="{{ route('finance.overview') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.overview') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="finance" class="w-3.5 h-3.5 opacity-80" /> Overview
                 </a>
@@ -147,9 +147,6 @@
                 </a>
                 <a href="{{ route('finance.refunds') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.refunds') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="refunds" class="w-3.5 h-3.5 opacity-80" /> Refunds
-                </a>
-                <a href="{{ route('finance.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ (request()->routeIs('finance.settings*') || request()->routeIs('finance.rules-settings*') || request()->routeIs('admin.finance-settings*')) ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
-                    <x-icon name="settings" class="w-3.5 h-3.5 opacity-80" /> Finance Rules & Settings
                 </a>
             </div>
         </div>
@@ -283,7 +280,7 @@
                 </span>
                 <x-icon name="chevron-right" class="w-3.5 h-3.5 transition-transform duration-200 text-gray-400" data-accordion-chevron />
             </button>
-            <div id="accordion-admin" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ request()->routeIs('admin.*') || request()->routeIs('super-admin.*') ? '' : 'hidden' }}">
+            <div id="accordion-admin" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ (request()->routeIs('admin.*') || request()->routeIs('super-admin.*') || request()->routeIs('finance.settings*') || request()->routeIs('finance.rules-settings*') || request()->routeIs('admin.finance-settings*')) ? '' : 'hidden' }}">
                 @if(auth()->check() && auth()->user()->isSuperAdmin())
                 <a href="{{ route('super-admin.companies.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('super-admin.companies.*') && !request()->routeIs('super-admin.companies.create') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="branches" class="w-3.5 h-3.5 opacity-80" /> Companies
@@ -306,6 +303,9 @@
                 </a>
                 <a href="{{ (auth()->check() && auth()->user()->isSuperAdmin()) ? route('super-admin.audit-logs') : route('admin.activity-log') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('admin.activity-log') || request()->routeIs('super-admin.audit-logs') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="activity" class="w-3.5 h-3.5 opacity-80" /> Activity Log
+                </a>
+                <a href="{{ route('finance.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ (request()->routeIs('finance.settings*') || request()->routeIs('finance.rules-settings*') || request()->routeIs('admin.finance-settings*')) ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="finance" class="w-3.5 h-3.5 opacity-80" /> Finance Rules & Settings
                 </a>
                 <a href="{{ (auth()->check() && auth()->user()->isSuperAdmin() && !session('impersonated_tenant_id')) ? route('super-admin.settings') : route('admin.settings') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ (request()->routeIs('admin.settings') || request()->routeIs('super-admin.settings')) && !request()->routeIs('admin.website-settings') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="settings" class="w-3.5 h-3.5 opacity-80" /> Settings

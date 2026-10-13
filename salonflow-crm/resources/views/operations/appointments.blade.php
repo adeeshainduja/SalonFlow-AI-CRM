@@ -122,6 +122,10 @@
                                 <x-status-badge :status="$apt['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
+                                <button type="button" onclick="openEditAppointmentModal({{ $apt['id'] }}, '{{ $apt['code'] }}', '{{ $apt['staff_id'] ?? '' }}', '{{ $apt['raw_date'] ?? '' }}', '{{ $apt['raw_time'] ?? '' }}', '{{ $apt['raw_status'] ?? '' }}', '{{ addslashes($apt['notes'] ?? '') }}')"
+                                        class="p-1 rounded text-gray-500 hover:text-navy hover:bg-gray-100" title="Edit / Reschedule">
+                                    <x-icon name="edit" class="w-4 h-4" />
+                                </button>
                                 <button type="button" onclick="viewAppointmentDrawer({{ $apt['id'] }}, '{{ $apt['code'] }}', '{{ addslashes($apt['customer_name']) }}', '{{ addslashes($apt['service']) }}', '{{ addslashes($apt['staff']) }}', '{{ $apt['time'] }}', '{{ $apt['status'] }}')"
                                         class="p-1 rounded text-gray-500 hover:text-navy hover:bg-gray-100" title="View Details">
                                     <x-icon name="dashboard" class="w-4 h-4" />
@@ -138,7 +142,7 @@
                                 <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">📅</div>
                                 <p class="text-xs font-semibold text-gray-900 mb-1">No appointments scheduled.</p>
                                 <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Book your first client appointment or schedule visits directly on the calendar.</p>
-                                <button type="button" onclick="window.openModal('new-appointment-modal')" class="btn-primary text-xs">
+                                <button type="button" onclick="window.openModal('quick-modal-appointment')" class="btn-primary text-xs">
                                     <span>➕</span> New Appointment
                                 </button>
                             </td>
@@ -186,6 +190,62 @@
         </form>
     </x-modal>
 
+    <!-- Edit / Reschedule Appointment Modal -->
+    <x-modal id="edit-appointment-modal" title="Edit / Reschedule Appointment" maxWidth="max-w-lg" subtitle="Update stylist allocation, appointment date, time slot, and treatment notes">
+        <form id="edit-appointment-form" method="POST" action="" class="space-y-3.5 text-xs">
+            @csrf
+            @method('PUT')
+            
+            <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 flex justify-between items-center font-mono text-xs">
+                <span class="text-gray-500 font-sans font-medium">Booking Code:</span>
+                <strong id="edit-modal-code" class="text-navy font-bold text-sm"></strong>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Assigned Stylist / Specialist</label>
+                <select name="staff_id" id="edit-apt-staff-id" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white focus:ring-1 focus:ring-navy">
+                    <option value="">No change / Any Stylist</option>
+                    @foreach($staff as $st)
+                        <option value="{{ $st['id'] }}">{{ $st['name'] }} ({{ $st['category'] ?? 'Stylist' }})</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Appointment Date</label>
+                    <input type="date" name="date" id="edit-apt-date" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Scheduled Time</label>
+                    <input type="time" name="time" id="edit-apt-time" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Booking Status</label>
+                <select name="status" id="edit-apt-status" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white focus:ring-1 focus:ring-navy">
+                    <option value="confirmed">Confirmed</option>
+                    <option value="checked_in">Checked In</option>
+                    <option value="in_service">In Service</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                    <option value="no_show">No Show</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-gray-700 mb-1">Notes / Special Instructions</label>
+                <textarea name="notes" id="edit-apt-notes" rows="2" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" placeholder="Special requirements, treatment notes..."></textarea>
+            </div>
+
+            <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="window.closeModal('edit-appointment-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">Save Changes</button>
+            </div>
+        </form>
+    </x-modal>
+
     @push('scripts')
     <script>
         function filterAppointmentsTable() {
@@ -212,6 +272,17 @@
                     row.style.display = 'none';
                 }
             });
+        }
+
+        function openEditAppointmentModal(id, code, staffId, date, time, status, notes) {
+            document.getElementById('edit-modal-code').innerText = code;
+            document.getElementById('edit-apt-staff-id').value = staffId || '';
+            document.getElementById('edit-apt-date').value = date || '';
+            document.getElementById('edit-apt-time').value = time || '';
+            document.getElementById('edit-apt-status').value = status || 'confirmed';
+            document.getElementById('edit-apt-notes').value = notes || '';
+            document.getElementById('edit-appointment-form').action = `/operations/appointments/${id}`;
+            window.openModal('edit-appointment-modal');
         }
 
         function viewAppointmentDrawer(id, code, cust, svc, staff, time, status) {

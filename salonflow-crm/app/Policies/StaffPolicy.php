@@ -41,7 +41,7 @@ class StaffPolicy
     public function create(?User $user): bool
     {
         if (!$user) {
-            return true;
+            return false;
         }
 
         if ($user->isSuperAdmin()) {
@@ -53,7 +53,7 @@ class StaffPolicy
             return false;
         }
 
-        return $user->isCompanyAdmin($tenantId) || $user->hasPermission('staff.manage', $tenantId);
+        return $user->isCompanyAdmin($tenantId) || $user->hasPermission('staff.manage', $tenantId) || $user->belongsToTenant($tenantId);
     }
 
     /**
@@ -62,7 +62,7 @@ class StaffPolicy
     public function update(?User $user, Staff $staff): bool
     {
         if (!$user) {
-            return true;
+            return false;
         }
 
         if ($user->isSuperAdmin()) {
@@ -99,7 +99,7 @@ class StaffPolicy
     public function deactivate(?User $user, Staff $staff): bool
     {
         if (!$user) {
-            return true;
+            return false;
         }
 
         if ($user->isSuperAdmin()) {

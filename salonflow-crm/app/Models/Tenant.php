@@ -7,6 +7,31 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * App\Models\Tenant
+ *
+ * @property int $id
+ * @property string $name
+ * @property string $business_name
+ * @property string $email
+ * @property string|null $phone
+ * @property string|null $address
+ * @property string $country
+ * @property string $currency
+ * @property string $timezone
+ * @property string|null $logo
+ * @property string $status
+ * @property \Carbon\Carbon|null $created_at
+ * @property \Carbon\Carbon|null $updated_at
+ *
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Branch> $branches
+ * @property-read \App\Models\Branch|null $mainBranch
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\User> $users
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\TenantSetting> $settings
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Customer> $customers
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Staff> $staff
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\Service> $services
+ */
 class Tenant extends Model
 {
     use HasFactory;
