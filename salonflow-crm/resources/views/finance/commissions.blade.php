@@ -43,22 +43,22 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div class="salon-card p-4">
             <span class="text-xs font-semibold text-gray-500 block">Total Accrued Commissions</span>
-            <div class="text-2xl font-bold text-gray-900 font-mono mt-1">${{ number_format($metrics['total_earned'] ?? 0, 2) }}</div>
+            <div class="text-2xl font-bold text-gray-900 font-mono mt-1">@currency($metrics['total_earned'] ?? 0)</div>
             <span class="text-[10px] text-gray-400 mt-1 block">All-time tracked incentives</span>
         </div>
         <div class="salon-card p-4 border-l-4 border-amber-500">
             <span class="text-xs font-semibold text-amber-800 block">Pending Manager Approval</span>
-            <div class="text-2xl font-bold text-amber-700 font-mono mt-1">${{ number_format($metrics['pending_approval'] ?? 0, 2) }}</div>
+            <div class="text-2xl font-bold text-amber-700 font-mono mt-1">@currency($metrics['pending_approval'] ?? 0)</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Awaiting review before payout</span>
         </div>
         <div class="salon-card p-4 border-l-4 border-blue-500">
             <span class="text-xs font-semibold text-blue-800 block">Approved For Payout</span>
-            <div class="text-2xl font-bold text-blue-700 font-mono mt-1">${{ number_format($metrics['approved_for_payout'] ?? 0, 2) }}</div>
+            <div class="text-2xl font-bold text-blue-700 font-mono mt-1">@currency($metrics['approved_for_payout'] ?? 0)</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Ready for payroll batch disbursement</span>
         </div>
         <div class="salon-card p-4 border-l-4 border-emerald-500">
             <span class="text-xs font-semibold text-emerald-800 block">Total Settled & Paid</span>
-            <div class="text-2xl font-bold text-emerald-700 font-mono mt-1">${{ number_format($metrics['total_paid'] ?? 0, 2) }}</div>
+            <div class="text-2xl font-bold text-emerald-700 font-mono mt-1">@currency($metrics['total_paid'] ?? 0)</div>
             <span class="text-[10px] text-gray-400 mt-1 block">Disbursed to stylists</span>
         </div>
     </div>
@@ -89,7 +89,7 @@
                     </div>
                     <div class="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between">
                         <span class="text-lg font-bold text-emerald-700 font-mono">
-                            {{ $rule['method'] === 'fixed' ? '$' . number_format($rule['fixed_amount'] ?? 0, 2) : ($rule['rate'] ?? 25) . '%' }}
+                            {{ $rule['method'] === 'fixed' ? format_currency($rule['fixed_amount'] ?? 0) : ($rule['rate'] ?? 25) . '%' }}
                         </span>
                         <span class="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded font-semibold">
                             Active
@@ -144,13 +144,13 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-emerald-700 text-xs">
-                                ${{ number_format($s['total_earned'], 2) }}
+                                @currency($s['total_earned'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-amber-700 font-bold">
-                                ${{ number_format($s['pending'], 2) }}
+                                @currency($s['pending'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-gray-500">
-                                ${{ number_format($s['paid'], 2) }}
+                                @currency($s['paid'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right font-sans">
                                 <form method="POST" action="{{ route('finance.commissions.payout') }}" class="inline">
@@ -216,10 +216,10 @@
                                 {{ $tx['item_name'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-gray-800">
-                                {{ $tx['rate'] > 0 ? $tx['rate'] . '%' : '$' . number_format($tx['fixed_amount'], 2) }}
+                                {{ $tx['rate'] > 0 ? $tx['rate'] . '%' : format_currency($tx['fixed_amount']) }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-emerald-700 text-xs">
-                                ${{ number_format($tx['earned'], 2) }}
+                                @currency($tx['earned'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold border {{ $badge }}">

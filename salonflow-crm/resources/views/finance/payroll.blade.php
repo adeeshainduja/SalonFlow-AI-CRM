@@ -49,11 +49,11 @@
         <div class="flex flex-wrap items-center gap-3 text-xs">
             <div class="px-3 py-1.5 bg-white/10 rounded-lg border border-white/20">
                 <span class="text-white/70 block text-[10px]">Total Gross Pay</span>
-                <strong class="font-mono text-sm">${{ number_format($totalGross, 2) }}</strong>
+                <strong class="font-mono text-sm">@currency($totalGross)</strong>
             </div>
             <div class="px-3 py-1.5 bg-emerald-500/20 text-emerald-300 rounded-lg border border-emerald-400/30">
                 <span class="text-white/70 block text-[10px]">Total Net Disbursed</span>
-                <strong class="font-mono text-sm font-bold text-white">${{ number_format($totalNet, 2) }}</strong>
+                <strong class="font-mono text-sm font-bold text-white">@currency($totalNet)</strong>
             </div>
         </div>
     </div>
@@ -89,22 +89,22 @@
                                 {{ $p['role'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-gray-700">
-                                ${{ number_format($p['base'], 2) }}
+                                @currency($p['base'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-emerald-700 font-bold">
-                                +${{ number_format($p['commissions'], 2) }}
+                                +@currency($p['commissions'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-indigo-700">
-                                +${{ number_format($p['bonuses'], 2) }}
+                                +@currency($p['bonuses'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900">
-                                ${{ number_format($p['gross'], 2) }}
+                                @currency($p['gross'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-rose-600">
-                                -${{ number_format($p['deductions'], 2) }}
+                                -@currency($p['deductions'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-sm text-navy">
-                                ${{ number_format($p['net'], 2) }}
+                                @currency($p['net'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right font-sans">
                                 <button type="button" onclick="openPayslipModal({{ json_encode($p) }})"
@@ -152,16 +152,16 @@
                                 RUN-{{ str_pad($r->id, 4, '0', STR_PAD_LEFT) }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-sans">
-                                {{ $r->period_start?->format('M d, Y') }} - {{ $r->period_end?->format('M d, Y') }}
+                                @date($r->period_start) - @date($r->period_end)
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
-                                ${{ number_format($r->total_gross, 2) }}
+                                @currency($r->total_gross)
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-rose-600">
-                                -${{ number_format($r->total_deductions, 2) }}
+                                -@currency($r->total_deductions)
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-emerald-700">
-                                ${{ number_format($r->total_net, 2) }}
+                                @currency($r->total_net)
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-sans text-gray-500">
                                 {{ $r->processor?->name ?? 'Company Admin' }}
@@ -207,15 +207,15 @@
                 <p class="text-[10px] text-indigo-700 font-semibold mt-0.5">Period: {{ $payrollPeriod }}</p>
             </div>
             <div class="space-y-1.5 pt-1">
-                <div class="flex justify-between"><span>Base Salary:</span> <span id="payslip-base">$0.00</span></div>
-                <div class="flex justify-between text-emerald-700"><span>Earned Commissions:</span> <span id="payslip-comm">+$0.00</span></div>
-                <div class="flex justify-between text-indigo-700"><span>Standard Allowances / Bonuses:</span> <span id="payslip-bonus">+$0.00</span></div>
+                <div class="flex justify-between"><span>Base Salary:</span> <span id="payslip-base">Rs. 0.00</span></div>
+                <div class="flex justify-between text-emerald-700"><span>Earned Commissions:</span> <span id="payslip-comm">+Rs. 0.00</span></div>
+                <div class="flex justify-between text-indigo-700"><span>Standard Allowances / Bonuses:</span> <span id="payslip-bonus">+Rs. 0.00</span></div>
                 <div class="flex justify-between font-bold text-gray-800 pt-1 border-t border-gray-100">
-                    <span>Total Gross Earnings:</span> <span id="payslip-gross">$0.00</span>
+                    <span>Total Gross Earnings:</span> <span id="payslip-gross">Rs. 0.00</span>
                 </div>
-                <div class="flex justify-between text-rose-600"><span>Authorized Deductions:</span> <span id="payslip-deduct">-$0.00</span></div>
+                <div class="flex justify-between text-rose-600"><span>Authorized Deductions:</span> <span id="payslip-deduct">-Rs. 0.00</span></div>
                 <div class="flex justify-between font-bold text-navy text-sm pt-2 border-t-2 border-gray-200">
-                    <span>Net Disbursed Pay:</span> <span id="payslip-net" class="text-base text-emerald-700">$0.00</span>
+                    <span>Net Disbursed Pay:</span> <span id="payslip-net" class="text-base text-emerald-700">Rs. 0.00</span>
                 </div>
             </div>
             <p class="text-center text-gray-400 text-[10px] pt-2">Generated under company calculation rules. Immutable audit voucher.</p>
@@ -229,14 +229,15 @@
     @push('scripts')
     <script>
         function openPayslipModal(p) {
+            const fmt = (num) => 'Rs. ' + Number(num || 0).toLocaleString('en-LK', {minimumFractionDigits: 2, maximumFractionDigits: 2});
             document.getElementById('payslip-name').innerText = p.staff;
             document.getElementById('payslip-role').innerText = p.role;
-            document.getElementById('payslip-base').innerText = '$' + Number(p.base).toFixed(2);
-            document.getElementById('payslip-comm').innerText = '+$' + Number(p.commissions).toFixed(2);
-            document.getElementById('payslip-bonus').innerText = '+$' + Number(p.bonuses).toFixed(2);
-            document.getElementById('payslip-gross').innerText = '$' + Number(p.gross).toFixed(2);
-            document.getElementById('payslip-deduct').innerText = '-$' + Number(p.deductions).toFixed(2);
-            document.getElementById('payslip-net').innerText = '$' + Number(p.net).toFixed(2);
+            document.getElementById('payslip-base').innerText = fmt(p.base);
+            document.getElementById('payslip-comm').innerText = '+' + fmt(p.commissions);
+            document.getElementById('payslip-bonus').innerText = '+' + fmt(p.bonuses);
+            document.getElementById('payslip-gross').innerText = fmt(p.gross);
+            document.getElementById('payslip-deduct').innerText = '-' + fmt(p.deductions);
+            document.getElementById('payslip-net').innerText = fmt(p.net);
 
             window.openModal('payslip-modal');
         }
