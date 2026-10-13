@@ -46,9 +46,9 @@ class MarketingController extends Controller
             'slug' => $tenant->name,
             'name' => $tenant->business_name,
             'domain' => $tenant->name . '.salonflow.io',
-            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-            'currency_code' => $tenant->currency ?: 'USD',
-            'timezone' => $tenant->timezone,
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'USD' ? '$' : 'Rs.')),
+            'currency_code' => $tenant->currency ?: 'LKR',
+            'timezone' => $tenant->timezone ?: 'Asia/Colombo',
             'phone' => $tenant->phone ?? '',
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
@@ -108,7 +108,7 @@ class MarketingController extends Controller
                     'id' => $o->id,
                     'code' => $o->code,
                     'title' => $o->name,
-                    'discount' => $o->discount_type === 'percentage' ? "{$o->discount_value}% Off" : "\${$o->discount_value} Off",
+                    'discount' => $o->discount_type === 'percentage' ? "{$o->discount_value}% Off" : (format_currency($o->discount_value) . " Off"),
                     'type' => ucfirst($o->discount_type),
                     'applicable' => 'All salon services & retail',
                     'valid_until' => $o->valid_until?->format('Y-m-d') ?? now()->addMonth()->format('Y-m-d'),
@@ -190,10 +190,10 @@ class MarketingController extends Controller
         }
 
         $tiers = [
-            ['name' => 'Bronze Care', 'min_points' => 0, 'earn_rate' => '1 point per $1', 'perks' => 'Birthday $10 gift voucher, 5% retail product discount'],
-            ['name' => 'Silver Glow', 'min_points' => 500, 'earn_rate' => '1.25 points per $1', 'perks' => 'Complimentary scalp detox add-on, 10% retail discount'],
-            ['name' => 'Platinum Glam', 'min_points' => 1000, 'earn_rate' => '1.5 points per $1', 'perks' => 'Priority waitlist access, complimentary glass of Prosecco'],
-            ['name' => 'VIP Diamond', 'min_points' => 2000, 'earn_rate' => '2 points per $1', 'perks' => 'Private suite booking, bespoke treatment consultation'],
+            ['name' => 'Bronze Care', 'min_points' => 0, 'earn_rate' => '1 point per Rs. 100', 'perks' => 'Birthday Rs. 1,000 gift voucher, 5% retail product discount'],
+            ['name' => 'Silver Glow', 'min_points' => 500, 'earn_rate' => '1.25 points per Rs. 100', 'perks' => 'Complimentary scalp detox add-on, 10% retail discount'],
+            ['name' => 'Platinum Glam', 'min_points' => 1000, 'earn_rate' => '1.5 points per Rs. 100', 'perks' => 'Priority waitlist access, complimentary welcome beverage'],
+            ['name' => 'VIP Diamond', 'min_points' => 2000, 'earn_rate' => '2 points per Rs. 100', 'perks' => 'Private suite booking, bespoke treatment consultation'],
         ];
 
         return view('marketing.loyalty', array_merge($ctx, compact('customers', 'tiers')));
@@ -274,7 +274,7 @@ class MarketingController extends Controller
                     'delivered' => '99.5%',
                     'clicks' => '32.1%',
                     'bookings_attributed' => 18,
-                    'revenue_generated' => '$2,450.00',
+                    'revenue_generated' => format_currency(245000.00),
                     'status' => ucfirst($c->status),
                     'date' => $c->created_at->format('Y-m-d'),
                 ];
