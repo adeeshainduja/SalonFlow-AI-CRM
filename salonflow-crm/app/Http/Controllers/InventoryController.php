@@ -149,10 +149,24 @@ class InventoryController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
+        // Normalize alias field names from quick modal
+        if (!$request->has('unit_price') && $request->has('retail_price')) {
+            $request->merge(['unit_price' => $request->input('retail_price')]);
+        }
+        if (!$request->has('initial_stock') && $request->has('stock_quantity')) {
+            $request->merge(['initial_stock' => $request->input('stock_quantity')]);
+        }
+        if (!$request->has('min_stock_alert') && $request->has('low_stock_threshold')) {
+            $request->merge(['min_stock_alert' => $request->input('low_stock_threshold')]);
+        }
+        if (!$request->input('sku')) {
+            $request->merge(['sku' => 'SKU-' . strtoupper(substr(md5(uniqid()), 0, 8))]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'sku' => ['required', 'string', 'max:50'],
-            'category_id' => ['nullable', 'exists:product_categories,id'],
+            'category_id' => ['nullable', \Illuminate\Validation\Rule::exists('product_categories', 'id')->where('tenant_id', $tenantId)],
             'type' => ['nullable', 'in:retail,backbar,both'],
             'unit_price' => ['required', 'numeric', 'min:0'],
             'cost_price' => ['required', 'numeric', 'min:0'],
@@ -201,6 +215,10 @@ class InventoryController extends Controller
         $product = Product::create($data);
 
         $branchId = $ctx['currentBranch']['id'] ?? null;
+        if (!$branchId) {
+            $branchId = Branch::where('tenant_id', $tenantId)->value('id');
+        }
+
         if ($branchId) {
             $initialStock = $validated['initial_stock'] ?? 0;
             BranchStock::create([
@@ -237,7 +255,15 @@ class InventoryController extends Controller
             userId: auth()->id()
         );
 
-        return back()->with('success', "Product '{$product->name}' added to inventory with image.");
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Product '{$product->name}' added to inventory.",
+                'product' => $product,
+            ]);
+        }
+
+        return back()->with('success', "Product '{$product->name}' added to inventory.");
     }
 
     public function updateProduct(Request $request, Product $product)

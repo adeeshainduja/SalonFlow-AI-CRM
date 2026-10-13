@@ -125,18 +125,18 @@
             <div class="p-4 bg-gray-50 rounded-xl border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <div class="w-12 h-12 rounded-full bg-navy text-white text-base font-bold flex items-center justify-center">
-                        <span id="prof-avatar-letter">S</span>
+                        <span id="prof-avatar-letter">C</span>
                     </div>
                     <div>
-                        <h3 id="prof-name" class="text-base font-bold text-gray-900">Sarah Jenkins</h3>
-                        <p id="prof-contact" class="text-gray-500 text-[11px]">sarah.j@gmail.com • +1 (555) 892-1201</p>
+                        <h3 id="prof-name" class="text-base font-bold text-gray-900">Client Profile</h3>
+                        <p id="prof-contact" class="text-gray-500 text-[11px]">—</p>
                     </div>
                 </div>
                 <div class="text-right">
                     <span id="prof-badge" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        VIP Diamond
+                        Standard
                     </span>
-                    <p class="text-[11px] text-gray-500 mt-1">Loyalty: <strong id="prof-points" class="font-mono text-indigo-700">1,420</strong> pts</p>
+                    <p class="text-[11px] text-gray-500 mt-1">Loyalty: <strong id="prof-points" class="font-mono text-indigo-700">0</strong> pts</p>
                 </div>
             </div>
 
@@ -149,49 +149,31 @@
 
             <!-- Tab 1: Visit History -->
             <div id="prof-tab-history" class="space-y-2">
-                <div class="p-3 bg-white border border-gray-200 rounded-lg flex items-center justify-between">
-                    <div>
-                        <p class="font-bold text-gray-900">Signature Balayage & Gloss</p>
-                        <p class="text-[11px] text-gray-500">Oct 04, 2026 with Marcus Vance • Color Suite 2</p>
-                    </div>
-                    <span class="font-mono font-bold text-gray-900">$245.00</span>
-                </div>
-                <div class="p-3 bg-white border border-gray-200 rounded-lg flex items-center justify-between">
-                    <div>
-                        <p class="font-bold text-gray-900">Hydra-Radiance Oxygen Facial</p>
-                        <p class="text-[11px] text-gray-500">Sep 12, 2026 with Chloe Bennett • Facial Suite A</p>
-                    </div>
-                    <span class="font-mono font-bold text-gray-900">$165.00</span>
+                <div class="p-4 text-center text-gray-400 text-xs">
+                    No visit history recorded yet.
                 </div>
             </div>
 
             <!-- Tab 2: Treatment Records & Formulas -->
             <div id="prof-tab-treatment" class="hidden space-y-3">
-                <div class="p-3 bg-indigo-50/50 border border-indigo-200 rounded-lg">
-                    <span class="font-bold text-indigo-950 block mb-1">Color Formulation Code (Marcus Vance)</span>
-                    <p class="font-mono text-xs text-indigo-900 bg-white p-2 rounded border border-indigo-100">
-                        Root Shadow: 6N (20g) + 7A (10g) @ 10 Vol (15m)<br>
-                        Balayage Lightener: Clay Bleach 1:2 @ 30 Vol + Olaplex No.1 (3.75ml)<br>
-                        Gloss: 9P (25g) + 9V (15g) + Clear (20g) Processing 18 mins
+                <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                    <span class="font-bold text-gray-800 block mb-1">Color Formulation & Technical Notes</span>
+                    <p class="text-xs text-gray-500">
+                        No formulation notes recorded for this client.
                     </p>
                 </div>
                 <div>
                     <label class="block font-semibold text-gray-700 mb-1">Allergies & Sensitivities</label>
                     <p id="prof-notes" class="text-xs text-gray-600 bg-gray-50 p-2.5 rounded border border-gray-200">
-                        Prefers herbal tea; sensitive to artificial eucalyptus fragrance.
+                        None reported.
                     </p>
                 </div>
             </div>
 
             <!-- Tab 3: Retail Purchases -->
             <div id="prof-tab-purchases" class="hidden space-y-2">
-                <div class="p-3 bg-white border border-gray-200 rounded-lg flex justify-between">
-                    <span>1x Moroccan Argan Elixir Serum 100ml</span>
-                    <span class="font-mono font-bold">$48.00</span>
-                </div>
-                <div class="p-3 bg-white border border-gray-200 rounded-lg flex justify-between">
-                    <span>1x Caviar Repair Shampoo 250ml</span>
-                    <span class="font-mono font-bold">$36.00</span>
+                <div class="p-4 text-center text-gray-400 text-xs">
+                    No purchase transactions recorded yet.
                 </div>
             </div>
         </div>

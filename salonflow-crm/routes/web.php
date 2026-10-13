@@ -53,6 +53,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/calculate-price', [PosController::class, 'calculateServicePrice'])->name('calculate-price');
         Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
         Route::get('/sales/{sale}/invoice', [PosController::class, 'invoice'])->name('invoice');
+        Route::post('/register/close', [PosController::class, 'closeRegister'])->name('register.close');
     });
 
 // Operations Module & Company Admin Catalog Management
