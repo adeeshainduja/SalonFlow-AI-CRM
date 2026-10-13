@@ -66,4 +66,19 @@ class Service extends Model
     {
         return $this->hasMany(AppointmentService::class);
     }
+
+    public function methods(): HasMany
+    {
+        return $this->hasMany(ServiceMethod::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function optionGroups(): HasMany
+    {
+        return $this->hasMany(ServiceOptionGroup::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function priceRules(): HasMany
+    {
+        return $this->hasMany(ServicePriceRule::class);
+    }
 }

@@ -1,11 +1,14 @@
 <x-layouts.app :currentTenant="$currentTenant" :currentBranch="$currentBranch">
     <x-slot name="title">Services & Menu Management</x-slot>
 
-    <x-page-header title="Services & Treatment Menu" subtitle="Manage service offerings, duration, processing buffers, pricing, and assigned specialists">
+    <x-page-header title="Services & Treatment Menu" subtitle="Manage service offerings, methods, hair length options, pricing, and assigned specialists">
         <x-slot name="actions">
-            <button type="button" onclick="window.openModal('service-category-modal')" class="btn-secondary text-xs">
-                + New Category
-            </button>
+            <a href="{{ route('operations.packages') }}" class="btn-secondary text-xs">
+                📦 Packages & Prepaid
+            </a>
+            <a href="{{ route('operations.stylist-levels') }}" class="btn-secondary text-xs">
+                ✂️ Stylist Levels
+            </a>
             <button type="button" onclick="window.openModal('create-service-modal')" class="btn-primary text-xs">
                 <x-icon name="plus" class="w-3.5 h-3.5" /> Add Service
             </button>
@@ -62,9 +65,9 @@
                                 <x-status-badge :status="$svc['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
-                                <button type="button" onclick="editServiceDemo('{{ $svc['name'] }}', '{{ $svc['price'] }}', '{{ $svc['duration'] }}')" class="btn-secondary text-[11px] px-2 py-1">
-                                    Edit
-                                </button>
+                                <a href="{{ route('operations.services.manage', $svc['id']) }}" class="btn-primary text-[11px] px-2.5 py-1">
+                                    Methods & Options →
+                                </a>
                             </td>
                         </tr>
                     @endforeach
@@ -75,43 +78,41 @@
 
     <!-- Create / Edit Service Modal -->
     <x-modal id="create-service-modal" title="Create / Edit Service" maxWidth="max-w-lg" subtitle="Configure pricing, execution time, and stylist qualification">
-        <form onsubmit="event.preventDefault(); window.closeModal('create-service-modal'); window.showToast('Service saved to treatment catalog!', 'success');" class="space-y-3">
+        <form action="{{ route('operations.services.store') }}" method="POST" class="space-y-3">
+            @csrf
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Service Title</label>
-                <input type="text" id="svc-name-input" placeholder="e.g. Bespoke Botanical Scalp Treatment" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Service Title *</label>
+                <input type="text" name="name" id="svc-name-input" placeholder="e.g. Bespoke Botanical Scalp Treatment" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Category</label>
-                    <select class="w-full text-xs border border-gray-300 rounded-lg p-2">
-                        <option>Hair Treatments</option>
-                        <option>Hair Styling</option>
-                        <option>Hair Color</option>
-                        <option>Facials & Skin</option>
-                        <option>Nail Bar</option>
-                        <option>Spa & Massage</option>
+                    <select name="category_id" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                        @foreach($categories as $cat)
+                            <option value="{{ $cat->id }}">{{ $cat->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Retail Price ($)</label>
-                    <input type="number" id="svc-price-input" step="0.01" placeholder="120.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Base Price ($) *</label>
+                    <input type="number" name="price" id="svc-price-input" step="0.01" placeholder="120.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Duration (minutes)</label>
-                    <input type="number" id="svc-duration-input" placeholder="60" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Duration (minutes) *</label>
+                    <input type="number" name="duration_minutes" value="45" min="5" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Buffer Time (minutes)</label>
-                    <input type="number" placeholder="15" value="15" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Estimated Cost ($)</label>
+                    <input type="number" name="cost" step="0.01" value="0.00" class="w-full text-xs border border-gray-300 rounded-lg p-2">
                 </div>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Service Description</label>
-                <textarea rows="2" placeholder="Explain the service steps, benefits, and results..." class="w-full text-xs border border-gray-300 rounded-lg p-2"></textarea>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Description</label>
+                <textarea name="description" rows="2" class="w-full text-xs border border-gray-300 rounded-lg p-2" placeholder="Service overview..."></textarea>
             </div>
-            <div class="pt-2 flex justify-end gap-2">
+            <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
                 <button type="button" onclick="window.closeModal('create-service-modal')" class="btn-secondary text-xs">Cancel</button>
                 <button type="submit" class="btn-primary text-xs">Save Service</button>
             </div>
