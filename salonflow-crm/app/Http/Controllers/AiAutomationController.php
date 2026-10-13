@@ -43,9 +43,9 @@ class AiAutomationController extends Controller
             'slug' => $tenant->name,
             'name' => $tenant->business_name,
             'domain' => $tenant->name . '.salonflow.io',
-            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-            'currency_code' => $tenant->currency ?: 'USD',
-            'timezone' => $tenant->timezone,
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'USD' ? '$' : 'Rs.')),
+            'currency_code' => $tenant->currency ?: 'LKR',
+            'timezone' => $tenant->timezone ?: 'Asia/Colombo',
             'phone' => $tenant->phone ?? '',
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
@@ -112,7 +112,7 @@ class AiAutomationController extends Controller
             'resolution_rate' => $callsToday > 0 ? 94 : 0,
             'bookings_created' => 0,
             'missed_calls_recovered' => 0,
-            'estimated_savings' => '$' . number_format($callsToday * 12.50, 2),
+            'estimated_savings' => format_currency($callsToday * 3500),
             'insights' => [
                 $helaConnected ? 'Voice AI integration active.' : 'AI Telephony is currently Not Connected. Configure SIP/Twilio credentials in settings.',
             ],
@@ -168,13 +168,13 @@ class AiAutomationController extends Controller
     {
         $ctx = $this->getContext($request);
         $companyName = $ctx['currentTenant']['name'];
-        $companyPhone = $ctx['currentTenant']['phone'] ?: 'Front Desk';
+        $companyPhone = !empty($ctx['currentTenant']['phone']) ? format_phone($ctx['currentTenant']['phone']) : '+94 11 234 5678';
 
         $settings = [
             'greeting' => "Thank you for calling {$companyName}. I am your AI concierge. How may I assist you today?",
             'voice' => 'Nova (Warm, Elegant & Professional)',
-            'languages' => ['English (US)', 'Spanish', 'French'],
-            'booking_policy' => 'Require card hold for appointments over $150. Same-day appointments permitted up to 1 hour before slot.',
+            'languages' => ['English (Operational)', 'Sinhala (Preview)', 'Tamil (Preview)'],
+            'booking_policy' => 'Require advance deposit hold for luxury appointments exceeding Rs. 15,000. Same-day appointments permitted up to 1 hour before slot.',
             'max_buffer_minutes' => 15,
             'escalation_phone' => $companyPhone,
         ];
