@@ -50,7 +50,7 @@
                                 +{{ $svc['buffer_time'] }}m buffer
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-bold text-gray-900 font-mono text-xs">
-                                ${{ number_format($svc['price'], 2) }}
+                                @currency($svc['price'])
                             </td>
                             <td class="px-5 py-3.5">
                                 <div class="flex items-center gap-1 flex-wrap">
@@ -105,8 +105,8 @@
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Base Price ($) *</label>
-                    <input type="number" name="price" id="svc-price-input" step="0.01" placeholder="120.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Base Price (Rs.) *</label>
+                    <input type="number" name="price" id="svc-price-input" step="0.01" placeholder="4500.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -115,7 +115,7 @@
                     <input type="number" name="duration_minutes" id="svc-duration-input" value="45" min="5" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Estimated Cost ($)</label>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Estimated Cost (Rs.)</label>
                     <input type="number" name="cost" step="0.01" value="0.00" class="w-full text-xs border border-gray-300 rounded-lg p-2">
                 </div>
             </div>

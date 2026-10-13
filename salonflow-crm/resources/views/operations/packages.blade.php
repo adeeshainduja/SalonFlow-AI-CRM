@@ -42,7 +42,7 @@
                     <div>
                         <span class="text-[10px] uppercase font-semibold text-gray-400 block">Package Price</span>
                         <span class="text-xl font-bold text-navy font-mono">
-                            {{ $currentTenant['currency'] }}{{ number_format($pkg->price, 2) }}
+                            @currency($pkg->price)
                         </span>
                     </div>
                     <div class="text-right text-[11px] text-gray-500">
@@ -91,7 +91,7 @@
                         <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 font-bold text-gray-900">
                                 {{ $cp->customer?->full_name ?? 'Client' }}
-                                <span class="text-[11px] text-gray-400 block font-normal">{{ $cp->customer?->phone }}</span>
+                                <span class="text-[11px] text-gray-400 block font-normal">{{ $cp->customer?->phone ? format_phone($cp->customer->phone) : '' }}</span>
                             </td>
                             <td class="px-5 py-3.5 font-medium text-gray-800">
                                 {{ $cp->package?->name ?? 'Prepaid Package' }}
@@ -106,7 +106,7 @@
                                 {{ $cp->remaining_sessions }} left
                             </td>
                             <td class="px-5 py-3.5 font-mono text-gray-500">
-                                {{ $cp->expires_at ? $cp->expires_at->format('M d, Y') : 'No Expiry' }}
+                                {{ $cp->expires_at ? format_date($cp->expires_at) : 'No Expiry' }}
                             </td>
                             <td class="px-5 py-3.5">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase font-mono {{ $cp->status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600' }}">
@@ -144,7 +144,7 @@
                     </select>
                 </div>
                 <div>
-                    <label class="block font-semibold text-gray-700 mb-1">Package Price ({{ $currentTenant['currency'] }}) *</label>
+                    <label class="block font-semibold text-gray-700 mb-1">Package Price (Rs.) *</label>
                     <input type="number" step="0.01" name="price" required placeholder="180.00" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
                 </div>
             </div>
@@ -166,7 +166,7 @@
                     @foreach($services as $svc)
                         <label class="flex items-center gap-2 p-1 hover:bg-white rounded cursor-pointer">
                             <input type="checkbox" name="service_ids[]" value="{{ $svc->id }}" class="rounded border-gray-300 text-navy focus:ring-navy">
-                            <span class="text-gray-800">{{ $svc->name }} ({{ $currentTenant['currency'] }}{{ number_format($svc->price, 2) }})</span>
+                            <span class="text-gray-800">{{ $svc->name }} (@currency($svc->price))</span>
                         </label>
                     @endforeach
                 </div>

@@ -27,7 +27,7 @@
             <div class="flex items-center gap-3">
                 <div class="text-right">
                     <span class="text-[10px] uppercase font-semibold text-gray-400 block">Default Base Price</span>
-                    <span class="text-xl font-bold text-navy font-mono">{{ $currentTenant['currency'] }}{{ number_format($service->price, 2) }}</span>
+                    <span class="text-xl font-bold text-navy font-mono">@currency($service->price)</span>
                 </div>
                 <div class="text-right pl-3 border-l border-gray-200">
                     <span class="text-[10px] uppercase font-semibold text-gray-400 block">Standard Duration</span>
@@ -63,7 +63,7 @@
             @if($service->methods->isEmpty())
                 <div class="py-8 text-center text-gray-400 text-xs">
                     <p class="font-medium">No distinct methods configured.</p>
-                    <p class="text-[11px] text-gray-400 mt-0.5">When no methods are added, POS will use the service's base price ({{ $currentTenant['currency'] }}{{ number_format($service->price, 2) }}).</p>
+                    <p class="text-[11px] text-gray-400 mt-0.5">When no methods are added, POS will use the service's base price (@currency($service->price)).</p>
                 </div>
             @else
                 <div class="divide-y divide-gray-100">
@@ -81,7 +81,7 @@
                             </div>
                             <div class="flex items-center gap-3">
                                 <span class="text-xs font-bold text-gray-900 font-mono">
-                                    {{ $currentTenant['currency'] }}{{ number_format($m->price, 2) }}
+                                    @currency($m->price)
                                 </span>
                                 <form action="{{ route('operations.services.methods.delete', $m->id) }}" method="POST" onsubmit="return confirm('Remove method {{ $m->name }}?');">
                                     @csrf
@@ -140,7 +140,7 @@
                                     <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-xs font-medium text-gray-800 shadow-2xs">
                                         <span>{{ $val->name }}</span>
                                         <span class="font-mono text-indigo-700 font-bold">
-                                            {{ $val->price_adjustment >= 0 ? '+' : '-' }}{{ $currentTenant['currency'] }}{{ number_format(abs($val->price_adjustment), 2) }}
+                                            {{ $val->price_adjustment >= 0 ? '+' : '-' }}@currency(abs($val->price_adjustment))
                                         </span>
                                         <form action="{{ route('operations.services.option-values.delete', $val->id) }}" method="POST" class="inline" onsubmit="return confirm('Remove value {{ $val->name }}?');">
                                             @csrf
@@ -218,8 +218,8 @@
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block font-semibold text-gray-700 mb-1">Starting Price ({{ $currentTenant['currency'] }}) *</label>
-                    <input type="number" step="0.01" name="price" required placeholder="100.00" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
+                    <label class="block font-semibold text-gray-700 mb-1">Starting Price (Rs.) *</label>
+                    <input type="number" step="0.01" name="price" required placeholder="3500.00" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
                 </div>
                 <div>
                     <label class="block font-semibold text-gray-700 mb-1">Duration (minutes) *</label>
@@ -268,9 +268,9 @@
                 <input type="text" name="name" required placeholder="e.g. Long Hair" class="w-full p-2 border border-gray-300 rounded-lg text-xs">
             </div>
             <div>
-                <label class="block font-semibold text-gray-700 mb-1">Price Adjustment ({{ $currentTenant['currency'] }}) *</label>
-                <input type="number" step="0.01" name="price_adjustment" required placeholder="25.00" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
-                <span class="text-[10px] text-gray-400 mt-0.5 block">Use 0 for base options (e.g. Short Hair +0), or positive value (e.g. 25.00)</span>
+                <label class="block font-semibold text-gray-700 mb-1">Price Adjustment (Rs.) *</label>
+                <input type="number" step="0.01" name="price_adjustment" required placeholder="750.00" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
+                <span class="text-[10px] text-gray-400 mt-0.5 block">Use 0 for base options (e.g. Short Hair +0), or positive value (e.g. 750.00)</span>
             </div>
             <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
                 <button type="button" onclick="window.closeModal('add-value-modal')" class="btn-secondary text-xs">Cancel</button>
@@ -290,11 +290,11 @@
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block font-semibold text-gray-700 mb-1">Base Price ({{ $currentTenant['currency'] }}) *</label>
+                    <label class="block font-semibold text-gray-700 mb-1">Base Price (Rs.) *</label>
                     <input type="number" step="0.01" name="price" required value="{{ $service->price }}" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
                 </div>
                 <div>
-                    <label class="block font-semibold text-gray-700 mb-1">Estimated Cost ({{ $currentTenant['currency'] }})</label>
+                    <label class="block font-semibold text-gray-700 mb-1">Estimated Cost (Rs.)</label>
                     <input type="number" step="0.01" name="cost" value="{{ $service->cost }}" class="w-full p-2 border border-gray-300 rounded-lg text-xs font-mono">
                 </div>
             </div>
