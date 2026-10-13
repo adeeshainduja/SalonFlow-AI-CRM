@@ -31,27 +31,29 @@ class SuperAdminController extends Controller
         $activeStaff = Staff::where('is_active', true)->count();
         $totalUsers = User::count();
         $companyAdminsCount = User::whereHas('tenants', fn($q) => $q->where('is_owner', true))->count();
+        $companyUsersCount = User::where('is_super_admin', false)->whereDoesntHave('tenants', fn($q) => $q->where('is_owner', true))->count();
 
         $stats = [
-            'total_salons' => $totalSalons ?: 4,
-            'active_salons' => $activeSalons ?: 4,
-            'suspended_salons' => $suspendedSalons ?: 0,
-            'active_branches' => $totalBranches ?: 10,
-            'active_staff' => $activeStaff ?: 73,
-            'total_users' => $totalUsers ?: 12,
-            'company_admins' => $companyAdminsCount ?: 4,
-            'total_platform_mrr' => '$449,100 / mo',
-            'system_health' => '99.98% Uptime (MySQL Cluster Online)',
+            'total_salons' => $totalSalons,
+            'active_salons' => $activeSalons,
+            'suspended_salons' => $suspendedSalons,
+            'active_branches' => $totalBranches,
+            'active_staff' => $activeStaff,
+            'total_users' => $totalUsers,
+            'company_admins' => $companyAdminsCount,
+            'company_users' => $companyUsersCount,
+            'system_health' => '100% Operational',
         ];
 
-        $recentTenants = Tenant::with(['branches', 'users'])->latest()->take(6)->get();
+        $tenants = Tenant::with(['branches', 'users'])->latest()->get();
+        $recentTenants = $tenants->take(6);
         $recentLogs = AuditLog::withoutGlobalScopes()
             ->with(['user', 'tenant'])
             ->latest('id')
             ->take(8)
             ->get();
 
-        return view('super-admin.dashboard', compact('stats', 'recentTenants', 'recentLogs'));
+        return view('super-admin.dashboard', compact('stats', 'tenants', 'recentTenants', 'recentLogs'));
     }
 
     /**
@@ -77,11 +79,11 @@ class SuperAdminController extends Controller
         $tenants = $query->latest()->get();
 
         $stats = [
-            'total_salons' => Tenant::count() ?: 4,
-            'active_branches' => Branch::count() ?: 10,
-            'active_staff' => Staff::where('is_active', true)->count() ?: 73,
-            'total_platform_mrr' => '$449,100 / mo',
-            'system_health' => '99.98% Uptime',
+            'total_salons' => Tenant::count(),
+            'active_branches' => Branch::count(),
+            'active_staff' => Staff::where('is_active', true)->count(),
+            'company_admins' => User::whereHas('tenants', fn($q) => $q->where('is_owner', true))->count(),
+            'system_health' => '100% Operational',
         ];
 
         return view('super-admin.companies.index', compact('tenants', 'stats'));
@@ -94,33 +96,28 @@ class SuperAdminController extends Controller
     {
         $tenantsData = Tenant::with(['branches', 'users'])->latest()->get();
 
-        if ($tenantsData->isEmpty()) {
-            $tenants = DemoDataProvider::getSuperAdminTenants();
-        } else {
-            $tenants = $tenantsData->map(function ($t) {
-                $owner = $t->users()->wherePivot('is_owner', true)->first();
-                return [
-                    'id' => $t->id,
-                    'name' => $t->business_name,
-                    'owner' => $owner ? $owner->name : 'Unassigned',
-                    'email' => $t->email,
-                    'plan' => 'Enterprise Multi-Branch',
-                    'branches' => $t->branches->count(),
-                    'staff' => $t->staff()->count(),
-                    'monthly_volume' => '$' . number_format($t->id * 45000 + 12000),
-                    'status' => ucfirst($t->status),
-                    'status_class' => $t->status === 'active' ? 'success' : 'danger',
-                    'created_at' => $t->created_at->format('Y-m-d'),
-                ];
-            })->toArray();
-        }
+        $tenants = $tenantsData->map(function ($t) {
+            $owner = $t->users()->wherePivot('is_owner', true)->first();
+            return [
+                'id' => $t->id,
+                'name' => $t->business_name,
+                'owner' => $owner ? $owner->name : 'Unassigned',
+                'email' => $t->email,
+                'plan' => 'Enterprise Multi-Branch',
+                'branches' => $t->branches->count(),
+                'staff' => $t->staff()->count(),
+                'status' => ucfirst($t->status),
+                'status_class' => $t->status === 'active' ? 'success' : 'danger',
+                'created_at' => $t->created_at->format('Y-m-d'),
+            ];
+        })->toArray();
 
         $stats = [
-            'total_salons' => Tenant::count() ?: 4,
-            'active_branches' => Branch::count() ?: 10,
-            'active_staff' => Staff::where('is_active', true)->count() ?: 73,
-            'total_platform_mrr' => '$449,100 / mo',
-            'system_health' => '99.98% Uptime',
+            'total_salons' => Tenant::count(),
+            'active_branches' => Branch::count(),
+            'active_staff' => Staff::where('is_active', true)->count(),
+            'company_admins' => User::whereHas('tenants', fn($q) => $q->where('is_owner', true))->count(),
+            'system_health' => '100% Operational',
         ];
 
         return view('super-admin.tenants', compact('tenants', 'stats'));
@@ -395,6 +392,85 @@ class SuperAdminController extends Controller
         );
 
         return back()->with('success', "Assigned {$user->name} as Company Admin for {$tenant->business_name}.");
+    }
+
+    /**
+     * Create a new Company Administrator account with secure invitation token
+     */
+    public function storeCompanyAdmin(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'tenant_id' => ['required', 'exists:tenants,id'],
+            'status' => ['required', 'in:active,inactive'],
+        ]);
+
+        $tenant = Tenant::findOrFail($validated['tenant_id']);
+        $adminUser = null;
+        $invitationUrl = null;
+
+        DB::transaction(function () use ($validated, $tenant, &$adminUser, &$invitationUrl) {
+            $adminUser = User::where('email', $validated['email'])->first();
+            if (!$adminUser) {
+                $adminUser = User::create([
+                    'name' => $validated['name'],
+                    'email' => $validated['email'],
+                    'phone' => $validated['phone'],
+                    'password' => Hash::make(Str::random(40)),
+                    'status' => $validated['status'],
+                    'is_super_admin' => false,
+                ]);
+            } else {
+                $adminUser->update([
+                    'name' => $validated['name'],
+                    'phone' => $validated['phone'] ?? $adminUser->phone,
+                    'status' => $validated['status'],
+                ]);
+            }
+
+            // Prevent duplicate account memberships and assign scoped owner
+            $tenant->users()->syncWithoutDetaching([
+                $adminUser->id => ['is_owner' => true, 'status' => $validated['status']],
+            ]);
+
+            $ownerRole = Role::whereNull('tenant_id')->where('name', 'Salon Owner')->first();
+            if ($ownerRole) {
+                $adminUser->roles()->syncWithoutDetaching([
+                    $ownerRole->id => ['tenant_id' => $tenant->id],
+                ]);
+            }
+
+            // Expiring single-use invitation token
+            $token = Str::random(64);
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $adminUser->email],
+                ['token' => $token, 'created_at' => now()]
+            );
+
+            $invitationUrl = route('invitation.accept', ['token' => $token, 'email' => $adminUser->email]);
+
+            AuditService::log(
+                action: 'company_admin_created',
+                entityType: 'User',
+                entityId: $adminUser->id,
+                oldValues: null,
+                newValues: [
+                    'tenant_id' => $tenant->id,
+                    'tenant_name' => $tenant->business_name,
+                    'admin_email' => $adminUser->email,
+                    'admin_name' => $adminUser->name,
+                ],
+                tenantId: $tenant->id,
+                userId: auth()->id()
+            );
+        });
+
+        return back()
+            ->with('success', "Company Admin '{$adminUser->name}' created and assigned to {$tenant->business_name}!")
+            ->with('invitation_url', $invitationUrl)
+            ->with('admin_email', $adminUser->email);
     }
 
     /**

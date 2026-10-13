@@ -1,60 +1,104 @@
-<x-layouts.super-admin>
+<x-layouts.app>
     <x-slot name="title">Company Administrators</x-slot>
 
-    <!-- Header Section -->
-    <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-            <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-                <span>Company Administrators Management</span>
-                <span class="text-xs font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded">{{ $admins->count() }} Admins</span>
-            </h1>
-            <p class="text-xs text-slate-400 mt-0.5">Manage salon owners, assign tenant responsibilities, and re-issue password setup links</p>
-        </div>
+    <!-- Page Header -->
+    <x-page-header title="Company Administrators" subtitle="Manage salon owners, issue single-use setup links, and control company administrator memberships" :breadcrumbs="['Administration' => null, 'Company Administrators' => null]">
+        <x-slot name="actions">
+            @if($companies->isNotEmpty())
+                <button type="button" onclick="window.openModal('create-admin-modal')" class="btn-primary text-xs flex items-center gap-1.5 shadow-xs">
+                    <x-icon name="plus" class="w-3.5 h-3.5" />
+                    <span>Create Company Administrator</span>
+                </button>
+                @if($admins->isNotEmpty())
+                    <button type="button" onclick="window.openModal('assign-admin-modal')" class="btn-secondary text-xs flex items-center gap-1.5">
+                        <x-icon name="users" class="w-3.5 h-3.5" />
+                        <span>Assign Existing</span>
+                    </button>
+                @endif
+            @else
+                <a href="{{ route('super-admin.companies.create') }}" class="btn-primary text-xs flex items-center gap-1.5">
+                    <x-icon name="plus" class="w-3.5 h-3.5" />
+                    <span>Create Company First</span>
+                </a>
+            @endif
+        </x-slot>
+    </x-page-header>
 
-        <button type="button" onclick="document.getElementById('assign-admin-modal').classList.remove('hidden')"
-                class="text-xs font-bold px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors flex items-center gap-1.5 shadow-lg shadow-amber-500/10">
-            <span>🔗</span> Assign Admin to Company
-        </button>
-    </div>
+    @if(session('success'))
+        <div class="mb-6 p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span class="font-bold">✓</span>
+                <span>{{ session('success') }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-emerald-500 hover:text-emerald-800">✕</button>
+        </div>
+    @endif
+
+    @if(session('invitation_url'))
+        <div class="mb-6 p-4 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 shadow-xs">
+            <div class="flex items-center justify-between mb-2">
+                <div class="font-bold text-sm text-[#161E54] flex items-center gap-1.5">
+                    <x-icon name="sparkles" class="w-4 h-4 text-indigo-600" />
+                    <span>Single-Use Password Invitation Generated</span>
+                </div>
+                <span class="text-[10px] bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded font-mono font-semibold">Active Token</span>
+            </div>
+            <p class="text-gray-600 mb-2.5">
+                Send this link to the company administrator. They will use it to set their initial account password:
+            </p>
+            <div class="flex items-center gap-2">
+                <input type="text"
+                       id="invite-link-copy-box"
+                       readonly
+                       value="{{ session('invitation_url') }}"
+                       class="w-full bg-white border border-indigo-200 rounded-lg px-3 py-2 text-xs font-mono text-gray-800 select-all focus:outline-none">
+                <button type="button"
+                        onclick="navigator.clipboard.writeText(document.getElementById('invite-link-copy-box').value); window.showToast('Invitation link copied to clipboard!', 'success');"
+                        class="btn-primary text-xs py-2 px-3.5 shrink-0">
+                    Copy Link
+                </button>
+            </div>
+        </div>
+    @endif
 
     <!-- Company Admins Table -->
-    <div class="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-xl">
+    <div class="salon-card overflow-hidden bg-white border border-gray-200 rounded-xl">
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
-                <thead class="bg-slate-950/80 border-b border-slate-800 text-slate-400 uppercase text-[10px] font-semibold tracking-wider">
+                <thead class="bg-gray-50/75 border-b border-gray-200 text-gray-500 uppercase tracking-wider font-semibold text-[11px]">
                     <tr>
                         <th class="px-5 py-3.5">Administrator</th>
                         <th class="px-5 py-3.5">Contact Details</th>
-                        <th class="px-5 py-3.5">Assigned Company / Companies</th>
+                        <th class="px-5 py-3.5">Assigned Company</th>
                         <th class="px-5 py-3.5">Account Status</th>
                         <th class="px-5 py-3.5 text-right">Actions</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-800 text-slate-300">
+                <tbody class="divide-y divide-gray-100 text-gray-700">
                     @forelse($admins as $adm)
-                        <tr class="hover:bg-slate-800/40 transition-colors">
+                        <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-8 h-8 rounded-full bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center shrink-0">
+                                    <div class="w-8 h-8 rounded-full bg-navy/10 text-navy font-bold text-xs flex items-center justify-center shrink-0">
                                         {{ strtoupper(substr($adm->name, 0, 2)) }}
                                     </div>
                                     <div>
-                                        <div class="font-bold text-white">{{ $adm->name }}</div>
-                                        <span class="text-[10px] text-amber-400 font-mono">Company Owner</span>
+                                        <div class="font-bold text-gray-900">{{ $adm->name }}</div>
+                                        <span class="text-[10px] text-gray-400 font-mono">Company Administrator</span>
                                     </div>
                                 </div>
                             </td>
 
                             <td class="px-5 py-3.5 whitespace-nowrap">
-                                <div class="font-mono text-slate-200">{{ $adm->email }}</div>
-                                <div class="text-[11px] text-slate-500">{{ $adm->phone ?: 'No phone' }}</div>
+                                <div class="font-mono text-gray-900">{{ $adm->email }}</div>
+                                <div class="text-[11px] text-gray-400">{{ $adm->phone ?: 'No phone provided' }}</div>
                             </td>
 
                             <td class="px-5 py-3.5">
                                 <div class="flex flex-wrap gap-1.5">
                                     @foreach($adm->tenants as $ten)
                                         <a href="{{ route('super-admin.companies.show', $ten) }}"
-                                           class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 text-slate-200 hover:text-amber-300 border border-slate-700 text-[11px]">
+                                           class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-gray-800 hover:text-navy hover:bg-gray-200 border border-gray-200 text-[11px]">
                                             <span>🏛️</span>
                                             <span>{{ $ten->business_name }}</span>
                                         </a>
@@ -63,30 +107,48 @@
                             </td>
 
                             <td class="px-5 py-3.5 whitespace-nowrap">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono {{ $adm->status === 'active' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300' }}">
-                                    {{ ucfirst($adm->status) }}
-                                </span>
+                                <x-status-badge :status="$adm->status" />
                             </td>
 
-                            <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
+                            <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1.5">
                                 <form method="POST" action="{{ route('super-admin.company-admins.regenerate-invite', $adm) }}" class="inline-block">
                                     @csrf
-                                    <button type="submit" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px]">
-                                        Generate Setup Link
+                                    <button type="submit" class="btn-secondary text-[11px] py-1 px-2.5">
+                                        Re-issue Setup Link
                                     </button>
                                 </form>
-
                                 @if($adm->tenants->isNotEmpty())
                                     <a href="{{ route('super-admin.impersonate', $adm->tenants->first()) }}"
-                                       class="px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 text-[11px] font-semibold inline-block">
-                                        Enter Salon Context ↗
+                                       class="btn-primary text-[11px] py-1 px-2.5 inline-flex items-center gap-1"
+                                       title="Access salon workspace">
+                                        <span>Enter Workspace</span>
+                                        <x-icon name="external-link" class="w-3 h-3" />
                                     </a>
                                 @endif
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-5 py-8 text-center text-slate-500 text-xs">No company administrators found.</td>
+                            <td colspan="5" class="py-12 text-center text-gray-500">
+                                <div class="max-w-sm mx-auto">
+                                    <x-icon name="staff" class="w-10 h-10 text-gray-400 mx-auto mb-2 opacity-50" />
+                                    <p class="font-bold text-gray-800 text-sm">No company administrators created yet</p>
+                                    <p class="text-xs text-gray-500 mt-1">Company Admins are created during company provisioning or can be added manually here.</p>
+                                    @if($companies->isNotEmpty())
+                                        <div class="mt-4">
+                                            <button type="button" onclick="window.openModal('create-admin-modal')" class="btn-primary text-xs py-2 px-4">
+                                                Create Company Administrator
+                                            </button>
+                                        </div>
+                                    @else
+                                        <div class="mt-4">
+                                            <a href="{{ route('super-admin.companies.create') }}" class="btn-primary text-xs py-2 px-4">
+                                                Create Company First
+                                            </a>
+                                        </div>
+                                    @endif
+                                </div>
+                            </td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -94,44 +156,77 @@
         </div>
     </div>
 
-    <!-- Modal: Assign Admin to Company -->
-    <div id="assign-admin-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 hidden">
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-6 max-w-md w-full shadow-2xl text-xs">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
-                <h3 class="font-bold text-white text-sm">Assign Administrator to Company</h3>
-                <button type="button" onclick="document.getElementById('assign-admin-modal').classList.add('hidden')" class="text-slate-400 hover:text-white text-base">&times;</button>
+    <!-- Modal 1: Create Company Admin -->
+    <x-modal id="create-admin-modal" title="Create Company Administrator" maxWidth="max-w-lg" subtitle="Create administrator user and issue single-use setup link">
+        <form method="POST" action="{{ route('super-admin.company-admins.store') }}" class="space-y-4 text-xs">
+            @csrf
+            <div>
+                <label class="block font-semibold text-gray-900 mb-1">Full Name <span class="text-rose-500">*</span></label>
+                <input type="text" name="name" required placeholder="e.g. Rachel Adams"
+                       class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
             </div>
 
-            <form method="POST" action="{{ route('super-admin.company-admins.assign') }}" class="space-y-4">
-                @csrf
+            <div>
+                <label class="block font-semibold text-gray-900 mb-1">Email Address <span class="text-rose-500">*</span></label>
+                <input type="email" name="email" required placeholder="rachel@salonbusiness.com"
+                       class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+            </div>
 
-                <div>
-                    <label class="block text-slate-400 mb-1 font-medium">Select User</label>
-                    <select name="user_id" required class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
-                        @foreach($admins as $u)
-                            <option value="{{ $u->id }}">{{ $u->name }} ({{ $u->email }})</option>
-                        @endforeach
-                    </select>
-                </div>
+            <div>
+                <label class="block font-semibold text-gray-900 mb-1">Phone Number</label>
+                <input type="text" name="phone" placeholder="+1 (555) 234-5678"
+                       class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+            </div>
 
-                <div>
-                    <label class="block text-slate-400 mb-1 font-medium">Select Target Salon Company</label>
-                    <select name="tenant_id" required class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
-                        @foreach($companies as $c)
-                            <option value="{{ $c->id }}">{{ $c->business_name }} ({{ $c->name }})</option>
-                        @endforeach
-                    </select>
-                </div>
+            <div>
+                <label class="block font-semibold text-gray-900 mb-1">Assign to Salon Company <span class="text-rose-500">*</span></label>
+                <select name="tenant_id" required class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <option value="">Select salon company...</option>
+                    @foreach($companies as $c)
+                        <option value="{{ $c->id }}">{{ $c->business_name }} ({{ $c->name }})</option>
+                    @endforeach
+                </select>
+            </div>
 
-                <div class="pt-3 border-t border-slate-800 flex justify-end gap-2">
-                    <button type="button" onclick="document.getElementById('assign-admin-modal').classList.add('hidden')" class="px-3 py-1.5 rounded bg-slate-800 text-slate-300">
-                        Cancel
-                    </button>
-                    <button type="submit" class="px-3.5 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">
-                        Assign Company Admin
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</x-layouts.super-admin>
+            <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg text-[11px] text-gray-600">
+                <span>🛡️ <strong>Single-Use Invitation:</strong> No password is required now. The user will be emailed an expiring token link to securely configure their password upon first access.</span>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="window.closeModal('create-admin-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">Create Administrator & Generate Link</button>
+            </div>
+        </form>
+    </x-modal>
+
+    <!-- Modal 2: Assign Existing Admin -->
+    <x-modal id="assign-admin-modal" title="Assign Admin to Company" maxWidth="max-w-md" subtitle="Link an existing user account to a company workspace">
+        <form method="POST" action="{{ route('super-admin.company-admins.assign') }}" class="space-y-4 text-xs">
+            @csrf
+            <div>
+                <label class="block font-semibold text-gray-900 mb-1">Select Administrator <span class="text-rose-500">*</span></label>
+                <select name="user_id" required class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <option value="">Choose user...</option>
+                    @foreach($admins as $adm)
+                        <option value="{{ $adm->id }}">{{ $adm->name }} ({{ $adm->email }})</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-gray-900 mb-1">Select Company to Assign <span class="text-rose-500">*</span></label>
+                <select name="tenant_id" required class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <option value="">Choose salon company...</option>
+                    @foreach($companies as $c)
+                        <option value="{{ $c->id }}">{{ $c->business_name }} ({{ $c->name }})</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="window.closeModal('assign-admin-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">Confirm Assignment</button>
+            </div>
+        </form>
+    </x-modal>
+</x-layouts.app>

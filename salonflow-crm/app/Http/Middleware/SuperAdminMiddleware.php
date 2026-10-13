@@ -17,10 +17,6 @@ class SuperAdminMiddleware
         $user = $request->user();
 
         if (!$user) {
-            if ($request->routeIs('super-admin.tenants')) {
-                return $next($request);
-            }
-
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Unauthenticated.'], 401);
             }

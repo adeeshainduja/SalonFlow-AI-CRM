@@ -1,183 +1,258 @@
-<x-layouts.super-admin>
-    <x-slot name="title">Provision New Salon Company</x-slot>
+<x-layouts.app>
+    <x-slot name="title">Create Company - Platform Administration</x-slot>
 
-    <!-- Header Section -->
-    <div class="mb-6 flex items-center justify-between">
-        <div>
-            <div class="flex items-center gap-2 text-xs text-slate-400 mb-1">
-                <a href="{{ route('super-admin.companies.index') }}" class="hover:text-amber-400">Companies</a>
-                <span>/</span>
-                <span class="text-white">Provision New Tenant</span>
+    <!-- Page Header -->
+    <x-page-header title="Create Company" subtitle="Provision new multi-tenant salon, establish primary branch, and invite company administrator" :breadcrumbs="['Companies' => route('super-admin.companies.index'), 'Create Company' => null]">
+        <x-slot name="actions">
+            <a href="{{ route('super-admin.companies.index') }}" class="btn-secondary text-xs">
+                ← Back to Directory
+            </a>
+        </x-slot>
+    </x-page-header>
+
+    @if($errors->any())
+        <div class="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl">
+            <div class="font-bold mb-1.5 flex items-center gap-1.5 text-rose-900">
+                <span>⚠️</span> Please correct the following errors:
             </div>
-            <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">Provision New Salon SaaS Company</h1>
-            <p class="text-xs text-slate-400 mt-0.5">Automated multi-tenant database provisioning, initial branch creation, and secure administrator invitation</p>
+            <ul class="list-disc list-inside space-y-1 text-rose-700">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('super-admin.companies.store') }}" class="space-y-6 max-w-4xl">
+        @csrf
+
+        <!-- Step 1 — Company Details -->
+        <div class="salon-card p-6 bg-white border border-gray-200 rounded-xl shadow-xs">
+            <div class="pb-3 mb-5 border-b border-gray-200 flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-bold text-gray-900 tracking-tight flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-navy/10 text-navy text-xs font-bold flex items-center justify-center">1</span>
+                        <span>Step 1 — Company Details</span>
+                    </h2>
+                    <p class="text-[11px] text-gray-500 mt-0.5">Core business identity, official contact details, and localization settings</p>
+                </div>
+                <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Required Info</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Company / Salon Name <span class="text-rose-500">*</span></label>
+                    <input type="text"
+                           name="business_name"
+                           value="{{ old('business_name') }}"
+                           required
+                           placeholder="e.g. Luminary Hair Studio & Spa"
+                           oninput="const slugInput = document.getElementById('company-name-slug'); if (!slugInput.dataset.touched) { slugInput.value = this.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <span class="text-[11px] text-gray-500 mt-1 block">Full legal or public trading name of the salon business.</span>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Company Code / Identifier <span class="text-rose-500">*</span></label>
+                    <input type="text"
+                           id="company-name-slug"
+                           name="name"
+                           value="{{ old('name') }}"
+                           required
+                           placeholder="e.g. luminary-studio"
+                           oninput="this.dataset.touched = true;"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 font-mono placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <span class="text-[11px] text-gray-500 mt-1 block">Unique identifier for database scoping (lowercase letters, numbers, hyphens).</span>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Official Company Email <span class="text-rose-500">*</span></label>
+                    <input type="email"
+                           name="email"
+                           value="{{ old('email') }}"
+                           required
+                           placeholder="concierge@luminarystudio.fake"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <span class="text-[11px] text-gray-500 mt-1 block">Primary contact address for platform communications.</span>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Phone Number</label>
+                    <input type="text"
+                           name="phone"
+                           value="{{ old('phone') }}"
+                           placeholder="+1 (555) 789-0123"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <span class="text-[11px] text-gray-500 mt-1 block">Main customer service or salon reception line.</span>
+                </div>
+
+                <div class="sm:col-span-2">
+                    <label class="block font-semibold text-gray-900 mb-1">Headquarters Address</label>
+                    <input type="text"
+                           name="address"
+                           value="{{ old('address') }}"
+                           placeholder="550 Fifth Avenue, Suite 400, New York, NY"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Country <span class="text-rose-500">*</span></label>
+                    <select name="country" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <option value="US" {{ old('country', 'US') === 'US' ? 'selected' : '' }}>United States (US)</option>
+                        <option value="UK" {{ old('country') === 'UK' ? 'selected' : '' }}>United Kingdom (UK)</option>
+                        <option value="CA" {{ old('country') === 'CA' ? 'selected' : '' }}>Canada (CA)</option>
+                        <option value="AU" {{ old('country') === 'AU' ? 'selected' : '' }}>Australia (AU)</option>
+                        <option value="LK" {{ old('country') === 'LK' ? 'selected' : '' }}>Sri Lanka (LK)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Operating Currency <span class="text-rose-500">*</span></label>
+                    <select name="currency" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <option value="USD" {{ old('currency', 'USD') === 'USD' ? 'selected' : '' }}>USD ($)</option>
+                        <option value="GBP" {{ old('currency') === 'GBP' ? 'selected' : '' }}>GBP (£)</option>
+                        <option value="EUR" {{ old('currency') === 'EUR' ? 'selected' : '' }}>EUR (€)</option>
+                        <option value="AUD" {{ old('currency') === 'AUD' ? 'selected' : '' }}>AUD ($)</option>
+                        <option value="CAD" {{ old('currency') === 'CAD' ? 'selected' : '' }}>CAD ($)</option>
+                        <option value="LKR" {{ old('currency') === 'LKR' ? 'selected' : '' }}>LKR (Rs)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Timezone <span class="text-rose-500">*</span></label>
+                    <select name="timezone" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <option value="America/New_York" {{ old('timezone', 'America/New_York') === 'America/New_York' ? 'selected' : '' }}>America/New_York (EST)</option>
+                        <option value="America/Chicago" {{ old('timezone') === 'America/Chicago' ? 'selected' : '' }}>America/Chicago (CST)</option>
+                        <option value="America/Los_Angeles" {{ old('timezone') === 'America/Los_Angeles' ? 'selected' : '' }}>America/Los_Angeles (PST)</option>
+                        <option value="Europe/London" {{ old('timezone') === 'Europe/London' ? 'selected' : '' }}>Europe/London (GMT)</option>
+                        <option value="Europe/Paris" {{ old('timezone') === 'Europe/Paris' ? 'selected' : '' }}>Europe/Paris (CET)</option>
+                        <option value="Asia/Colombo" {{ old('timezone') === 'Asia/Colombo' ? 'selected' : '' }}>Asia/Colombo (IST)</option>
+                        <option value="Australia/Sydney" {{ old('timezone') === 'Australia/Sydney' ? 'selected' : '' }}>Australia/Sydney (AEST)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Initial Status</label>
+                    <input type="text" disabled value="Active" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-500 text-xs">
+                    <span class="text-[11px] text-gray-500 mt-1 block">New companies are initialized as Active immediately upon creation.</span>
+                </div>
+            </div>
         </div>
 
-        <a href="{{ route('super-admin.companies.index') }}" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700">
-            ← Back to Directory
-        </a>
-    </div>
+        <!-- Step 2 — Primary Branch -->
+        <div class="salon-card p-6 bg-white border border-gray-200 rounded-xl shadow-xs">
+            <div class="pb-3 mb-5 border-b border-gray-200 flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-bold text-gray-900 tracking-tight flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-navy/10 text-navy text-xs font-bold flex items-center justify-center">2</span>
+                        <span>Step 2 — Primary Branch</span>
+                    </h2>
+                    <p class="text-[11px] text-gray-500 mt-0.5">Initial operating location for appointments, staff, chairs, and POS terminal</p>
+                </div>
+                <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Flagship Location</span>
+            </div>
 
-    <!-- Provisioning Information Card -->
-    <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 mb-6 text-xs text-amber-200 leading-relaxed">
-        <div class="font-bold text-amber-300 flex items-center gap-1.5 mb-1">
-            <span>🛡️</span> Security & Architectural Workflow:
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div class="sm:col-span-2">
+                    <label class="block font-semibold text-gray-900 mb-1">Main Branch Name <span class="text-rose-500">*</span></label>
+                    <input type="text"
+                           name="main_branch_name"
+                           value="{{ old('main_branch_name', 'Main Flagship Branch') }}"
+                           required
+                           placeholder="e.g. Flagship Studio - Midtown Manhattan"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <span class="text-[11px] text-gray-500 mt-1 block">Every salon company starts with one default primary branch. Company Admins can add more branches later.</span>
+                </div>
+            </div>
         </div>
-        <ol class="list-decimal list-inside space-y-0.5 text-[11px] text-amber-200/90 ml-1">
-            <li>Atomic transaction writes tenant record into <code class="font-mono text-white">tenants</code>.</li>
-            <li>Provisions default flagship location into <code class="font-mono text-white">branches</code>.</li>
-            <li>Links Company Admin user, creates <code class="font-mono text-white">tenant_user</code> membership, and assigns tenant-scoped <code class="font-mono text-white">Salon Owner</code> role.</li>
-            <li>Initializes standard tenant configuration in <code class="font-mono text-white">tenant_settings</code>.</li>
-            <li>Generates a cryptographically secure password setup invitation token (no plain-text passwords sent).</li>
-            <li>Audits the provisioning operation into <code class="font-mono text-white">audit_logs</code>.</li>
-        </ol>
-    </div>
 
-    <!-- Creation Form Card -->
-    <div class="bg-slate-900 rounded-xl border border-slate-800 p-6 shadow-xl">
-        <form method="POST" action="{{ route('super-admin.companies.store') }}" class="space-y-6">
-            @csrf
+        <!-- Step 3 — Company Administrator -->
+        <div class="salon-card p-6 bg-white border border-gray-200 rounded-xl shadow-xs">
+            <div class="pb-3 mb-5 border-b border-gray-200 flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-bold text-gray-900 tracking-tight flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-navy/10 text-navy text-xs font-bold flex items-center justify-center">3</span>
+                        <span>Step 3 — Company Administrator</span>
+                    </h2>
+                    <p class="text-[11px] text-gray-500 mt-0.5">Tenant owner account credentials and single-use password invitation link</p>
+                </div>
+                <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Tenant Owner</span>
+            </div>
 
-            <!-- Section 1: Company Information -->
-            <div>
-                <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 pb-2 border-b border-slate-800 flex items-center gap-2">
-                    <span>1.</span> Company Details
-                </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Administrator Full Name <span class="text-rose-500">*</span></label>
+                    <input type="text"
+                           name="admin_name"
+                           value="{{ old('admin_name') }}"
+                           required
+                           placeholder="e.g. Jessica Sterling"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div>
-                        <label class="block text-slate-400 mb-1 font-medium">Business / Salon Name <span class="text-rose-400">*</span></label>
-                        <input type="text" name="business_name" value="{{ old('business_name') }}" required
-                               placeholder="e.g. Luminary Hair Studio & Spa"
-                               oninput="const slugInput = document.getElementById('company-name-slug'); if (!slugInput.dataset.touched) { slugInput.value = this.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-amber-500">
-                    </div>
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Administrator Email <span class="text-rose-500">*</span></label>
+                    <input type="email"
+                           name="admin_email"
+                           value="{{ old('admin_email') }}"
+                           required
+                           placeholder="jessica@luminarystudio.fake"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    <span class="text-[11px] text-gray-500 mt-1 block">Used for login authentication and password setup invitations.</span>
+                </div>
 
-                    <div>
-                        <label class="block text-slate-400 mb-1 font-medium">Unique Identifier / Slug (alpha-dash) <span class="text-rose-400">*</span></label>
-                        <input type="text" id="company-name-slug" name="name" value="{{ old('name') }}" required
-                               placeholder="e.g. luminary-studio"
-                               oninput="this.dataset.touched = true;"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 font-mono text-xs focus:outline-none focus:border-amber-500">
-                        <span class="text-[10px] text-slate-500 mt-1 block">Used for tenant subdomain routing and database scoping.</span>
-                    </div>
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Administrator Phone</label>
+                    <input type="text"
+                           name="admin_phone"
+                           value="{{ old('admin_phone') }}"
+                           placeholder="+1 (555) 789-0124"
+                           class="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                </div>
 
-                    <div>
-                        <label class="block text-slate-400 mb-1 font-medium">Official Company Email <span class="text-rose-400">*</span></label>
-                        <input type="email" name="email" value="{{ old('email') }}" required
-                               placeholder="concierge@luminarystudio.fake"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-amber-500">
-                    </div>
+                <div>
+                    <label class="block font-semibold text-gray-900 mb-1">Assigned Platform Role</label>
+                    <input type="text" disabled value="Salon Owner (Tenant Admin)" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-500 text-xs">
+                    <span class="text-[11px] text-gray-500 mt-1 block">Full administrative control scoped strictly to this salon company.</span>
+                </div>
+            </div>
+        </div>
 
-                    <div>
-                        <label class="block text-slate-400 mb-1 font-medium">Phone Number</label>
-                        <input type="text" name="phone" value="{{ old('phone') }}"
-                               placeholder="+1 (555) 789-0123"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-amber-500">
-                    </div>
-
-                    <div class="sm:col-span-2">
-                        <label class="block text-slate-400 mb-1 font-medium">Headquarters Address</label>
-                        <input type="text" name="address" value="{{ old('address') }}"
-                               placeholder="550 Fifth Avenue, Suite 400, New York, NY"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-amber-500">
-                    </div>
-
-                    <div>
-                        <label class="block text-slate-400 mb-1 font-medium">Country <span class="text-rose-400">*</span></label>
-                        <select name="country" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
-                            <option value="US" {{ old('country', 'US') === 'US' ? 'selected' : '' }}>United States (US)</option>
-                            <option value="UK" {{ old('country') === 'UK' ? 'selected' : '' }}>United Kingdom (UK)</option>
-                            <option value="CA" {{ old('country') === 'CA' ? 'selected' : '' }}>Canada (CA)</option>
-                            <option value="AU" {{ old('country') === 'AU' ? 'selected' : '' }}>Australia (AU)</option>
-                            <option value="LK" {{ old('country') === 'LK' ? 'selected' : '' }}>Sri Lanka (LK)</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="block text-slate-400 mb-1 font-medium">Operating Currency <span class="text-rose-400">*</span></label>
-                        <select name="currency" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
-                            <option value="USD" {{ old('currency', 'USD') === 'USD' ? 'selected' : '' }}>USD ($)</option>
-                            <option value="EUR" {{ old('currency') === 'EUR' ? 'selected' : '' }}>EUR (€)</option>
-                            <option value="GBP" {{ old('currency') === 'GBP' ? 'selected' : '' }}>GBP (£)</option>
-                            <option value="CAD" {{ old('currency') === 'CAD' ? 'selected' : '' }}>CAD ($)</option>
-                            <option value="AUD" {{ old('currency') === 'AUD' ? 'selected' : '' }}>AUD ($)</option>
-                        </select>
-                    </div>
-
-                    <div class="sm:col-span-2">
-                        <label class="block text-slate-400 mb-1 font-medium">Business Timezone <span class="text-rose-400">*</span></label>
-                        <select name="timezone" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
-                            <option value="America/New_York" {{ old('timezone', 'America/New_York') === 'America/New_York' ? 'selected' : '' }}>America/New_York (Eastern Time)</option>
-                            <option value="America/Chicago" {{ old('timezone') === 'America/Chicago' ? 'selected' : '' }}>America/Chicago (Central Time)</option>
-                            <option value="America/Denver" {{ old('timezone') === 'America/Denver' ? 'selected' : '' }}>America/Denver (Mountain Time)</option>
-                            <option value="America/Los_Angeles" {{ old('timezone') === 'America/Los_Angeles' ? 'selected' : '' }}>America/Los_Angeles (Pacific Time)</option>
-                            <option value="Europe/London" {{ old('timezone') === 'Europe/London' ? 'selected' : '' }}>Europe/London (GMT)</option>
-                            <option value="Asia/Colombo" {{ old('timezone') === 'Asia/Colombo' ? 'selected' : '' }}>Asia/Colombo (IST)</option>
-                        </select>
-                    </div>
+        <!-- Step 4 — Review & Create -->
+        <div class="salon-card p-6 bg-white border border-gray-200 rounded-xl shadow-xs">
+            <div class="pb-3 mb-4 border-b border-gray-200 flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-bold text-gray-900 tracking-tight flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-navy/10 text-navy text-xs font-bold flex items-center justify-center">4</span>
+                        <span>Step 4 — Review & Create</span>
+                    </h2>
+                    <p class="text-[11px] text-gray-500 mt-0.5">Verify automated provisioning operations before committing to database</p>
                 </div>
             </div>
 
-            <!-- Section 2: Flagship Branch Location -->
-            <div>
-                <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 pb-2 border-b border-slate-800 flex items-center gap-2">
-                    <span>2.</span> Primary Flagship Branch
-                </h3>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div class="sm:col-span-2">
-                        <label class="block text-slate-400 mb-1 font-medium">Main Branch Name <span class="text-rose-400">*</span></label>
-                        <input type="text" name="main_branch_name" value="{{ old('main_branch_name', 'Downtown Flagship') }}" required
-                               placeholder="e.g. Downtown Flagship Salon"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-amber-500">
-                        <span class="text-[10px] text-slate-500 mt-1 block">Initial operating location created automatically for this tenant.</span>
-                    </div>
+            <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg text-xs space-y-2 mb-6 text-gray-700">
+                <div class="font-bold text-gray-900 flex items-center gap-1.5">
+                    <x-icon name="sparkles" class="w-4 h-4 text-navy" />
+                    <span>Automated Tenant Provisioning Sequence:</span>
                 </div>
+                <ul class="list-disc list-inside space-y-1 text-[11px] text-gray-600 pl-1">
+                    <li>Writes tenant record into <code class="font-mono text-gray-900 bg-white px-1 py-0.5 border border-gray-200 rounded">tenants</code> table.</li>
+                    <li>Provisions primary flagship branch into <code class="font-mono text-gray-900 bg-white px-1 py-0.5 border border-gray-200 rounded">branches</code> table.</li>
+                    <li>Creates or links Company Admin user with <code class="font-mono text-gray-900 bg-white px-1 py-0.5 border border-gray-200 rounded">Salon Owner</code> tenant role.</li>
+                    <li>Initializes standard tenant configuration in <code class="font-mono text-gray-900 bg-white px-1 py-0.5 border border-gray-200 rounded">tenant_settings</code>.</li>
+                    <li>Generates a cryptographically secure, single-use password setup invitation token.</li>
+                    <li>Records complete audit entry in <code class="font-mono text-gray-900 bg-white px-1 py-0.5 border border-gray-200 rounded">audit_logs</code>.</li>
+                </ul>
             </div>
 
-            <!-- Section 3: Company Administrator Provisioning -->
-            <div>
-                <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 pb-2 border-b border-slate-800 flex items-center gap-2">
-                    <span>3.</span> Initial Company Administrator Account
-                </h3>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div>
-                        <label class="block text-slate-400 mb-1 font-medium">Administrator Full Name <span class="text-rose-400">*</span></label>
-                        <input type="text" name="admin_name" value="{{ old('admin_name') }}" required
-                               placeholder="e.g. Victoria Sterling"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-amber-500">
-                    </div>
-
-                    <div>
-                        <label class="block text-slate-400 mb-1 font-medium">Administrator Email Address <span class="text-rose-400">*</span></label>
-                        <input type="email" name="admin_email" value="{{ old('admin_email') }}" required
-                               placeholder="victoria@luminarystudio.fake"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-amber-500">
-                        <span class="text-[10px] text-slate-500 mt-1 block">The administrator setup invitation link will be scoped to this email address.</span>
-                    </div>
-
-                    <div class="sm:col-span-2">
-                        <label class="block text-slate-400 mb-1 font-medium">Administrator Phone</label>
-                        <input type="text" name="admin_phone" value="{{ old('admin_phone') }}"
-                               placeholder="+1 (555) 019-2834"
-                               class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-amber-500">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Submit Button Bar -->
-            <div class="pt-4 border-t border-slate-800 flex items-center justify-between">
-                <a href="{{ route('super-admin.companies.index') }}" class="text-xs text-slate-400 hover:text-white">
-                    Cancel & Return
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <a href="{{ route('super-admin.companies.index') }}" class="btn-secondary text-xs py-2 px-4">
+                    Cancel
                 </a>
-
-                <button type="submit"
-                        class="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors flex items-center gap-2 shadow-lg shadow-amber-500/10">
-                    <span>⚡</span> Provision Tenant & Issue Invitation
+                <button type="submit" class="btn-primary text-xs py-2.5 px-6 font-semibold">
+                    Create & Provision Company
                 </button>
             </div>
-        </form>
-    </div>
-</x-layouts.super-admin>
+        </div>
+    </form>
+</x-layouts.app>
