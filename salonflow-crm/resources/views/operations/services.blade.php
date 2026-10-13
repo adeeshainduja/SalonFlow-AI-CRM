@@ -70,14 +70,25 @@
                                 </a>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="8" class="px-5 py-12 text-center">
+                                <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">✂️</div>
+                                <p class="text-xs font-semibold text-gray-900 mb-1">No services created. Add a service to get started.</p>
+                                <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Create salon services with duration, pricing, stylist qualification levels, and optional add-on methods.</p>
+                                <button type="button" onclick="window.openModal('create-service-modal')" class="btn-primary text-xs">
+                                    <span>➕</span> Add Service
+                                </button>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
     </div>
 
     <!-- Create / Edit Service Modal -->
-    <x-modal id="create-service-modal" title="Create / Edit Service" maxWidth="max-w-lg" subtitle="Configure pricing, execution time, and stylist qualification">
+    <x-modal id="create-service-modal" title="Create Service" maxWidth="max-w-lg" subtitle="Configure pricing, execution time, and stylist qualification">
         <form action="{{ route('operations.services.store') }}" method="POST" class="space-y-3">
             @csrf
             <div>
@@ -101,7 +112,7 @@
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Duration (minutes) *</label>
-                    <input type="number" name="duration_minutes" value="45" min="5" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <input type="number" name="duration_minutes" id="svc-duration-input" value="45" min="5" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Estimated Cost ($)</label>
@@ -121,14 +132,15 @@
 
     <!-- Create Category Modal -->
     <x-modal id="service-category-modal" title="Add Service Category" maxWidth="max-w-md" subtitle="Group related salon treatments">
-        <form onsubmit="event.preventDefault(); window.closeModal('service-category-modal'); window.showToast('Service category created!', 'success');" class="space-y-3">
+        <form action="{{ route('operations.services.categories.store') }}" method="POST" class="space-y-3">
+            @csrf
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Category Name</label>
-                <input type="text" placeholder="e.g. Lash & Brow Bar" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Category Name *</label>
+                <input type="text" name="name" placeholder="e.g. Lash & Brow Bar" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Display Sort Order</label>
-                <input type="number" value="1" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                <input type="number" name="sort_order" value="1" class="w-full text-xs border border-gray-300 rounded-lg p-2">
             </div>
             <div class="pt-2 flex justify-end gap-2">
                 <button type="button" onclick="window.closeModal('service-category-modal')" class="btn-secondary text-xs">Cancel</button>
@@ -139,10 +151,7 @@
 
     @push('scripts')
     <script>
-        function editServiceDemo(name, price, duration) {
-            document.getElementById('svc-name-input').value = name;
-            document.getElementById('svc-price-input').value = price;
-            document.getElementById('svc-duration-input').value = duration;
+        function openServiceModal() {
             window.openModal('create-service-modal');
         }
     </script>

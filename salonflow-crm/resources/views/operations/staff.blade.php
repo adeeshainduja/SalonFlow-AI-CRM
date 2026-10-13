@@ -26,7 +26,7 @@
 
     <!-- Staff Cards Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mb-6" id="staff-cards-container">
-        @foreach($staff as $s)
+        @forelse($staff as $s)
             <div class="salon-card p-5 flex flex-col justify-between transition-all hover:shadow-md border border-gray-200" id="staff-card-{{ $s['id'] }}">
                 <div>
                     <!-- Card Top Header -->
@@ -138,7 +138,16 @@
                     @endif
                 </div>
             </div>
-        @endforeach
+        @empty
+            <div class="col-span-full salon-card p-12 text-center border border-gray-200">
+                <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">👥</div>
+                <p class="text-xs font-semibold text-gray-900 mb-1">No employees found. Add your first staff member.</p>
+                <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Register hair stylists, colorists, therapists, and receptionists to assign appointment schedules and commissions.</p>
+                <button type="button" onclick="openNewStaffModal()" class="btn-primary text-xs">
+                    <span>➕</span> Add Staff Member
+                </button>
+            </div>
+        @endforelse
     </div>
 
     <!-- ============================================================== -->
