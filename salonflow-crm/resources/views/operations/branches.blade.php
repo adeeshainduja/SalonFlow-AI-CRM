@@ -86,7 +86,7 @@
 
     <!-- Add Branch Modal -->
     <x-modal id="add-branch-modal" title="Add Salon Location" maxWidth="max-w-md" subtitle="Expand to new branch or boutique studio">
-        <form action="{{ route('branches.store') }}" method="POST" class="space-y-3">
+        <form action="{{ route('operations.branches.store') }}" method="POST" class="space-y-3">
             @csrf
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-1">Branch Name <span class="text-red-500">*</span></label>
