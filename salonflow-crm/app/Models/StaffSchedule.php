@@ -19,6 +19,9 @@ class StaffSchedule extends Model
         'start_time',
         'end_time',
         'is_working',
+        'break_start',
+        'break_end',
+        'break_minutes',
     ];
 
     protected function casts(): array
@@ -26,6 +29,7 @@ class StaffSchedule extends Model
         return [
             'day_of_week' => 'integer',
             'is_working' => 'boolean',
+            'break_minutes' => 'integer',
         ];
     }
 

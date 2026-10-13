@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 
 class Staff extends Model
 {
@@ -15,29 +16,206 @@ class Staff extends Model
 
     protected $table = 'staff';
 
+    protected static ?array $cachedStaffColumns = null;
+
     protected $fillable = [
         'tenant_id',
         'user_id',
+        'stylist_level_id',
         'first_name',
         'last_name',
         'email',
         'phone',
         'job_title',
+        'individual_premium',
         'bio',
         'color_code',
         'is_active',
+        // Extended attributes:
+        'employee_code',
+        'address',
+        'profile_photo',
+        'employment_type',
+        'joining_date',
+        'working_status',
+        'commission_type',
+        'commission_rate',
+        'commission_amount',
     ];
 
     protected function casts(): array
     {
         return [
+            'individual_premium' => 'decimal:2',
             'is_active' => 'boolean',
         ];
     }
 
+    protected function hasTableColumn(string $column): bool
+    {
+        if (static::$cachedStaffColumns === null) {
+            try {
+                static::$cachedStaffColumns = Schema::getColumnListing('staff');
+            } catch (\Throwable $e) {
+                static::$cachedStaffColumns = [];
+            }
+        }
+        return in_array($column, static::$cachedStaffColumns, true);
+    }
+
+    protected function parseBioMetadata(): array
+    {
+        $bio = $this->attributes['bio'] ?? null;
+        if (empty($bio)) {
+            return [];
+        }
+        if (str_starts_with(trim($bio), '{')) {
+            $decoded = json_decode($bio, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        return ['bio_text' => $bio];
+    }
+
+    protected function getMetadata(string $key, mixed $default = null): mixed
+    {
+        if ($this->hasTableColumn($key)) {
+            return $this->attributes[$key] ?? $default;
+        }
+
+        $meta = $this->parseBioMetadata();
+        return $meta[$key] ?? $default;
+    }
+
+    protected function setMetadata(string $key, mixed $value): void
+    {
+        if ($this->hasTableColumn($key)) {
+            $this->attributes[$key] = $value;
+            return;
+        }
+
+        $meta = $this->parseBioMetadata();
+        $meta[$key] = $value;
+        $this->attributes['bio'] = json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
     public function getFullNameAttribute(): string
     {
-        return "{$this->first_name} {$this->last_name}";
+        return trim("{$this->first_name} {$this->last_name}");
+    }
+
+    public function getBioAttribute(): ?string
+    {
+        $meta = $this->parseBioMetadata();
+        return $meta['bio_text'] ?? ($this->attributes['bio'] ?? null);
+    }
+
+    public function setBioAttribute(?string $value): void
+    {
+        if ($this->hasTableColumn('employee_code')) {
+            $this->attributes['bio'] = $value;
+            return;
+        }
+
+        $meta = $this->parseBioMetadata();
+        $meta['bio_text'] = $value;
+        $this->attributes['bio'] = json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    public function getEmployeeCodeAttribute(): ?string
+    {
+        return $this->getMetadata('employee_code', $this->id ? ('EMP-' . str_pad((string)$this->id, 4, '0', STR_PAD_LEFT)) : null);
+    }
+
+    public function setEmployeeCodeAttribute(?string $value): void
+    {
+        $this->setMetadata('employee_code', $value);
+    }
+
+    public function getAddressAttribute(): ?string
+    {
+        return $this->getMetadata('address');
+    }
+
+    public function setAddressAttribute(?string $value): void
+    {
+        $this->setMetadata('address', $value);
+    }
+
+    public function getProfilePhotoAttribute(): ?string
+    {
+        return $this->getMetadata('profile_photo');
+    }
+
+    public function setProfilePhotoAttribute(?string $value): void
+    {
+        $this->setMetadata('profile_photo', $value);
+    }
+
+    public function getEmploymentTypeAttribute(): ?string
+    {
+        return $this->getMetadata('employment_type', 'Full-Time');
+    }
+
+    public function setEmploymentTypeAttribute(?string $value): void
+    {
+        $this->setMetadata('employment_type', $value);
+    }
+
+    public function getJoiningDateAttribute(): ?string
+    {
+        return $this->getMetadata('joining_date', $this->created_at?->format('Y-m-d'));
+    }
+
+    public function setJoiningDateAttribute(?string $value): void
+    {
+        $this->setMetadata('joining_date', $value);
+    }
+
+    public function getWorkingStatusAttribute(): ?string
+    {
+        return $this->getMetadata('working_status', $this->is_active ? 'Active' : 'Inactive');
+    }
+
+    public function setWorkingStatusAttribute(?string $value): void
+    {
+        $this->setMetadata('working_status', $value);
+    }
+
+    public function getCommissionTypeAttribute(): string
+    {
+        return $this->getMetadata('commission_type', 'percentage');
+    }
+
+    public function setCommissionTypeAttribute(?string $value): void
+    {
+        $this->setMetadata('commission_type', $value ?? 'percentage');
+    }
+
+    public function getCommissionRateAttribute(): float
+    {
+        return (float) $this->getMetadata('commission_rate', 30.00);
+    }
+
+    public function setCommissionRateAttribute(mixed $value): void
+    {
+        $this->setMetadata('commission_rate', (float) $value);
+    }
+
+    public function getCommissionAmountAttribute(): float
+    {
+        return (float) $this->getMetadata('commission_amount', 0.00);
+    }
+
+    public function setCommissionAmountAttribute(mixed $value): void
+    {
+        $this->setMetadata('commission_amount', (float) $value);
+    }
+
+    public function stylistLevel(): BelongsTo
+    {
+        return $this->belongsTo(StylistLevel::class, 'stylist_level_id');
     }
 
     public function user(): BelongsTo
@@ -52,11 +230,22 @@ class Staff extends Model
             ->withTimestamps();
     }
 
+    public function primaryBranch(): ?Branch
+    {
+        return $this->branches()->wherePivot('is_primary', true)->first()
+            ?: $this->branches()->first();
+    }
+
     public function services(): BelongsToMany
     {
         return $this->belongsToMany(Service::class, 'staff_services')
             ->withPivot(['custom_duration_minutes', 'custom_price'])
             ->withTimestamps();
+    }
+
+    public function priceRules(): HasMany
+    {
+        return $this->hasMany(ServicePriceRule::class, 'staff_id');
     }
 
     public function schedules(): HasMany
