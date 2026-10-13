@@ -128,7 +128,11 @@ class SuperAdminController extends Controller
      */
     public function createCompany()
     {
-        return view('super-admin.companies.create');
+        $provincesAndDistricts = \App\Services\SriLankanLocalizationService::PROVINCES_AND_DISTRICTS;
+        $provinces = \App\Services\SriLankanLocalizationService::getProvinces();
+        $allDistricts = \App\Services\SriLankanLocalizationService::getAllDistricts();
+
+        return view('super-admin.companies.create', compact('provincesAndDistricts', 'provinces', 'allDistricts'));
     }
 
     /**
@@ -142,16 +146,57 @@ class SuperAdminController extends Controller
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:500'],
-            'country' => ['required', 'string', 'max:10'],
-            'currency' => ['required', 'string', 'max:10'],
-            'timezone' => ['required', 'string', 'max:50'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'district' => ['nullable', 'string', 'max:100'],
+            'province' => ['nullable', 'string', 'max:100'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
+            // Country, Currency, Timezone - Enforced Sri Lankan Standards
+            'country' => ['nullable', 'string', 'max:10'],
+            'currency' => ['nullable', 'string', 'max:10'],
+            'timezone' => ['nullable', 'string', 'max:50'],
+            // Primary Branch details
             'main_branch_name' => ['required', 'string', 'max:255'],
+            'branch_address' => ['nullable', 'string', 'max:500'],
+            'branch_address_line_2' => ['nullable', 'string', 'max:255'],
+            'branch_city' => ['nullable', 'string', 'max:100'],
+            'branch_district' => ['nullable', 'string', 'max:100'],
+            'branch_province' => ['nullable', 'string', 'max:100'],
+            'branch_postal_code' => ['nullable', 'string', 'max:20'],
+            'branch_phone' => ['nullable', 'string', 'max:50'],
+            // Administrator details
             'admin_name' => ['required', 'string', 'max:255'],
             'admin_email' => ['required', 'email', 'max:255'],
             'admin_phone' => ['nullable', 'string', 'max:50'],
             'admin_password' => ['required', 'string', 'min:8', 'confirmed'],
             'admin_status' => ['nullable', 'in:active,inactive'],
         ]);
+
+        // Enforce Sri Lankan standards: never revert to US
+        $validated['country'] = \App\Services\SriLankanLocalizationService::COUNTRY_CODE; // 'LK'
+        $validated['currency'] = \App\Services\SriLankanLocalizationService::CURRENCY_CODE; // 'LKR'
+        $validated['timezone'] = \App\Services\SriLankanLocalizationService::DEFAULT_TIMEZONE; // 'Asia/Colombo'
+
+        // Validate and normalize Sri Lankan telephone numbers if provided
+        if (!empty($validated['phone']) && !\App\Services\SriLankanLocalizationService::isValidPhoneNumber($validated['phone'])) {
+            return back()->withInput()->withErrors([
+                'phone' => 'Please enter a valid Sri Lankan phone number (e.g. 0771234567 or +94771234567).',
+            ]);
+        }
+        $validated['phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['phone'] ?? null);
+
+        if (!empty($validated['branch_phone']) && !\App\Services\SriLankanLocalizationService::isValidPhoneNumber($validated['branch_phone'])) {
+            return back()->withInput()->withErrors([
+                'branch_phone' => 'Please enter a valid Sri Lankan branch contact number (e.g. 0112345678 or +94112345678).',
+            ]);
+        }
+        $validated['branch_phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['branch_phone'] ?? null);
+
+        if (!empty($validated['admin_phone']) && !\App\Services\SriLankanLocalizationService::isValidPhoneNumber($validated['admin_phone'])) {
+            return back()->withInput()->withErrors([
+                'admin_phone' => 'Please enter a valid Sri Lankan mobile number for the Administrator (e.g. 0771234567 or +94771234567).',
+            ]);
+        }
+        $validated['admin_phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['admin_phone'] ?? null);
 
         // Prevent duplicate accounts and never overwrite existing user passwords silently
         if (User::where('email', $validated['admin_email'])->exists()) {
@@ -164,25 +209,40 @@ class SuperAdminController extends Controller
         $adminUser = null;
 
         DB::transaction(function () use ($validated, &$tenant, &$adminUser) {
-            // 1. Create Tenant
+            // 1. Create Tenant with Sri Lankan settings and full registered address
             $tenant = Tenant::create([
                 'name' => $validated['name'],
                 'business_name' => $validated['business_name'],
                 'email' => $validated['email'],
                 'phone' => $validated['phone'] ?? null,
                 'address' => $validated['address'] ?? null,
-                'country' => $validated['country'],
-                'currency' => $validated['currency'],
-                'timezone' => $validated['timezone'],
+                'city' => $validated['city'] ?? null,
+                'district' => $validated['district'] ?? null,
+                'province' => $validated['province'] ?? null,
+                'postal_code' => $validated['postal_code'] ?? null,
+                'country' => 'LK',
+                'currency' => 'LKR',
+                'timezone' => 'Asia/Colombo',
                 'status' => 'active',
             ]);
 
-            // 2. Create Initial Main Branch
+            // 2. Create Initial Main Branch with Sri Lankan branch fields
+            $branchAddress = $validated['branch_address'] ?? $validated['address'] ?? null;
+            $branchCity = $validated['branch_city'] ?? $validated['city'] ?? null;
+            $branchDistrict = $validated['branch_district'] ?? $validated['district'] ?? null;
+            $branchProvince = $validated['branch_province'] ?? $validated['province'] ?? null;
+            $branchPostalCode = $validated['branch_postal_code'] ?? $validated['postal_code'] ?? null;
+
             $branch = Branch::create([
                 'tenant_id' => $tenant->id,
                 'name' => $validated['main_branch_name'],
-                'address' => $validated['address'] ?? null,
-                'phone' => $validated['phone'] ?? null,
+                'address' => $branchAddress,
+                'address_line_2' => $validated['branch_address_line_2'] ?? null,
+                'city' => $branchCity,
+                'district' => $branchDistrict,
+                'province' => $branchProvince,
+                'postal_code' => $branchPostalCode,
+                'phone' => $validated['branch_phone'] ?? $validated['phone'] ?? null,
                 'email' => $validated['email'] ?? null,
                 'is_main_branch' => true,
                 'status' => 'active',
@@ -212,13 +272,12 @@ class SuperAdminController extends Controller
                 ]);
             }
 
-            // 6. Initialize default tenant settings
+            // 6. Initialize default tenant settings tailored for Sri Lankan Salon SaaS
             $defaultSettings = [
                 'business_type' => 'Full Service Luxury Salon & Spa',
-                'tax_rate' => '8.5',
                 'appointment_buffer_minutes' => '15',
                 'cancellation_notice_hours' => '24',
-                'currency_symbol' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
+                'currency_symbol' => 'Rs.',
                 'allow_online_booking' => 'true',
                 'platform_provisioned_at' => now()->toIso8601String(),
             ];
@@ -242,6 +301,9 @@ class SuperAdminController extends Controller
                     'tenant_id' => $tenant->id,
                     'tenant_name' => $tenant->name,
                     'business_name' => $tenant->business_name,
+                    'country' => 'LK',
+                    'currency' => 'LKR',
+                    'timezone' => 'Asia/Colombo',
                     'admin_user_id' => $adminUser->id,
                     'admin_email' => $adminUser->email,
                     'branch_id' => $branch->id,

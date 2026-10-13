@@ -2,7 +2,7 @@
     <x-slot name="title">Create Company - Platform Administration</x-slot>
 
     <!-- Page Header -->
-    <x-page-header title="Create Company" subtitle="Provision new multi-tenant salon, establish primary branch, and invite company administrator" :breadcrumbs="['Companies' => route('super-admin.companies.index'), 'Create Company' => null]">
+    <x-page-header title="Create Company" subtitle="Provision new multi-tenant Sri Lankan salon, establish primary branch, and invite company administrator" :breadcrumbs="['Companies' => route('super-admin.companies.index'), 'Create Company' => null]">
         <x-slot name="actions">
             <a href="{{ route('super-admin.companies.index') }}" class="btn-secondary text-xs">
                 ← Back to Directory
@@ -34,7 +34,7 @@
                         <span class="w-6 h-6 rounded-full bg-navy/10 text-navy text-xs font-bold flex items-center justify-center">1</span>
                         <span>Step 1 — Company Details</span>
                     </h2>
-                    <p class="text-[11px] sm:text-xs text-gray-500 mt-0.5">Core business identity, official contact details, and localization settings</p>
+                    <p class="text-[11px] sm:text-xs text-gray-500 mt-0.5">Core Sri Lankan business identity, official contact coordinates, and registered address</p>
                 </div>
                 <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Required Info</span>
             </div>
@@ -73,83 +73,116 @@
                            name="email"
                            value="{{ old('email') }}"
                            required
-                           placeholder="e.g. concierge@luminarystudio.com"
+                           placeholder="e.g. concierge@luminarystudio.lk"
                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
-                    <span class="text-[11px] text-gray-500 mt-1 block">Primary contact address for platform communications and notifications.</span>
+                    <span class="text-[11px] text-gray-500 mt-1 block">Official company communication inbox. Never auto-filled with Super Admin email.</span>
                 </div>
 
                 <div class="min-w-0">
-                    <label class="block font-semibold text-gray-900 mb-1.5">Phone Number</label>
-                    <input type="text"
-                           name="phone"
-                           value="{{ old('phone') }}"
-                           placeholder="+1 (555) 789-0123"
-                           class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
-                    <span class="text-[11px] text-gray-500 mt-1 block">Main customer service or salon reception line.</span>
+                    <label class="block font-semibold text-gray-900 mb-1.5">Phone Number (Sri Lanka)</label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-mono text-xs">+94</span>
+                        <input type="text"
+                               name="phone"
+                               value="{{ old('phone') }}"
+                               placeholder="11 234 5678 or 077 123 4567"
+                               class="w-full pl-12 pr-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    </div>
+                    <span class="text-[11px] text-gray-500 mt-1 block">Main customer service or salon reception line (+94 or local 0XX format).</span>
                 </div>
 
-                <!-- Row 3: Headquarters Address (Full Width) -->
+                <!-- Row 3: Registered Business Address (Full Width) -->
                 <div class="md:col-span-2 min-w-0">
-                    <label class="block font-semibold text-gray-900 mb-1.5">Headquarters Address</label>
+                    <label class="block font-semibold text-gray-900 mb-1.5">Registered Business Address</label>
                     <input type="text"
                            name="address"
                            value="{{ old('address') }}"
-                           placeholder="e.g. 550 Fifth Avenue, Suite 400, New York, NY"
+                           placeholder="e.g. No. 45, Galle Road, Bambalapitiya"
                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
-                    <span class="text-[11px] text-gray-500 mt-1 block">Physical billing or corporate headquarters address.</span>
+                    <span class="text-[11px] text-gray-500 mt-1 block">Physical registered business address in Sri Lanka.</span>
                 </div>
 
-                <!-- Row 4: Country | Operating Currency -->
+                <!-- Row 4: City | Province | District | Postal Code -->
                 <div class="min-w-0">
-                    <label class="block font-semibold text-gray-900 mb-1.5">Country <span class="text-rose-500">*</span></label>
-                    <select name="country" class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
-                        <option value="US" {{ old('country', 'US') === 'US' ? 'selected' : '' }}>United States (US)</option>
-                        <option value="UK" {{ old('country') === 'UK' ? 'selected' : '' }}>United Kingdom (UK)</option>
-                        <option value="CA" {{ old('country') === 'CA' ? 'selected' : '' }}>Canada (CA)</option>
-                        <option value="AU" {{ old('country') === 'AU' ? 'selected' : '' }}>Australia (AU)</option>
-                        <option value="LK" {{ old('country') === 'LK' ? 'selected' : '' }}>Sri Lanka (LK)</option>
-                        <option value="SG" {{ old('country') === 'SG' ? 'selected' : '' }}>Singapore (SG)</option>
-                        <option value="AE" {{ old('country') === 'AE' ? 'selected' : '' }}>United Arab Emirates (AE)</option>
+                    <label class="block font-semibold text-gray-900 mb-1.5">City / Town</label>
+                    <input type="text"
+                           name="city"
+                           value="{{ old('city') }}"
+                           placeholder="e.g. Colombo 04"
+                           class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block font-semibold text-gray-900 mb-1.5">Province</label>
+                    <select name="province"
+                            id="company-province-select"
+                            onchange="updateDistrictOptions('company-province-select', 'company-district-select')"
+                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <option value="">-- Select Province --</option>
+                        @foreach($provinces as $prov)
+                            <option value="{{ $prov }}" {{ old('province', 'Western') === $prov ? 'selected' : '' }}>{{ $prov }} Province</option>
+                        @endforeach
                     </select>
                 </div>
 
                 <div class="min-w-0">
-                    <label class="block font-semibold text-gray-900 mb-1.5">Operating Currency <span class="text-rose-500">*</span></label>
-                    <select name="currency" class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
-                        <option value="USD" {{ old('currency', 'USD') === 'USD' ? 'selected' : '' }}>USD ($)</option>
-                        <option value="GBP" {{ old('currency') === 'GBP' ? 'selected' : '' }}>GBP (£)</option>
-                        <option value="EUR" {{ old('currency') === 'EUR' ? 'selected' : '' }}>EUR (€)</option>
-                        <option value="AUD" {{ old('currency') === 'AUD' ? 'selected' : '' }}>AUD ($)</option>
-                        <option value="CAD" {{ old('currency') === 'CAD' ? 'selected' : '' }}>CAD ($)</option>
-                        <option value="LKR" {{ old('currency') === 'LKR' ? 'selected' : '' }}>LKR (Rs)</option>
-                        <option value="SGD" {{ old('currency') === 'SGD' ? 'selected' : '' }}>SGD ($)</option>
-                        <option value="AED" {{ old('currency') === 'AED' ? 'selected' : '' }}>AED (AED)</option>
-                    </select>
-                </div>
-
-                <!-- Row 5: Timezone | Initial Status -->
-                <div class="min-w-0">
-                    <label class="block font-semibold text-gray-900 mb-1.5">Timezone <span class="text-rose-500">*</span></label>
-                    <select name="timezone" class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
-                        <option value="America/New_York" {{ old('timezone', 'America/New_York') === 'America/New_York' ? 'selected' : '' }}>America/New_York (EST)</option>
-                        <option value="America/Chicago" {{ old('timezone') === 'America/Chicago' ? 'selected' : '' }}>America/Chicago (CST)</option>
-                        <option value="America/Los_Angeles" {{ old('timezone') === 'America/Los_Angeles' ? 'selected' : '' }}>America/Los_Angeles (PST)</option>
-                        <option value="Europe/London" {{ old('timezone') === 'Europe/London' ? 'selected' : '' }}>Europe/London (GMT)</option>
-                        <option value="Europe/Paris" {{ old('timezone') === 'Europe/Paris' ? 'selected' : '' }}>Europe/Paris (CET)</option>
-                        <option value="Asia/Colombo" {{ old('timezone') === 'Asia/Colombo' ? 'selected' : '' }}>Asia/Colombo (IST)</option>
-                        <option value="Asia/Singapore" {{ old('timezone') === 'Asia/Singapore' ? 'selected' : '' }}>Asia/Singapore (SGT)</option>
-                        <option value="Asia/Dubai" {{ old('timezone') === 'Asia/Dubai' ? 'selected' : '' }}>Asia/Dubai (GST)</option>
-                        <option value="Australia/Sydney" {{ old('timezone') === 'Australia/Sydney' ? 'selected' : '' }}>Australia/Sydney (AEST)</option>
+                    <label class="block font-semibold text-gray-900 mb-1.5">District</label>
+                    <select name="district"
+                            id="company-district-select"
+                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <option value="">-- Select District --</option>
+                        @foreach($allDistricts as $dist)
+                            <option value="{{ $dist }}" {{ old('district', 'Colombo') === $dist ? 'selected' : '' }}>{{ $dist }}</option>
+                        @endforeach
                     </select>
                 </div>
 
                 <div class="min-w-0">
-                    <label class="block font-semibold text-gray-900 mb-1.5">Initial Status</label>
-                    <div class="flex items-center gap-2 px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 text-xs font-medium">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                        <span>Active (Ready for operations)</span>
+                    <label class="block font-semibold text-gray-900 mb-1.5">Postal Code</label>
+                    <input type="text"
+                           name="postal_code"
+                           value="{{ old('postal_code') }}"
+                           placeholder="e.g. 00400"
+                           class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs font-mono">
+                </div>
+
+                <!-- Row 5: Enforced Sri Lankan Standards (Locked to prevent reverting) -->
+                <div class="md:col-span-2 pt-2 border-t border-gray-100">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2">Automated Sri Lankan Regional Configuration</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between">
+                            <div>
+                                <span class="text-[10px] uppercase font-bold text-gray-500 block">Operating Country</span>
+                                <span class="text-xs font-bold text-gray-900 flex items-center gap-1.5 mt-0.5">
+                                    <span>🇱🇰</span> Sri Lanka (LK)
+                                </span>
+                            </div>
+                            <span class="text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded">Standard</span>
+                            <input type="hidden" name="country" value="LK">
+                        </div>
+
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between">
+                            <div>
+                                <span class="text-[10px] uppercase font-bold text-gray-500 block">Operating Currency</span>
+                                <span class="text-xs font-bold text-gray-900 font-mono flex items-center gap-1 mt-0.5">
+                                    LKR (Rs.)
+                                </span>
+                            </div>
+                            <span class="text-[10px] bg-indigo-100 text-indigo-800 font-semibold px-2 py-0.5 rounded">LKR</span>
+                            <input type="hidden" name="currency" value="LKR">
+                        </div>
+
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between">
+                            <div>
+                                <span class="text-[10px] uppercase font-bold text-gray-500 block">Operating Timezone</span>
+                                <span class="text-xs font-bold text-gray-900 font-mono mt-0.5 block">
+                                    Asia/Colombo
+                                </span>
+                            </div>
+                            <span class="text-[10px] bg-blue-100 text-blue-800 font-semibold px-2 py-0.5 rounded">UTC+05:30</span>
+                            <input type="hidden" name="timezone" value="Asia/Colombo">
+                        </div>
                     </div>
-                    <span class="text-[11px] text-gray-500 mt-1 block">New companies are initialized as Active immediately upon creation.</span>
                 </div>
             </div>
         </div>
@@ -162,7 +195,7 @@
                         <span class="w-6 h-6 rounded-full bg-navy/10 text-navy text-xs font-bold flex items-center justify-center">2</span>
                         <span>Step 2 — Primary Branch</span>
                     </h2>
-                    <p class="text-[11px] sm:text-xs text-gray-500 mt-0.5">Initial operating location for appointments, staff, chairs, and POS terminal</p>
+                    <p class="text-[11px] sm:text-xs text-gray-500 mt-0.5">Flagship operating location for appointments, staff, chairs, and POS terminal in Sri Lanka</p>
                 </div>
                 <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Flagship Location</span>
             </div>
@@ -174,10 +207,84 @@
                            name="main_branch_name"
                            value="{{ old('main_branch_name') }}"
                            required
-                           placeholder="e.g. Flagship Studio - Midtown Manhattan"
+                           placeholder="e.g. Flagship Studio - Colombo 03"
                            oninput="document.getElementById('summary-branch-name').innerText = this.value || 'Main Flagship Branch';"
                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
                     <span class="text-[11px] text-gray-500 mt-1 block">Every salon company starts with one default primary branch. Company Admins can add more branches later.</span>
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block font-semibold text-gray-900 mb-1.5">Address Line 1</label>
+                    <input type="text"
+                           name="branch_address"
+                           value="{{ old('branch_address') }}"
+                           placeholder="e.g. No. 45, Galle Road"
+                           class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block font-semibold text-gray-900 mb-1.5">Address Line 2 (Optional)</label>
+                    <input type="text"
+                           name="branch_address_line_2"
+                           value="{{ old('branch_address_line_2') }}"
+                           placeholder="e.g. 2nd Floor, West Wing"
+                           class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block font-semibold text-gray-900 mb-1.5">City / Town</label>
+                    <input type="text"
+                           name="branch_city"
+                           value="{{ old('branch_city') }}"
+                           placeholder="e.g. Kollupitiya, Colombo 03"
+                           class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block font-semibold text-gray-900 mb-1.5">Branch Province</label>
+                    <select name="branch_province"
+                            id="branch-province-select"
+                            onchange="updateDistrictOptions('branch-province-select', 'branch-district-select')"
+                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <option value="">-- Select Province --</option>
+                        @foreach($provinces as $prov)
+                            <option value="{{ $prov }}" {{ old('branch_province', 'Western') === $prov ? 'selected' : '' }}>{{ $prov }} Province</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block font-semibold text-gray-900 mb-1.5">Branch District</label>
+                    <select name="branch_district"
+                            id="branch-district-select"
+                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                        <option value="">-- Select District --</option>
+                        @foreach($allDistricts as $dist)
+                            <option value="{{ $dist }}" {{ old('branch_district', 'Colombo') === $dist ? 'selected' : '' }}>{{ $dist }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block font-semibold text-gray-900 mb-1.5">Branch Postal Code</label>
+                    <input type="text"
+                           name="branch_postal_code"
+                           value="{{ old('branch_postal_code') }}"
+                           placeholder="e.g. 00300"
+                           class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs font-mono">
+                </div>
+
+                <div class="min-w-0 md:col-span-2">
+                    <label class="block font-semibold text-gray-900 mb-1.5">Branch Contact Number</label>
+                    <div class="relative max-w-md">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-mono text-xs">+94</span>
+                        <input type="text"
+                               name="branch_phone"
+                               value="{{ old('branch_phone') }}"
+                               placeholder="11 234 5678 or 077 123 4567"
+                               class="w-full pl-12 pr-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    </div>
+                    <span class="text-[11px] text-gray-500 mt-1 block">Dedicated contact telephone for this branch reception.</span>
                 </div>
             </div>
         </div>
@@ -204,7 +311,7 @@
                            name="admin_name"
                            value="{{ old('admin_name') }}"
                            required
-                           placeholder="e.g. Jessica Sterling"
+                           placeholder="e.g. Nishani Perera"
                            oninput="document.getElementById('summary-admin-name').innerText = this.value || 'Pending entry...';"
                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
                     <span class="text-[11px] text-gray-500 mt-1 block">Full legal name of the salon owner or general manager.</span>
@@ -217,7 +324,7 @@
                            name="admin_email"
                            value="{{ old('admin_email') }}"
                            required
-                           placeholder="e.g. jessica@luminarystudio.com"
+                           placeholder="e.g. nishani@luminarystudio.lk"
                            oninput="document.getElementById('summary-admin-email').innerText = this.value || 'Pending entry...';"
                            class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
                     <span class="text-[11px] text-gray-500 mt-1 block">Used for immediate login at /login.</span>
@@ -225,13 +332,16 @@
 
                 <!-- Row 2: Phone | Role -->
                 <div class="min-w-0">
-                    <label class="block font-semibold text-gray-900 mb-1.5">Administrator Phone</label>
-                    <input type="text"
-                           name="admin_phone"
-                           value="{{ old('admin_phone') }}"
-                           placeholder="+1 (555) 789-0124"
-                           class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
-                    <span class="text-[11px] text-gray-500 mt-1 block">Direct mobile or emergency contact line.</span>
+                    <label class="block font-semibold text-gray-900 mb-1.5">Administrator Mobile Number</label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-mono text-xs">+94</span>
+                        <input type="text"
+                               name="admin_phone"
+                               value="{{ old('admin_phone') }}"
+                               placeholder="77 123 4567 or 077 123 4567"
+                               class="w-full pl-12 pr-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                    </div>
+                    <span class="text-[11px] text-gray-500 mt-1 block">Direct Sri Lankan mobile line (+94 or 07X mobile format).</span>
                 </div>
 
                 <div class="min-w-0">
@@ -245,7 +355,7 @@
                     <span class="text-[11px] text-gray-500 mt-1 block">Grants full management rights over this company's branches, staff, catalog, and finance.</span>
                 </div>
 
-                <!-- Row 3: Password | Confirm Password (ALIGNED SIDE-BY-SIDE) -->
+                <!-- Row 3: Password | Confirm Password -->
                 <div class="min-w-0">
                     <label class="block font-semibold text-gray-900 mb-1.5">Account Password <span class="text-rose-500">*</span></label>
                     <div class="relative">
@@ -263,20 +373,20 @@
                             Show
                         </button>
                     </div>
-                    <span class="text-[11px] text-gray-500 mt-1 block">Must be at least 8 characters. Hashed using Bcrypt.</span>
+                    <span class="text-[11px] text-gray-500 mt-1 block">Must be at least 8 characters. Hashed using Laravel Bcrypt.</span>
                 </div>
 
                 <div class="min-w-0">
                     <label class="block font-semibold text-gray-900 mb-1.5">Confirm Password <span class="text-rose-500">*</span></label>
                     <div class="relative">
                         <input type="password"
-                               id="admin_password_confirmation"
-                               name="admin_password_confirmation"
-                               required
-                               minlength="8"
-                               placeholder="Re-type password"
-                               oninput="checkPasswordMatch();"
-                               class="w-full pr-12 px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
+                                id="admin_password_confirmation"
+                                name="admin_password_confirmation"
+                                required
+                                minlength="8"
+                                placeholder="Re-type password"
+                                oninput="checkPasswordMatch();"
+                                class="w-full pr-12 px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy text-xs">
                         <button type="button"
                                 onclick="togglePasswordVisibility('admin_password_confirmation', this)"
                                 class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-navy text-xs font-semibold focus:outline-none cursor-pointer">
@@ -296,7 +406,7 @@
                         <span class="w-6 h-6 rounded-full bg-navy/10 text-navy text-xs font-bold flex items-center justify-center">4</span>
                         <span>Step 4 — Review & Create</span>
                     </h2>
-                    <p class="text-[11px] sm:text-xs text-gray-500 mt-0.5">Verify company and administrator configuration before committing</p>
+                    <p class="text-[11px] sm:text-xs text-gray-500 mt-0.5">Verify Sri Lankan regional settings and administrator credentials before committing</p>
                 </div>
                 <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Final Verification</span>
             </div>
@@ -305,7 +415,7 @@
             <div class="p-4 sm:p-5 mb-5 bg-gray-50 border border-gray-200 rounded-xl text-xs space-y-4 w-full">
                 <div class="font-bold text-gray-900 flex items-center gap-2 pb-2.5 border-b border-gray-200">
                     <x-icon name="sparkles" class="w-4 h-4 text-navy shrink-0" />
-                    <span>Provisioning Review Summary</span>
+                    <span>Sri Lankan Provisioning Summary</span>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                     <div class="p-3.5 bg-white border border-gray-200 rounded-lg space-y-1.5 shadow-2xs min-w-0">
@@ -313,11 +423,14 @@
                         <div class="font-bold text-gray-900 text-sm truncate" id="summary-company-name">Pending entry...</div>
                         <div class="font-mono text-gray-500 text-[11px] truncate" id="summary-company-slug">slug: pending</div>
                         <div class="text-gray-600 text-[11px] truncate" id="summary-company-email">email: pending</div>
+                        <div class="text-[11px] font-semibold text-emerald-700 flex items-center gap-1 mt-1">
+                            <span>🇱🇰 Sri Lanka (LK) • LKR (Rs.)</span>
+                        </div>
                     </div>
                     <div class="p-3.5 bg-white border border-gray-200 rounded-lg space-y-1.5 shadow-2xs min-w-0">
                         <span class="text-gray-400 uppercase font-bold text-[10px] tracking-wider block">2. Primary Branch</span>
                         <div class="font-bold text-gray-900 text-sm truncate" id="summary-branch-name">Main Flagship Branch</div>
-                        <div class="text-gray-500 text-[11px]">Flagship Operating Location</div>
+                        <div class="text-gray-500 text-[11px]">Timezone: Asia/Colombo</div>
                         <div class="text-emerald-700 font-semibold text-[11px] flex items-center gap-1">
                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Initial Status: Active
                         </div>
@@ -338,7 +451,7 @@
                     <span>✓</span> Instant Authentication Ready:
                 </div>
                 <p class="text-[11px] text-emerald-800 leading-relaxed">
-                    Once created, the Company Administrator can log in directly at <code class="font-mono bg-white px-1.5 py-0.5 rounded border border-emerald-200 text-emerald-900">/login</code> using the email and password entered above. No mandatory email verification or invite link required.
+                    Once created, the Company Administrator can log in directly at <code class="font-mono bg-white px-1.5 py-0.5 rounded border border-emerald-200 text-emerald-900">/login</code> using the email and password entered above. All finances, appointments, and staff will default to Sri Lankan standards (LKR, Asia/Colombo, +94).
                 </p>
             </div>
 
@@ -355,6 +468,38 @@
     </form>
 
     <script>
+        const PROVINCES_MAP = @json($provincesAndDistricts);
+
+        function updateDistrictOptions(provinceSelectId, districtSelectId) {
+            const provSelect = document.getElementById(provinceSelectId);
+            const distSelect = document.getElementById(districtSelectId);
+            if (!provSelect || !distSelect) return;
+
+            const selectedProv = provSelect.value;
+            const currentDist = distSelect.value;
+
+            distSelect.innerHTML = '<option value="">-- Select District --</option>';
+
+            if (selectedProv && PROVINCES_MAP[selectedProv]) {
+                PROVINCES_MAP[selectedProv].forEach(dist => {
+                    const opt = document.createElement('option');
+                    opt.value = dist;
+                    opt.innerText = dist;
+                    if (dist === currentDist) opt.selected = true;
+                    distSelect.appendChild(opt);
+                });
+            } else {
+                // If no province selected, show all districts
+                Object.values(PROVINCES_MAP).flat().sort().forEach(dist => {
+                    const opt = document.createElement('option');
+                    opt.value = dist;
+                    opt.innerText = dist;
+                    if (dist === currentDist) opt.selected = true;
+                    distSelect.appendChild(opt);
+                });
+            }
+        }
+
         function togglePasswordVisibility(inputId, btn) {
             const input = document.getElementById(inputId);
             if (input.type === 'password') {
