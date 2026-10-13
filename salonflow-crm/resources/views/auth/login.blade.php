@@ -26,7 +26,7 @@
         <div class="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 sm:p-8">
             <div class="mb-5">
                 <h2 class="text-lg font-bold text-gray-900">Sign in to your account</h2>
-                <p class="text-xs text-gray-500 mt-0.5">Enter your credentials or choose a pre-configured demo account below</p>
+                <p class="text-xs text-gray-500 mt-0.5">Enter your email and password to access your platform or salon workspace</p>
             </div>
 
             @if(session('status'))
@@ -49,16 +49,18 @@
                 @csrf
 
                 <div>
-                    <label class="block font-medium text-gray-700 mb-1">Email Address</label>
-                    <input type="email" id="email" name="email" value="{{ old('email', 'superadmin@salonflow.internal') }}" required autofocus
+                    <label class="block font-medium text-gray-700 mb-1" for="email">Email Address</label>
+                    <input type="email" id="email" name="email" value="{{ old('email') }}" required autofocus
+                           placeholder="name@salon.com"
                            class="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#161E54] focus:border-transparent text-sm">
                 </div>
 
                 <div>
                     <div class="flex items-center justify-between mb-1">
-                        <label class="block font-medium text-gray-700">Password</label>
+                        <label class="block font-medium text-gray-700" for="password">Password</label>
                     </div>
-                    <input type="password" id="password" name="password" value="AdminSecurePass!2026" required
+                    <input type="password" id="password" name="password" required
+                           placeholder="••••••••••••"
                            class="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#161E54] focus:border-transparent text-sm">
                 </div>
 
@@ -75,47 +77,10 @@
                     Sign In
                 </button>
             </form>
-
-            <!-- Demo Quick-Fill Section -->
-            <div class="mt-6 pt-5 border-t border-gray-100">
-                <span class="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2 text-center">
-                    Quick-Fill Test Accounts
-                </span>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                    <button type="button"
-                            onclick="document.getElementById('email').value='superadmin@salonflow.internal'; document.getElementById('password').value='AdminSecurePass!2026';"
-                            class="p-2.5 rounded-lg border border-amber-200 bg-amber-50/60 hover:bg-amber-100/80 text-left transition-colors">
-                        <div class="font-bold text-amber-900 flex items-center gap-1">⚡ Super Admin</div>
-                        <div class="text-[10px] text-amber-700">Platform Control</div>
-                    </button>
-
-                    <button type="button"
-                            onclick="document.getElementById('email').value='owner@salonalpha.fake'; document.getElementById('password').value='SecretPass123!';"
-                            class="p-2.5 rounded-lg border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100/80 text-left transition-colors">
-                        <div class="font-bold text-indigo-900 flex items-center gap-1">👑 Salon Alpha Admin</div>
-                        <div class="text-[10px] text-indigo-700">Company Owner</div>
-                    </button>
-
-                    <button type="button"
-                            onclick="document.getElementById('email').value='owner@salonbeta.fake'; document.getElementById('password').value='SecretPass123!';"
-                            class="p-2.5 rounded-lg border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/80 text-left transition-colors">
-                        <div class="font-bold text-emerald-900 flex items-center gap-1">🌿 Salon Beta Admin</div>
-                        <div class="text-[10px] text-emerald-700">Company Owner</div>
-                    </button>
-
-                    <button type="button"
-                            onclick="document.getElementById('email').value='stylist@salonalpha.fake'; document.getElementById('password').value='SecretPass123!';"
-                            class="p-2.5 rounded-lg border border-purple-200 bg-purple-50/60 hover:bg-purple-100/80 text-left transition-colors">
-                        <div class="font-bold text-purple-900 flex items-center gap-1">✂️ Stylist User</div>
-                        <div class="text-[10px] text-purple-700">Branch Restricted</div>
-                    </button>
-                </div>
-            </div>
         </div>
 
-        <div class="text-center mt-4 text-xs text-gray-400">
-            <a href="{{ route('dashboard') }}" class="hover:text-gray-600">← Continue in Guest Demo Mode</a>
+        <div class="text-center mt-6 text-xs text-gray-400">
+            <span>SalonFlow AI CRM SaaS • Multi-Tenant Platform</span>
         </div>
     </div>
 </body>

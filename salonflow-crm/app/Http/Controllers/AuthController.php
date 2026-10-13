@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
@@ -19,9 +21,6 @@ class AuthController extends Controller
     public function showLogin()
     {
         if (Auth::check()) {
-            if (Auth::user()->isSuperAdmin()) {
-                return redirect()->route('super-admin.dashboard');
-            }
             return redirect()->route('dashboard');
         }
 
@@ -29,7 +28,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Process authentication request.
+     * Process authentication request with rate limiting.
      */
     public function login(Request $request)
     {
@@ -38,7 +37,18 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        $throttleKey = Str::transliterate(Str::lower($credentials['email']) . '|' . $request->ip());
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            return back()->withErrors([
+                'email' => "Too many login attempts. Please try again in {$seconds} seconds.",
+            ])->onlyInput('email');
+        }
+
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            RateLimiter::clear($throttleKey);
+
             $user = Auth::user();
 
             if ($user->status !== 'active') {
@@ -73,16 +83,43 @@ class AuthController extends Controller
                 userId: $user->id
             );
 
-            if ($user->isSuperAdmin()) {
-                return redirect()->intended(route('super-admin.dashboard'));
-            }
-
             return redirect()->intended(route('dashboard'));
         }
+
+        RateLimiter::hit($throttleKey, 60);
 
         return back()->withErrors([
             'email' => 'The provided credentials do not match our records.',
         ])->onlyInput('email');
+    }
+
+    /**
+     * Change user password.
+     */
+    public function changePassword(Request $request)
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'confirmed', Password::min(8)],
+        ]);
+
+        $user = Auth::user();
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+            'must_change_password' => false,
+        ])->save();
+
+        AuditService::log(
+            action: 'password_changed',
+            entityType: 'User',
+            entityId: $user->id,
+            oldValues: null,
+            newValues: ['changed_at' => now()->toIso8601String()],
+            tenantId: TenantContext::getTenantId(),
+            userId: $user->id
+        );
+
+        return back()->with('success', 'Your password has been changed successfully.');
     }
 
     /**
