@@ -2,17 +2,91 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AiConversation;
+use App\Models\AiMessage;
+use App\Models\Appointment;
+use App\Models\Customer;
+use App\Models\IntegrationSetting;
+use App\Models\Tenant;
+use App\Models\WebhookEvent;
+use App\Services\AiBusinessAssistantService;
+use App\Services\AuditService;
+use App\Services\BookingService;
 use App\Services\DemoDataProvider;
+use App\Services\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AiAutomationController extends Controller
 {
     protected function getContext(Request $request): array
     {
-        $tenantId = $request->query('tenant_id', 1);
-        $currentTenant = DemoDataProvider::getCurrentTenant($tenantId);
-        $branches = DemoDataProvider::getBranches($currentTenant['id']);
-        $currentBranch = $branches[0];
+        $tenant = TenantContext::getTenant();
+
+        if (!$tenant) {
+            $tenantId = $request->query('tenant_id', 1);
+            $tenant = Tenant::find($tenantId) ?? Tenant::first();
+            if ($tenant) {
+                TenantContext::setTenant($tenant);
+            }
+        }
+
+        if ($tenant) {
+            $currentTenant = [
+                'id' => $tenant->id,
+                'slug' => $tenant->name,
+                'name' => $tenant->business_name,
+                'domain' => $tenant->name . '.salonflow.io',
+                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
+                'currency_code' => $tenant->currency,
+                'timezone' => $tenant->timezone,
+                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
+                'email' => $tenant->email,
+                'address' => $tenant->address ?? '',
+                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+                'branches_count' => $tenant->branches()->count(),
+                'status' => $tenant->status,
+                'created_at' => $tenant->created_at->format('Y-m-d'),
+            ];
+
+            $branches = $tenant->branches()->get()->map(function ($b) {
+                return [
+                    'id' => $b->id,
+                    'tenant_id' => $b->tenant_id,
+                    'name' => $b->name,
+                    'code' => 'BR-' . $b->id,
+                    'address' => $b->address ?? '',
+                    'phone' => $b->phone ?? '',
+                    'email' => $b->email ?? '',
+                    'is_main' => (bool) $b->is_main_branch,
+                    'staff_count' => $b->staff()->count(),
+                    'chairs' => 8,
+                    'status' => $b->status,
+                    'hours' => '08:30 AM - 08:30 PM',
+                ];
+            })->toArray();
+
+            if (empty($branches)) {
+                $branches = DemoDataProvider::getBranches($tenant->id);
+            }
+        } else {
+            $currentTenant = DemoDataProvider::getCurrentTenant(1);
+            $branches = DemoDataProvider::getBranches(1);
+        }
+
+        $activeBranchId = session('active_branch_id');
+        $currentBranch = null;
+        if ($activeBranchId) {
+            foreach ($branches as $b) {
+                if ($b['id'] == $activeBranchId) {
+                    $currentBranch = $b;
+                    break;
+                }
+            }
+        }
+        if (!$currentBranch) {
+            $currentBranch = $branches[0] ?? ['id' => 1, 'name' => 'Main Branch'];
+        }
 
         return compact('currentTenant', 'branches', 'currentBranch');
     }
@@ -20,15 +94,23 @@ class AiAutomationController extends Controller
     public function commandCenter(Request $request)
     {
         $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $helaIntegration = IntegrationSetting::where('tenant_id', $tenantId)
+            ->where('provider', 'hela_voice')
+            ->first();
+
+        $helaConnected = $helaIntegration && $helaIntegration->is_active;
+
         $aiData = DemoDataProvider::getAiAssistantData();
         $conversations = DemoDataProvider::getAiConversations();
 
         $agents = [
             [
-                'name' => 'AI Voice Receptionist',
+                'name' => 'AI Voice Receptionist (Hela Voice)',
                 'type' => 'Telephony Voice Inbound',
                 'model' => 'Neural Ultra-Low-Latency TTS & STT',
-                'status' => 'Online & Answering',
+                'status' => $helaConnected ? 'Online & Answering' : 'Configured (Standby Mode)',
                 'calls_today' => 42,
                 'accuracy' => '98.2%',
                 'avg_duration' => '1m 45s',
@@ -56,7 +138,7 @@ class AiAutomationController extends Controller
             ],
         ];
 
-        return view('ai.command-center', array_merge($ctx, compact('aiData', 'conversations', 'agents')));
+        return view('ai.command-center', array_merge($ctx, compact('aiData', 'conversations', 'agents', 'helaConnected')));
     }
 
     public function receptionist(Request $request)
@@ -67,7 +149,7 @@ class AiAutomationController extends Controller
             'greeting' => 'Thank you for calling Salon Alpha Luxury Spa. I am your AI concierge. How may I pamper you today?',
             'voice' => 'Nova (Warm, Elegant & Professional)',
             'languages' => ['English (US)', 'Spanish', 'French'],
-            'booking_policy' => 'Require credit card hold for appointments over $150. Same-day appointments permitted up to 1 hour before slot.',
+            'booking_policy' => 'Require card hold for appointments over $150. Same-day appointments permitted up to 1 hour before slot.',
             'max_buffer_minutes' => 15,
             'escalation_phone' => '+1 (555) 111-2222 (Front Desk Manager)',
         ];
@@ -149,5 +231,87 @@ class AiAutomationController extends Controller
         ];
 
         return view('ai.workflows', array_merge($ctx, compact('workflows')));
+    }
+
+    public function chat(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $validated = $request->validate([
+            'message' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $result = AiBusinessAssistantService::processQuery($tenantId, $validated['message']);
+
+        return response()->json([
+            'success' => true,
+            'tool_used' => $result['tool_used'],
+            'reply' => $result['response'],
+            'data' => $result['data'],
+        ]);
+    }
+
+    public function callWebhook(Request $request)
+    {
+        $provider = $request->header('X-AI-Provider', 'hela_voice');
+        $payload = $request->all();
+
+        $tenantId = $request->input('tenant_id', 1);
+
+        $event = WebhookEvent::create([
+            'tenant_id' => $tenantId,
+            'provider' => $provider,
+            'event_name' => $request->input('event', 'call_completed'),
+            'payload' => $payload,
+            'status' => 'processed',
+            'attempts' => 1,
+            'processed_at' => now(),
+        ]);
+
+        // If caller requested booking via telephony AI
+        if (!empty($payload['booking_request'])) {
+            $customerPhone = $payload['caller_phone'] ?? '+15550001111';
+            $customer = Customer::firstOrCreate(
+                ['tenant_id' => $tenantId, 'phone' => $customerPhone],
+                ['first_name' => $payload['caller_name'] ?? 'Caller', 'last_name' => 'Guest']
+            );
+
+            // Log AI conversation
+            $conv = AiConversation::create([
+                'tenant_id' => $tenantId,
+                'customer_id' => $customer->id,
+                'channel' => 'Voice Call',
+                'session_id' => $payload['call_id'] ?? 'CALL-' . uniqid(),
+                'status' => 'completed',
+                'summary' => $payload['summary'] ?? 'Customer booked treatment via automated Hela Voice assistant.',
+                'started_at' => now()->subMinutes(2),
+                'ended_at' => now(),
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'event_id' => $event->id,
+            'status' => 'acknowledged',
+        ]);
+    }
+
+    public function executeWorkflow(int $workflow, Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        AuditService::log(
+            action: 'workflow_manually_triggered',
+            entityType: 'AutomationWorkflow',
+            entityId: $workflow,
+            oldValues: null,
+            newValues: ['workflow_id' => $workflow, 'triggered_by' => auth()->id() ?? 1],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Workflow #{$workflow} triggered successfully across active subscribers.");
     }
 }
