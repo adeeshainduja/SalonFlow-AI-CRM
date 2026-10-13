@@ -53,48 +53,42 @@ class PosController extends Controller
     public function index(Request $request)
     {
         $tenant = $this->getActiveTenant($request);
-        $tenantId = $tenant ? $tenant->id : 1;
-
-        if ($tenant) {
-            $currentTenant = [
-                'id' => $tenant->id,
-                'slug' => $tenant->name,
-                'name' => $tenant->business_name,
-                'domain' => $tenant->name . '.salonflow.io',
-                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-                'currency_code' => $tenant->currency ?: 'USD',
-                'timezone' => $tenant->timezone,
-                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
-                'email' => $tenant->email,
-                'address' => $tenant->address ?? '',
-                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-                'status' => $tenant->status,
-            ];
-
-            $branches = $tenant->branches()->get()->map(function ($b) {
-                return [
-                    'id' => $b->id,
-                    'tenant_id' => $b->tenant_id,
-                    'name' => $b->name,
-                    'code' => 'BR-' . $b->id,
-                    'address' => $b->address ?? '',
-                    'phone' => $b->phone ?? '',
-                    'email' => $b->email ?? '',
-                    'is_main' => (bool) $b->is_main_branch,
-                    'status' => $b->status,
-                ];
-            })->toArray();
-
-            if (empty($branches)) {
-                $branches = DemoDataProvider::getBranches($tenant->id);
-            }
-        } else {
-            $currentTenant = DemoDataProvider::getCurrentTenant(1);
-            $branches = DemoDataProvider::getBranches(1);
+        if (!$tenant) {
+            abort(403, 'No active company found for POS checkout.');
         }
+        $tenantId = $tenant->id;
 
-        $activeBranchId = session('active_branch_id', $branches[0]['id'] ?? 1);
-        $currentBranch = collect($branches)->firstWhere('id', $activeBranchId) ?: ($branches[0] ?? ['id' => 1, 'name' => 'Main Location']);
+        $currentTenant = [
+            'id' => $tenant->id,
+            'slug' => $tenant->name,
+            'name' => $tenant->business_name,
+            'domain' => $tenant->name . '.salonflow.io',
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
+            'currency_code' => $tenant->currency ?: 'USD',
+            'timezone' => $tenant->timezone,
+            'phone' => $tenant->phone ?? '',
+            'email' => $tenant->email,
+            'address' => $tenant->address ?? '',
+            'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+            'status' => $tenant->status,
+        ];
+
+        $branches = $tenant->branches()->get()->map(function ($b) {
+            return [
+                'id' => $b->id,
+                'tenant_id' => $b->tenant_id,
+                'name' => $b->name,
+                'code' => 'BR-' . $b->id,
+                'address' => $b->address ?? '',
+                'phone' => $b->phone ?? '',
+                'email' => $b->email ?? '',
+                'is_main' => (bool) $b->is_main_branch,
+                'status' => $b->status,
+            ];
+        })->toArray();
+
+        $activeBranchId = session('active_branch_id', $branches[0]['id'] ?? null);
+        $currentBranch = collect($branches)->firstWhere('id', $activeBranchId) ?: ($branches[0] ?? null);
 
         // 1. Services with Categories and Methods
         $dbServices = Service::withoutGlobalScopes()
@@ -103,50 +97,45 @@ class PosController extends Controller
             ->with(['category', 'methods', 'optionGroups.values'])
             ->get();
 
-        if ($dbServices->isNotEmpty()) {
-            $services = $dbServices->map(function ($s) {
-                return [
-                    'id' => $s->id,
-                    'name' => $s->name,
-                    'category' => $s->category?->name ?? 'General Services',
-                    'price' => (float) $s->price,
-                    'duration' => $s->duration_minutes,
-                    'methods_count' => $s->methods->count(),
-                    'options_count' => $s->optionGroups->count(),
-                    'is_configurable' => $s->methods->isNotEmpty() || $s->optionGroups->isNotEmpty(),
-                    'description' => $s->description,
-                ];
-            })->toArray();
-        } else {
-            $services = DemoDataProvider::getServices();
-        }
+        $services = $dbServices->map(function ($s) {
+            return [
+                'id' => $s->id,
+                'name' => $s->name,
+                'category' => $s->category?->name ?? 'General Services',
+                'price' => (float) $s->price,
+                'duration' => $s->duration_minutes,
+                'methods_count' => $s->methods->count(),
+                'options_count' => $s->optionGroups->count(),
+                'is_configurable' => $s->methods->isNotEmpty() || $s->optionGroups->isNotEmpty(),
+                'description' => $s->description,
+            ];
+        })->toArray();
 
         // 2. Retail Products with Branch Stock
-        $dbProducts = Product::withoutGlobalScopes()
+        $dbProductsQuery = Product::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->where('is_active', true)
-            ->with(['category', 'branchStock' => function ($q) use ($currentBranch) {
-                $q->where('branch_id', $currentBranch['id']);
-            }])
-            ->get();
+            ->with(['category']);
 
-        if ($dbProducts->isNotEmpty()) {
-            $products = $dbProducts->map(function ($p) {
-                $stock = $p->branchStock->first()?->current_stock ?? 15;
-                return [
-                    'id' => $p->id,
-                    'name' => $p->name,
-                    'category' => $p->category?->name ?? 'Retail Products',
-                    'sku' => $p->sku ?: 'SKU-' . $p->id,
-                    'retail_price' => (float) $p->unit_price,
-                    'stock' => $stock,
-                    'image_url' => $p->image_url,
-                    'description' => $p->clean_description,
-                ];
-            })->toArray();
-        } else {
-            $products = DemoDataProvider::getProducts();
+        if ($currentBranch) {
+            $dbProductsQuery->with(['branchStock' => function ($q) use ($currentBranch) {
+                $q->where('branch_id', $currentBranch['id']);
+            }]);
         }
+
+        $products = $dbProductsQuery->get()->map(function ($p) {
+            $stock = $p->branchStock?->first()?->current_stock ?? 0;
+            return [
+                'id' => $p->id,
+                'name' => $p->name,
+                'category' => $p->category?->name ?? 'Retail Products',
+                'sku' => $p->sku ?: 'SKU-' . $p->id,
+                'retail_price' => (float) $p->unit_price,
+                'stock' => $stock,
+                'image_url' => $p->image_url,
+                'description' => $p->clean_description,
+            ];
+        })->toArray();
 
         // 3. Packages (Bundles & Prepaid)
         $dbPackages = Package::withoutGlobalScopes()
@@ -201,7 +190,7 @@ class PosController extends Controller
                 ];
             })->toArray();
         } else {
-            $staff = DemoDataProvider::getStaff($tenantId);
+            $staff = [];
         }
 
         // 5. Customers
@@ -219,11 +208,11 @@ class PosController extends Controller
                     'phone' => $c->phone ?: 'No phone',
                     'email' => $c->email ?: '',
                     'membership' => 'Classic Client',
-                    'loyalty_points' => 100,
+                    'loyalty_points' => (int) ($c->loyalty_points ?? 0),
                 ];
             })->toArray();
         } else {
-            $customers = DemoDataProvider::getCustomers();
+            $customers = [];
         }
 
         // Stylist Levels for administration / reference
