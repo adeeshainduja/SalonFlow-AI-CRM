@@ -14,6 +14,23 @@ class TenantContext
         static::$currentTenant = $tenant;
     }
 
+    public static function set(?Tenant $tenant): void
+    {
+        static::setTenant($tenant);
+    }
+
+    public static function runInTenantContext(Tenant $tenant, callable $callback): mixed
+    {
+        $previous = static::$currentTenant;
+        static::setTenant($tenant);
+
+        try {
+            return $callback();
+        } finally {
+            static::setTenant($previous);
+        }
+    }
+
     public static function setTenantId(?int $tenantId): void
     {
         if ($tenantId === null) {
