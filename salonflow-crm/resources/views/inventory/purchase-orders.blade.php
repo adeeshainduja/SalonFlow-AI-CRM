@@ -89,7 +89,7 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-gray-900 text-xs">
-                                ${{ number_format($po['total_cost'], 2) }}
+                                @currency($po['total_cost'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-gray-500 text-[11px]">
                                 {{ $po['ordered_date'] }}
@@ -200,7 +200,7 @@
                             <input type="number" min="1" name="quantity[]" value="12" placeholder="Qty" class="w-full text-xs border border-gray-300 rounded p-1.5 font-mono" required>
                         </div>
                         <div class="col-span-2">
-                            <input type="number" step="0.01" min="0.01" name="unit_cost[]" value="15.00" placeholder="Unit $" class="w-full text-xs border border-gray-300 rounded p-1.5 font-mono" required>
+                            <input type="number" step="0.01" min="0.01" name="unit_cost[]" value="15.00" placeholder="Unit Rs." class="w-full text-xs border border-gray-300 rounded p-1.5 font-mono" required>
                         </div>
                         <div class="col-span-1 text-center">
                             <button type="button" onclick="this.closest('.po-line-row').remove()" class="text-rose-500 hover:text-rose-700">✕</button>
@@ -426,7 +426,7 @@
                     <input type="number" min="1" name="quantity[]" value="10" placeholder="Qty" class="w-full text-xs border border-gray-300 rounded p-1.5 font-mono" required>
                 </div>
                 <div class="col-span-2">
-                    <input type="number" step="0.01" min="0.01" name="unit_cost[]" value="15.00" placeholder="Unit $" class="w-full text-xs border border-gray-300 rounded p-1.5 font-mono" required>
+                    <input type="number" step="0.01" min="0.01" name="unit_cost[]" value="15.00" placeholder="Unit Rs." class="w-full text-xs border border-gray-300 rounded p-1.5 font-mono" required>
                 </div>
                 <div class="col-span-1 text-center">
                     <button type="button" onclick="this.closest('.po-line-row').remove()" class="text-rose-500 hover:text-rose-700">✕</button>
@@ -521,7 +521,7 @@
             document.getElementById('detail-po-no').innerText = po.po_number;
             document.getElementById('detail-po-status').innerText = po.status;
             document.getElementById('detail-po-supplier').innerText = po.supplier;
-            document.getElementById('detail-po-total').innerText = '$' + Number(po.total_cost).toFixed(2);
+            document.getElementById('detail-po-total').innerText = 'Rs. ' + Number(po.total_cost).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
             const tbody = document.getElementById('detail-items-tbody');
             tbody.innerHTML = '';
@@ -532,8 +532,8 @@
                     <td class="p-2.5 text-center font-mono">${it.quantity_ordered}</td>
                     <td class="p-2.5 text-center font-mono text-emerald-600 font-bold">${it.quantity_received}</td>
                     <td class="p-2.5 text-center font-mono text-indigo-700">${it.quantity_remaining}</td>
-                    <td class="p-2.5 text-right font-mono">$${Number(it.unit_cost).toFixed(2)}</td>
-                    <td class="p-2.5 text-right font-mono font-bold">$${Number(it.total_cost).toFixed(2)}</td>
+                    <td class="p-2.5 text-right font-mono">Rs. ${Number(it.unit_cost).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td class="p-2.5 text-right font-mono font-bold">Rs. ${Number(it.total_cost).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 `;
                 tbody.appendChild(tr);
             });

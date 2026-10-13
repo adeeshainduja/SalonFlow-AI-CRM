@@ -3,12 +3,16 @@
 
     <x-page-header title="Product Catalog & SKUs" subtitle="Manage retail merchandise, backbar professional supplies, wholesale cost, retail pricing, and high-resolution product imagery">
         <x-slot name="actions">
+            @if(auth()->user()?->hasPermission('inventory_products.export'))
             <button type="button" onclick="window.exportTableToCSV('products-table', 'product-catalog.csv')" class="btn-secondary text-xs">
                 <x-icon name="download" class="w-3.5 h-3.5" /> Export Catalog
             </button>
+            @endif
+            @if(auth()->user()?->hasPermission('inventory_products.create'))
             <button type="button" onclick="window.openModal('modal-add-product-full')" class="btn-primary text-xs">
                 <x-icon name="plus" class="w-3.5 h-3.5" /> Add Product
             </button>
+            @endif
         </x-slot>
     </x-page-header>
 
@@ -75,10 +79,10 @@
                                 </span>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono text-gray-500">
-                                ${{ number_format($p['cost_price'], 2) }}
+                                @currency($p['cost_price'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-gray-900">
-                                ${{ number_format($p['retail_price'], 2) }}
+                                @currency($p['retail_price'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-emerald-700">
                                 {{ $margin }}%
@@ -93,11 +97,13 @@
                                 <x-status-badge :status="$p['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
+                                @if(auth()->user()?->hasPermission('inventory_products.edit'))
                                 <button type="button"
                                         onclick="openEditProductModal({{ json_encode($p) }})"
                                         class="btn-secondary text-[11px] px-2 py-1">
                                     Edit SKU & Image
                                 </button>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -106,9 +112,11 @@
                                 <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">📦</div>
                                 <p class="text-xs font-semibold text-gray-900 mb-1">No products available. Create your first product.</p>
                                 <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Add retail inventory items, hair care merchandise, and stock thresholds to sell products in POS.</p>
-                                <button type="button" onclick="window.openModal('new-product-modal')" class="btn-primary text-xs">
+                                @if(auth()->user()?->hasPermission('inventory_products.create'))
+                                <button type="button" onclick="window.openModal('modal-add-product-full')" class="btn-primary text-xs">
                                     <span>➕</span> Add Product
                                 </button>
+                                @endif
                             </td>
                         </tr>
                     @endforelse
@@ -164,12 +172,12 @@
 
                     <div class="grid grid-cols-2 gap-2">
                         <div>
-                            <label class="block text-xs font-semibold text-gray-700 mb-1">Cost Price ($) <span class="text-rose-500">*</span></label>
-                            <input type="number" step="0.01" min="0" name="cost_price" placeholder="12.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Cost Price (Rs.) <span class="text-rose-500">*</span></label>
+                            <input type="number" step="0.01" min="0" name="cost_price" placeholder="1200.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-gray-700 mb-1">Retail Price ($) <span class="text-rose-500">*</span></label>
-                            <input type="number" step="0.01" min="0" name="unit_price" placeholder="32.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Retail Price (Rs.) <span class="text-rose-500">*</span></label>
+                            <input type="number" step="0.01" min="0" name="unit_price" placeholder="3200.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
                         </div>
                     </div>
 
@@ -248,11 +256,11 @@
 
                     <div class="grid grid-cols-2 gap-2">
                         <div>
-                            <label class="block text-xs font-semibold text-gray-700 mb-1">Cost Price ($)</label>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Cost Price (Rs.)</label>
                             <input type="number" step="0.01" min="0" id="edit-prod-cost" name="cost_price" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-gray-700 mb-1">Retail Price ($)</label>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Retail Price (Rs.)</label>
                             <input type="number" step="0.01" min="0" id="edit-prod-price" name="unit_price" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
                         </div>
                     </div>

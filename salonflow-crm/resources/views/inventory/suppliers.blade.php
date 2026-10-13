@@ -68,11 +68,35 @@
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Email</label>
-                    <input type="email" name="email" placeholder="orders@vendor.fake" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <input type="email" name="email" placeholder="orders@vendor.lk" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Phone</label>
-                    <input type="tel" name="phone" placeholder="+1 (800) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Phone (+94)</label>
+                    <input type="tel" name="phone" placeholder="011 234 5678 / 077 123 4567" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono" required>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Business Address</label>
+                <input type="text" name="address" placeholder="Street / Industrial Zone / Premises" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">City / Town</label>
+                    <input type="text" name="city" placeholder="e.g. Colombo 10" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">District</label>
+                    <input type="text" name="district" placeholder="e.g. Colombo" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Province</label>
+                    <input type="text" name="province" placeholder="e.g. Western" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Postal Code</label>
+                    <input type="text" name="postal_code" placeholder="e.g. 01000" class="w-full text-xs border border-gray-300 rounded-lg p-2 font-mono">
                 </div>
             </div>
             <div class="pt-2 flex justify-end gap-2">

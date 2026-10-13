@@ -52,9 +52,9 @@ class InventoryController extends Controller
             'slug' => $tenant->name,
             'name' => $tenant->business_name,
             'domain' => $tenant->name . '.salonflow.io',
-            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-            'currency_code' => $tenant->currency ?: 'USD',
-            'timezone' => $tenant->timezone,
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'USD' ? '$' : 'Rs.')),
+            'currency_code' => $tenant->currency ?: 'LKR',
+            'timezone' => $tenant->timezone ?: 'Asia/Colombo',
             'phone' => $tenant->phone ?? '',
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
@@ -490,8 +490,13 @@ class InventoryController extends Controller
                     'id' => $s->id,
                     'name' => $s->name,
                     'contact_person' => $s->contact_name ?? 'Representative',
-                    'email' => $s->email ?? 'orders@supplier.com',
-                    'phone' => $s->phone ?? '+1 (800) 000-0000',
+                    'email' => $s->email ?? '',
+                    'phone' => $s->phone ? format_phone($s->phone) : 'No phone',
+                    'address' => $s->address ?? '',
+                    'city' => $s->city ?? '',
+                    'district' => $s->district ?? '',
+                    'province' => $s->province ?? '',
+                    'postal_code' => $s->postal_code ?? '',
                     'category' => $s->notes ?? 'Professional Salon Supplies',
                     'lead_time' => '2-3 business days',
                     'active_orders' => $s->purchase_orders_count,
@@ -516,8 +521,16 @@ class InventoryController extends Controller
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['required', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:500'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'district' => ['nullable', 'string', 'max:100'],
+            'province' => ['nullable', 'string', 'max:100'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
+
+        if (!empty($validated['phone'])) {
+            $validated['phone'] = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($validated['phone']);
+        }
 
         $supplier = Supplier::create(array_merge($validated, [
             'tenant_id' => $tenantId,
@@ -562,8 +575,8 @@ class InventoryController extends Controller
                     'total_cost' => (float) $po->total_amount,
                     'raw_status' => strtolower($po->status),
                     'status' => ucwords(str_replace('_', ' ', $po->status)),
-                    'ordered_date' => $po->order_date?->format('Y-m-d') ?? now()->format('Y-m-d'),
-                    'expected_delivery' => $po->expected_date?->format('Y-m-d') ?? now()->addDays(3)->format('Y-m-d'),
+                    'ordered_date' => $po->order_date ? format_date($po->order_date) : format_date(now()),
+                    'expected_delivery' => $po->expected_date ? format_date($po->expected_date) : format_date(now()->addDays(3)),
                     'created_by' => $po->creator?->name ?? 'Inventory Manager',
                     'notes' => $po->notes ?? '',
                     'total_ordered' => $totalOrdered,
@@ -584,7 +597,7 @@ class InventoryController extends Controller
                     'receipts' => $po->goodsReceipts->map(function ($gr) {
                         return [
                             'receipt_number' => $gr->receipt_number,
-                            'received_date' => $gr->received_date?->format('Y-m-d H:i') ?? '',
+                            'received_date' => $gr->received_date ? format_date($gr->received_date) . ' ' . format_time($gr->received_date) : '',
                             'notes' => $gr->notes,
                         ];
                     })->toArray(),
