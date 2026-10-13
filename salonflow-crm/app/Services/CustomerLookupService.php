@@ -11,29 +11,37 @@ use Illuminate\Database\Eloquent\Collection;
 class CustomerLookupService
 {
     /**
-     * Normalize a phone number string by stripping spaces, hyphens, and formatting symbols.
+     * Normalize a phone number string using Sri Lankan standard (+94XXXXXXXXX).
      */
     public function normalizePhone(?string $phone): string
     {
         if (!$phone) {
             return '';
         }
-        return preg_replace('/[^0-9]/', '', $phone);
+        $normalized = \App\Services\SriLankanLocalizationService::normalizePhoneNumber($phone);
+        return $normalized ?? preg_replace('/[^0-9]/', '', $phone);
     }
 
     /**
      * Find customers by normalized phone number or name strictly within the given tenant.
+     * Supports matching Sri Lankan local (07X) and international (+947X) numbers interchangeably.
      */
     public function search(int $tenantId, string $query): Collection
     {
-        $normalizedPhone = $this->normalizePhone($query);
         $cleanQuery = trim($query);
+        $phoneVariants = \App\Services\SriLankanLocalizationService::phoneSearchVariants($query);
 
         return Customer::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
-            ->where(function ($q) use ($cleanQuery, $normalizedPhone) {
-                if ($normalizedPhone !== '') {
-                    $q->whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', '') LIKE ?", ["%{$normalizedPhone}%"]);
+            ->where(function ($q) use ($cleanQuery, $phoneVariants) {
+                if (!empty($phoneVariants)) {
+                    $q->where(function ($pq) use ($phoneVariants) {
+                        foreach ($phoneVariants as $pv) {
+                            $pq->orWhere('phone', 'like', "%{$pv}%")
+                               ->orWhere('alt_phone', 'like', "%{$pv}%")
+                               ->orWhereRaw("REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', '') LIKE ?", ["%{$pv}%"]);
+                        }
+                    });
                 }
 
                 if ($cleanQuery !== '') {
@@ -48,7 +56,7 @@ class CustomerLookupService
     }
 
     /**
-     * Register a new customer within the tenant.
+     * Register a new customer within the tenant with Sri Lankan fields and phone normalization.
      */
     public function registerCustomer(int $tenantId, array $data): Customer
     {
@@ -57,12 +65,21 @@ class CustomerLookupService
         $firstName = $data['first_name'] ?? ($parts[0] ?: 'Valued');
         $lastName = $data['last_name'] ?? ($parts[1] ?? 'Client');
 
+        $phone = !empty($data['phone']) ? \App\Services\SriLankanLocalizationService::normalizePhoneNumber($data['phone']) : null;
+        $altPhone = !empty($data['alt_phone']) ? \App\Services\SriLankanLocalizationService::normalizePhoneNumber($data['alt_phone']) : null;
+
         return Customer::create([
             'tenant_id' => $tenantId,
             'first_name' => $firstName,
             'last_name' => $lastName,
-            'phone' => $data['phone'] ?? null,
+            'phone' => $phone,
+            'alt_phone' => $altPhone,
             'email' => $data['email'] ?? null,
+            'address' => $data['address'] ?? null,
+            'city' => $data['city'] ?? null,
+            'district' => $data['district'] ?? null,
+            'province' => $data['province'] ?? null,
+            'postal_code' => $data['postal_code'] ?? null,
             'gender' => $data['gender'] ?? null,
             'birth_date' => !empty($data['birth_date']) ? $data['birth_date'] : null,
             'notes' => $data['notes'] ?? null,

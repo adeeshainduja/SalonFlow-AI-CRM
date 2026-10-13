@@ -65,9 +65,9 @@ class PosController extends Controller
             'slug' => $tenant->name,
             'name' => $tenant->business_name,
             'domain' => $tenant->name . '.salonflow.io',
-            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-            'currency_code' => $tenant->currency ?: 'USD',
-            'timezone' => $tenant->timezone,
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'USD' ? '$' : 'Rs.')),
+            'currency_code' => $tenant->currency ?: 'LKR',
+            'timezone' => $tenant->timezone ?: 'Asia/Colombo',
             'phone' => $tenant->phone ?? '',
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
@@ -224,6 +224,10 @@ class PosController extends Controller
             ->orderBy('sort_order')
             ->get();
 
+        $financeSettingsService = new \App\Services\CompanyFinanceSettingsService();
+        $configuredPaymentMethods = $financeSettingsService->getPaymentMethods($tenantId);
+        $taxRate = $financeSettingsService->getTaxRate($tenantId);
+
         return view('pos.index', compact(
             'currentTenant',
             'branches',
@@ -233,7 +237,9 @@ class PosController extends Controller
             'packages',
             'customers',
             'staff',
-            'stylistLevels'
+            'stylistLevels',
+            'configuredPaymentMethods',
+            'taxRate'
         ));
     }
 
@@ -521,7 +527,7 @@ class PosController extends Controller
                     'total_amount' => (float) $sale->total_amount,
                     'paid_amount' => (float) $sale->paid_amount,
                     'change_amount' => (float) $sale->change_amount,
-                    'sale_date' => $sale->sale_date ? $sale->sale_date->format('Y-m-d h:i A') : now()->format('Y-m-d h:i A'),
+                    'sale_date' => $sale->sale_date ? $sale->sale_date->setTimezone(sl_timezone())->format('d/m/Y h:i A') : now()->setTimezone(sl_timezone())->format('d/m/Y h:i A'),
                     'customer_name' => $sale->customer?->full_name ?? 'Walk-in Guest',
                     'branch_name' => $sale->branch?->name ?? 'Main Branch',
                     'items' => $sale->items->map(function ($it) {

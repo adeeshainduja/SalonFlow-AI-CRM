@@ -3,8 +3,8 @@
 
     <!-- Currency and Tenant Context for JS -->
     @php
-        $currSymbol = $currentTenant['currency'] ?? '$';
-        $currCode = $currentTenant['currency_code'] ?? 'USD';
+        $currSymbol = $currentTenant['currency'] ?? 'Rs.';
+        $currCode = $currentTenant['currency_code'] ?? 'LKR';
     @endphp
 
     <!-- POS Header Bar -->
@@ -621,23 +621,30 @@
             <!-- Payment Methods Grid -->
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-2">Select Tender Type</label>
-                <div class="grid grid-cols-4 gap-2">
-                    <button type="button" onclick="selectPaymentMethod('Card', this)" class="payment-method-btn p-3 rounded-lg border-2 border-[#161E54] bg-indigo-50/50 text-[#161E54] text-xs font-bold flex flex-col items-center gap-1">
-                        <x-icon name="sales" class="w-4 h-4 text-[#161E54]" />
-                        <span>Card</span>
-                    </button>
-                    <button type="button" onclick="selectPaymentMethod('Cash', this)" class="payment-method-btn p-3 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium flex flex-col items-center gap-1">
-                        <x-icon name="currency-dollar" class="w-4 h-4 text-emerald-600" />
-                        <span>Cash</span>
-                    </button>
-                    <button type="button" onclick="selectPaymentMethod('Bank Transfer', this)" class="payment-method-btn p-3 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium flex flex-col items-center gap-1">
-                        <x-icon name="finance" class="w-4 h-4 text-purple-600" />
-                        <span>Transfer</span>
-                    </button>
-                    <button type="button" onclick="selectPaymentMethod('Split', this)" class="payment-method-btn p-3 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium flex flex-col items-center gap-1">
-                        <x-icon name="workflows" class="w-4 h-4 text-indigo-600" />
-                        <span>Split</span>
-                    </button>
+                <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    @php
+                        $availableMethods = !empty($configuredPaymentMethods) ? $configuredPaymentMethods : ['Cash', 'Debit Card', 'Credit Card', 'Bank Transfer', 'LankaQR', 'Split'];
+                        if (!in_array('Split', $availableMethods)) {
+                            $availableMethods[] = 'Split';
+                        }
+                    @endphp
+                    @foreach($availableMethods as $idx => $m)
+                        <button type="button" onclick="selectPaymentMethod('{{ $m }}', this)"
+                                class="payment-method-btn p-2.5 rounded-lg border {{ $m === 'Cash' || ($idx === 0 && !in_array('Cash', $availableMethods)) ? 'border-2 border-[#161E54] bg-indigo-50/50 text-[#161E54] font-bold' : 'border-gray-200 hover:bg-gray-50 text-gray-700 font-medium' }} text-xs flex flex-col items-center gap-1 transition-all">
+                            @if(str_contains(strtolower($m), 'cash'))
+                                <x-icon name="currency-dollar" class="w-4 h-4 text-emerald-600" />
+                            @elseif(str_contains(strtolower($m), 'qr') || str_contains(strtolower($m), 'lanka'))
+                                <x-icon name="sparkles" class="w-4 h-4 text-amber-600" />
+                            @elseif(str_contains(strtolower($m), 'bank') || str_contains(strtolower($m), 'transfer'))
+                                <x-icon name="finance" class="w-4 h-4 text-purple-600" />
+                            @elseif(str_contains(strtolower($m), 'split'))
+                                <x-icon name="workflows" class="w-4 h-4 text-indigo-600" />
+                            @else
+                                <x-icon name="sales" class="w-4 h-4 text-[#161E54]" />
+                            @endif
+                            <span class="truncate max-w-full text-[11px]">{{ $m }}</span>
+                        </button>
+                    @endforeach
                 </div>
             </div>
 
@@ -712,7 +719,7 @@
             <!-- Metadata -->
             <div class="text-[11px] space-y-1 text-gray-600 py-1">
                 <div class="flex justify-between"><span>INVOICE:</span> <strong id="receipt-invoice-no" class="text-gray-900">INV-2026-0001</strong></div>
-                <div class="flex justify-between"><span>DATE:</span> <span id="receipt-date-time">{{ now()->format('Y-m-d h:i A') }}</span></div>
+                <div class="flex justify-between"><span>DATE:</span> <span id="receipt-date-time">{{ now()->setTimezone(sl_timezone())->format('d/m/Y h:i A') }}</span></div>
                 <div class="flex justify-between"><span>CLIENT:</span> <span id="receipt-customer-name" class="font-bold text-gray-900">Kasun Jayawardena</span></div>
                 <div class="flex justify-between"><span>PRIMARY STAFF:</span> <span id="receipt-staff-name">Nishani Perera</span></div>
                 <div class="flex justify-between"><span>PAYMENT TENDER:</span> <span id="receipt-tender-type">Card</span></div>
@@ -785,7 +792,7 @@
         let activeCustomer = null;
         let cart = [];
         let parkedSales = [];
-        let selectedPaymentMethod = 'Card';
+        let selectedPaymentMethod = 'Cash';
 
         // Service Configuration State (while modal is active)
         let currentConfigService = null;
@@ -799,7 +806,8 @@
         // 1. UTILITIES & FORMATTING
         // ========================================================
         function formatMoney(amount) {
-            return CURR_SYMBOL + Number(amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const sym = CURR_SYMBOL ? (CURR_SYMBOL.endsWith(' ') ? CURR_SYMBOL : (CURR_SYMBOL === 'Rs.' || CURR_SYMBOL === 'LKR' ? CURR_SYMBOL + ' ' : CURR_SYMBOL)) : 'Rs. ';
+            return sym + Number(amount || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
         function switchCatalogTab(tabName, btn) {
