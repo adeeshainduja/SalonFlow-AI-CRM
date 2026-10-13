@@ -46,9 +46,9 @@
                 </div>
             </div>
 
-            <button type="button" onclick="triggerReportExport()" class="w-full btn-primary text-xs justify-center py-2.5 shadow-sm">
+            <a id="download-custom-btn" href="{{ route('reports.export') }}?download=sales_ledger" class="w-full btn-primary text-xs justify-center py-2.5 shadow-sm flex items-center gap-2">
                 <x-icon name="download" class="w-4 h-4" /> Download Export File
-            </button>
+            </a>
         </div>
 
         <!-- Right 7 Cols: Pre-configured Standard Reports List -->
@@ -63,9 +63,9 @@
                             <p class="text-gray-500 text-[11px] mt-0.5">{{ $rep['desc'] }}</p>
                             <span class="inline-block mt-1 font-mono text-[10px] text-gray-400">Formats: {{ $rep['format'] }}</span>
                         </div>
-                        <button type="button" onclick="downloadQuickReportDemo('{{ $rep['name'] }}')" class="btn-secondary text-[11px] px-3 py-1.5 shrink-0">
-                            Download ↓
-                        </button>
+                        <a href="{{ route('reports.export') }}?download={{ $rep['id'] }}" class="btn-secondary text-[11px] px-3 py-1.5 shrink-0">
+                            Download CSV ↓
+                        </a>
                     </div>
                 @endforeach
             </div>
@@ -73,26 +73,16 @@
 
     </div>
 
-    <!-- Hidden Mock Table for CSV Export -->
-    <table id="mock-export-table" class="hidden">
-        <tr><th>ID</th><th>Date</th><th>Entity</th><th>Amount</th><th>Status</th></tr>
-        <tr><td>INV-001</td><td>2026-10-12</td><td>Signature Balayage</td><td>$245.00</td><td>Paid</td></tr>
-        <tr><td>INV-002</td><td>2026-10-12</td><td>Hydra-Radiance Facial</td><td>$165.00</td><td>Paid</td></tr>
-        <tr><td>INV-003</td><td>2026-10-12</td><td>Deluxe Gel Manicure</td><td>$65.00</td><td>Paid</td></tr>
-        <tr><td>EXP-001</td><td>2026-10-10</td><td>Color Bar Re-stock</td><td>$640.00</td><td>Approved</td></tr>
-    </table>
-
     @push('scripts')
     <script>
-        function triggerReportExport() {
-            const dataset = document.getElementById('export-dataset-select').value;
-            window.exportTableToCSV('mock-export-table', `${dataset}-export-${Date.now()}.csv`);
-        }
-
-        function downloadQuickReportDemo(name) {
-            const filename = name.toLowerCase().replace(/[^a-z0-9]/g, '_') + '.csv';
-            window.exportTableToCSV('mock-export-table', filename);
-        }
+        document.getElementById('export-dataset-select')?.addEventListener('change', function() {
+            const val = this.value;
+            let reportId = 'sales_ledger';
+            if (val === 'appointments') reportId = 'appointment_schedule';
+            else if (val === 'payroll') reportId = 'staff_payroll';
+            else if (val === 'inventory') reportId = 'inventory_valuation';
+            document.getElementById('download-custom-btn').href = '{{ route('reports.export') }}?download=' + reportId;
+        });
     </script>
     @endpush
 </x-layouts.app>
