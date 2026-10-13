@@ -1,226 +1,400 @@
 <x-layouts.app :currentTenant="$currentTenant" :currentBranch="$currentBranch">
     <x-slot name="title">Point of Sale (POS) Terminal</x-slot>
 
-    <!-- POS Header -->
-    <div class="mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
-        <div>
-            <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span class="text-xs font-bold text-gray-900 tracking-tight">Register #01 Active</span>
-                <span class="text-gray-300">•</span>
-                <span class="text-xs text-gray-500 font-mono">{{ $currentBranch['name'] }}</span>
+    <!-- Currency and Tenant Context for JS -->
+    @php
+        $currSymbol = $currentTenant['currency'] ?? '$';
+        $currCode = $currentTenant['currency_code'] ?? 'USD';
+    @endphp
+
+    <!-- POS Header Bar -->
+    <div class="mb-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+        <div class="flex items-center gap-4">
+            <div class="w-10 h-10 rounded-xl bg-[#161E54] text-white flex items-center justify-center font-bold text-sm shadow-sm">
+                POS
             </div>
-            <p class="text-[11px] text-gray-400 mt-0.5">Cashier: Alice Alpha (Owner) • Fast Touchscreen Ready</p>
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span class="text-xs font-bold text-gray-900 tracking-tight">Register #01 Active</span>
+                    <span class="text-gray-300">•</span>
+                    <span class="text-xs text-gray-600 font-semibold">{{ $currentBranch['name'] ?? 'Main Branch' }}</span>
+                    <span class="text-gray-300">•</span>
+                    <span class="text-[11px] bg-indigo-50 text-indigo-700 font-mono px-2 py-0.5 rounded border border-indigo-100">
+                        {{ $currentTenant['name'] }} ({{ $currCode }})
+                    </span>
+                </div>
+                <p class="text-[11px] text-gray-400 mt-0.5">
+                    Logged in as: <strong class="text-gray-700">{{ auth()->user()?->name ?? 'Cashier / Receptionist' }}</strong> • Dynamic Pricing Engine Live
+                </p>
+            </div>
         </div>
 
         <div class="flex items-center gap-2 flex-wrap">
             <button type="button" onclick="openParkedSalesModal()" id="parked-sales-btn"
-                    class="btn-secondary text-xs relative">
+                    class="btn-secondary text-xs relative flex items-center gap-1.5">
                 <x-icon name="waitlist" class="w-3.5 h-3.5 text-gray-500" />
                 <span>Parked Tickets</span>
                 <span id="parked-count-badge" class="ml-1 text-[10px] bg-amber-500 text-white font-bold px-1.5 py-0.2 rounded-full hidden">0</span>
             </button>
-            <button type="button" onclick="window.openModal('quick-modal-closing')" class="btn-secondary text-xs">
-                <x-icon name="receipt" class="w-3.5 h-3.5 text-gray-500" /> Daily Closing
+            <button type="button" onclick="window.openModal('quick-modal-closing')" class="btn-secondary text-xs flex items-center gap-1.5">
+                <x-icon name="receipt" class="w-3.5 h-3.5 text-gray-500" />
+                <span>Daily Closing</span>
             </button>
         </div>
     </div>
 
-    <!-- POS Main Work Area -->
+    <!-- ======================================================== -->
+    <!-- STEP 1: CUSTOMER IDENTIFICATION & CLIENT HISTORY BAR     -->
+    <!-- ======================================================== -->
+    <div class="mb-5 bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <!-- Left: Search Inputs -->
+            <div class="flex-1">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5">
+                        <x-icon name="customers" class="w-4 h-4 text-[#161E54]" />
+                        Step 1: Identify Customer (Required for Checkout)
+                    </span>
+                    <button type="button" onclick="openNewCustomerModal()" class="text-xs text-[#161E54] font-semibold hover:underline flex items-center gap-1">
+                        + Register New Customer
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div class="sm:col-span-4">
+                        <input type="text" id="cust-search-name" placeholder="Enter customer name"
+                               class="w-full text-xs border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 focus:bg-white focus:ring-1 focus:ring-[#161E54] focus:outline-none">
+                    </div>
+                    <div class="sm:col-span-5">
+                        <input type="text" id="cust-search-phone" placeholder="Enter telephone number (e.g. +94771234567)"
+                               class="w-full text-xs border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 focus:bg-white focus:ring-1 focus:ring-[#161E54] focus:outline-none">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <button type="button" onclick="searchCustomer()" id="btn-find-customer"
+                                class="w-full py-2 px-3 text-xs font-bold text-white rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition-colors hover:opacity-95"
+                                style="background-color: #161E54;">
+                            <x-icon name="search" class="w-3.5 h-3.5" />
+                            <span>Find Customer</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Active Customer Indicator / Summary -->
+            <div id="active-customer-box" class="lg:w-80 p-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center font-bold text-xs" id="active-cust-avatar">
+                        ?
+                    </div>
+                    <div>
+                        <div class="text-xs font-bold text-gray-900" id="active-cust-name">No Customer Selected</div>
+                        <div class="text-[11px] text-gray-500 font-mono" id="active-cust-phone">Search phone or name above</div>
+                    </div>
+                </div>
+                <div id="active-cust-actions" class="hidden flex items-center gap-1">
+                    <button type="button" onclick="viewActiveCustomerHistory()" title="View Client History"
+                            class="p-1.5 rounded text-gray-500 hover:text-[#161E54] hover:bg-white border border-gray-200 text-xs">
+                        📜
+                    </button>
+                    <button type="button" onclick="clearActiveCustomer()" title="Deselect"
+                            class="p-1.5 rounded text-gray-400 hover:text-rose-600 hover:bg-white border border-gray-200 text-xs">
+                        ✕
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Search Results Drawer (Shows when multiple customers match or 1 matches) -->
+        <div id="customer-search-results" class="hidden mt-3 pt-3 border-t border-gray-200 space-y-2"></div>
+
+        <!-- Active Prepaid Package Alert Banner (if customer has remaining package balance) -->
+        <div id="customer-prepaid-package-banner" class="hidden mt-3 p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between text-xs text-emerald-950">
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                <span>Active Prepaid Package: <strong id="prepaid-pkg-name">Prepaid Sessions</strong> (<span id="prepaid-pkg-sessions">0</span> sessions remaining)</span>
+            </div>
+            <button type="button" onclick="redeemActivePackage()" class="btn-secondary text-[11px] py-1 px-2.5 text-emerald-800 bg-white border border-emerald-300 hover:bg-emerald-100 font-bold">
+                Use Existing Package Session ($0.00)
+            </button>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- POS MAIN WORK AREA: CATALOG & ACTIVE CART                -->
+    <!-- ======================================================== -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
         <!-- ========================================== -->
-        <!-- LEFT CATALOG: SEARCH & ITEMS GRID (7 COLS) -->
+        <!-- LEFT CATALOG: TABS & ITEMS GRID (7-8 COLS) -->
         <!-- ========================================== -->
         <div class="lg:col-span-7 xl:col-span-8 space-y-4">
 
-            <!-- Catalog Search & Type Tabs -->
+            <!-- Catalog Control Bar (Tabs & Search) -->
             <div class="salon-card p-4 space-y-3">
-                <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <!-- Search Input -->
                     <div class="relative flex-1">
                         <x-icon name="search" class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
                         <input type="text"
                                id="pos-search-input"
-                               placeholder="Search services or retail products (e.g. Balayage, Shampoo, Facial)..."
-                               oninput="filterPosCatalog()"
-                               class="w-full pl-9 pr-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-navy focus:bg-white">
+                               placeholder="Search services, packages, products..."
+                               oninput="filterCatalogItems()"
+                               class="w-full pl-9 pr-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#161E54] focus:bg-white">
                     </div>
 
-                    <!-- Type Filter Tabs -->
-                    <div class="inline-flex items-center p-1 rounded-lg bg-gray-100 text-xs shrink-0">
-                        <button type="button" onclick="setCatalogType('all', this)" class="pos-type-tab px-3 py-1 rounded-md font-semibold text-gray-900 bg-white shadow-2xs">All</button>
-                        <button type="button" onclick="setCatalogType('service', this)" class="pos-type-tab px-3 py-1 rounded-md text-gray-500 hover:text-gray-900">Services</button>
-                        <button type="button" onclick="setCatalogType('product', this)" class="pos-type-tab px-3 py-1 rounded-md text-gray-500 hover:text-gray-900">Retail Products</button>
+                    <!-- STEP 2: Main Item Type Tabs (Services | Packages | Retail Products) -->
+                    <div class="inline-flex items-center p-1 rounded-lg bg-gray-100 text-xs shrink-0 font-medium">
+                        <button type="button" onclick="switchCatalogTab('services', this)" id="tab-btn-services"
+                                class="catalog-main-tab px-3 py-1.5 rounded-md font-bold text-gray-900 bg-white shadow-2xs transition-all">
+                            Services ({{ count($services) }})
+                        </button>
+                        <button type="button" onclick="switchCatalogTab('packages', this)" id="tab-btn-packages"
+                                class="catalog-main-tab px-3 py-1.5 rounded-md text-gray-500 hover:text-gray-900 transition-all">
+                            Packages ({{ count($packages) }})
+                        </button>
+                        <button type="button" onclick="switchCatalogTab('products', this)" id="tab-btn-products"
+                                class="catalog-main-tab px-3 py-1.5 rounded-md text-gray-500 hover:text-gray-900 transition-all">
+                            Retail Products ({{ count($products) }})
+                        </button>
                     </div>
                 </div>
 
-                <!-- Category Pills Carousel -->
-                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-                    <button type="button" onclick="setPosCategory('all', this)" class="pos-cat-pill px-3 py-1 rounded-full text-xs font-semibold bg-navy text-white whitespace-nowrap">
-                        All Categories
+                <!-- Sub-Category Filter Carousel -->
+                <div id="catalog-category-filter" class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+                    <button type="button" onclick="filterByCategory('all', this)" class="cat-pill px-3 py-1 rounded-full text-xs font-semibold bg-[#161E54] text-white whitespace-nowrap">
+                        All Items
                     </button>
-                    <button type="button" onclick="setPosCategory('Hair', this)" class="pos-cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
+                    <!-- Dynamically populated categories or common categories -->
+                    <button type="button" onclick="filterByCategory('Hair', this)" class="cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
                         💇 Hair Services
                     </button>
-                    <button type="button" onclick="setPosCategory('Facials & Skin', this)" class="pos-cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
+                    <button type="button" onclick="filterByCategory('Skin', this)" class="cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
                         ✨ Skin & Facials
                     </button>
-                    <button type="button" onclick="setPosCategory('Nail Bar', this)" class="pos-cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
+                    <button type="button" onclick="filterByCategory('Nails', this)" class="cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
                         💅 Nails & Spa
                     </button>
-                    <button type="button" onclick="setPosCategory('Hair Care', this)" class="pos-cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
-                        🧴 Hair Products
-                    </button>
-                    <button type="button" onclick="setPosCategory('Skincare', this)" class="pos-cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
-                        🌸 Skincare Retail
+                    <button type="button" onclick="filterByCategory('Retail', this)" class="cat-pill px-3 py-1 rounded-full text-xs text-gray-600 bg-gray-100 hover:bg-gray-200 whitespace-nowrap">
+                        🧴 Retail Care
                     </button>
                 </div>
             </div>
 
-            <!-- Items Cards Grid -->
-            <div id="pos-items-grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
-                <!-- Services -->
+            <!-- ========================================== -->
+            <!-- TAB 1: SERVICES GRID                       -->
+            <!-- ========================================== -->
+            <div id="catalog-services-container" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
                 @foreach($services as $svc)
-                    <div class="pos-item-card salon-card salon-card-hover p-3 flex flex-col justify-between cursor-pointer group"
-                         data-type="service"
+                    <div class="catalog-item-card salon-card salon-card-hover p-3 flex flex-col justify-between cursor-pointer group"
+                         data-type="services"
                          data-category="{{ $svc['category'] }}"
-                         data-title="{{ $svc['name'] }}"
-                         onclick="addToCart({{ json_encode(['id' => 'svc_'.$svc['id'], 'name' => $svc['name'], 'price' => $svc['price'], 'type' => 'Service', 'duration' => $svc['duration'].'m']) }})">
+                         data-name="{{ $svc['name'] }}"
+                         onclick="openServiceConfiguration({{ $svc['id'] }})">
                         <div>
                             <div class="flex items-center justify-between text-[10px] text-gray-400 mb-1">
-                                <span class="bg-indigo-50 text-indigo-700 font-semibold px-1.5 py-0.2 rounded border border-indigo-200">Service</span>
-                                <span>{{ $svc['duration'] }} min</span>
+                                <span class="bg-indigo-50 text-indigo-700 font-semibold px-1.5 py-0.2 rounded border border-indigo-200">
+                                    {{ $svc['category'] }}
+                                </span>
+                                <span>{{ $svc['duration'] }}m</span>
                             </div>
-                            <h4 class="text-xs font-bold text-gray-900 group-hover:text-navy transition-colors line-clamp-2 leading-snug">
+                            <h4 class="text-xs font-bold text-gray-900 group-hover:text-[#161E54] transition-colors line-clamp-2 leading-snug">
                                 {{ $svc['name'] }}
                             </h4>
-                        </div>
-                        <div class="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between">
-                            <span class="text-sm font-bold text-gray-900 font-mono">${{ number_format($svc['price'], 2) }}</span>
-                            <span class="w-6 h-6 rounded bg-gray-100 text-gray-700 group-hover:bg-navy group-hover:text-white flex items-center justify-center font-bold text-xs transition-colors">
-                                +
-                            </span>
-                        </div>
-                    </div>
-                @endforeach
-
-                <!-- Retail Products -->
-                @foreach($products as $prod)
-                    <div class="pos-item-card salon-card salon-card-hover p-3 flex flex-col justify-between cursor-pointer group"
-                         data-type="product"
-                         data-category="{{ $prod['category'] }}"
-                         data-title="{{ $prod['name'] }}"
-                         onclick="addToCart({{ json_encode(['id' => 'prd_'.$prod['id'], 'name' => $prod['name'], 'price' => $prod['retail_price'], 'type' => 'Retail', 'stock' => $prod['stock']]) }})">
-                        <div>
-                            <div class="flex items-center justify-between text-[10px] text-gray-400 mb-1">
-                                <span class="bg-amber-50 text-amber-700 font-semibold px-1.5 py-0.2 rounded border border-amber-200">Retail</span>
-                                <span class="{{ $prod['stock'] < 5 ? 'text-rose-600 font-bold' : 'text-gray-400' }}">{{ $prod['stock'] }} in stock</span>
+                            <div class="mt-1 flex items-center gap-1">
+                                @if($svc['methods_count'] > 0)
+                                    <span class="text-[9px] bg-purple-50 text-purple-700 px-1 py-0.2 rounded font-mono">{{ $svc['methods_count'] }} methods</span>
+                                @endif
+                                @if($svc['options_count'] > 0)
+                                    <span class="text-[9px] bg-emerald-50 text-emerald-700 px-1 py-0.2 rounded font-mono">Options</span>
+                                @endif
                             </div>
-                            <h4 class="text-xs font-bold text-gray-900 group-hover:text-navy transition-colors line-clamp-2 leading-snug">
-                                {{ $prod['name'] }}
-                            </h4>
-                            <p class="text-[10px] text-gray-400 font-mono mt-0.5">{{ $prod['sku'] }}</p>
                         </div>
                         <div class="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between">
-                            <span class="text-sm font-bold text-gray-900 font-mono">${{ number_format($prod['retail_price'], 2) }}</span>
-                            <span class="w-6 h-6 rounded bg-gray-100 text-gray-700 group-hover:bg-navy group-hover:text-white flex items-center justify-center font-bold text-xs transition-colors">
-                                +
-                            </span>
+                            <div>
+                                <span class="text-[10px] text-gray-400 block leading-tight">Starting at</span>
+                                <span class="text-xs font-bold text-gray-900 font-mono">{{ $currSymbol }}{{ number_format($svc['price'], 2) }}</span>
+                            </div>
+                            <button type="button" class="px-2 py-1 bg-gray-100 text-gray-700 group-hover:bg-[#161E54] group-hover:text-white rounded text-[11px] font-bold transition-colors">
+                                Configure →
+                            </button>
                         </div>
                     </div>
                 @endforeach
             </div>
+
+            <!-- ========================================== -->
+            <!-- TAB 2: PACKAGES GRID (Bundles & Prepaid)   -->
+            <!-- ========================================== -->
+            <div id="catalog-packages-container" class="hidden grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                @forelse($packages as $pkg)
+                    <div class="catalog-item-card salon-card salon-card-hover p-4 flex flex-col justify-between"
+                         data-type="packages"
+                         data-category="Packages"
+                         data-name="{{ $pkg['name'] }}">
+                        <div>
+                            <div class="flex items-center justify-between text-[10px] mb-1.5">
+                                <span class="px-2 py-0.5 rounded font-bold uppercase tracking-wider {{ $pkg['type'] === 'prepaid' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800' }}">
+                                    {{ $pkg['type'] === 'prepaid' ? 'Type B: Prepaid Package' : 'Type A: Service Bundle' }}
+                                </span>
+                                @if($pkg['sessions_count'])
+                                    <span class="font-mono text-gray-500 font-bold">{{ $pkg['sessions_count'] }} Sessions</span>
+                                @endif
+                            </div>
+                            <h4 class="text-sm font-bold text-gray-900 leading-snug">{{ $pkg['name'] }}</h4>
+                            <p class="text-xs text-gray-500 mt-1 line-clamp-2">{{ $pkg['description'] ?: 'Comprehensive treatment package.' }}</p>
+                            @if($pkg['included_services'])
+                                <div class="mt-2 p-2 bg-gray-50 rounded border border-gray-100 text-[11px] text-gray-600">
+                                    <strong class="text-gray-700">Includes:</strong> {{ $pkg['included_services'] }}
+                                </div>
+                            @endif
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
+                            <span class="text-sm font-bold text-[#161E54] font-mono">{{ $currSymbol }}{{ number_format($pkg['price'], 2) }}</span>
+                            <button type="button" onclick="addPackageToCart({{ json_encode($pkg) }})"
+                                    class="px-3 py-1.5 bg-[#161E54] text-white rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity">
+                                + Add Package
+                            </button>
+                        </div>
+                    </div>
+                @empty
+                    <div class="col-span-full py-12 text-center text-gray-400 text-xs">
+                        No packages configured yet for this company. Create packages in Company Admin!
+                    </div>
+                @endforelse
+            </div>
+
+            <!-- ========================================== -->
+            <!-- TAB 3: RETAIL PRODUCTS GRID                -->
+            <!-- ========================================== -->
+            <div id="catalog-products-container" class="hidden grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+                @foreach($products as $prod)
+                    <div class="catalog-item-card salon-card salon-card-hover p-3 flex flex-col justify-between"
+                         data-type="products"
+                         data-category="{{ $prod['category'] }}"
+                         data-name="{{ $prod['name'] }}">
+                        <div>
+                            <div class="flex items-center justify-between text-[10px] text-gray-400 mb-1.5">
+                                <span class="bg-amber-50 text-amber-700 font-semibold px-1.5 py-0.2 rounded border border-amber-200">Retail</span>
+                                <span class="{{ $prod['stock'] <= 3 ? 'text-rose-600 font-bold' : 'text-gray-500' }}">
+                                    {{ $prod['stock'] }} in stock
+                                </span>
+                            </div>
+                            <div class="flex items-start gap-2 mb-1">
+                                <div class="w-10 h-10 rounded-lg bg-gray-50 border border-gray-200 overflow-hidden flex-shrink-0 flex items-center justify-center">
+                                    <img src="{{ $prod['image_url'] ?? asset('images/product-placeholder.svg') }}"
+                                         alt="{{ $prod['name'] }}"
+                                         class="w-full h-full object-cover">
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <h4 class="text-xs font-bold text-gray-900 line-clamp-2 leading-snug">{{ $prod['name'] }}</h4>
+                                    <p class="text-[10px] text-gray-400 font-mono mt-0.5">{{ $prod['sku'] }}</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between">
+                            <span class="text-xs font-bold text-gray-900 font-mono">{{ $currSymbol }}{{ number_format($prod['retail_price'], 2) }}</span>
+                            <button type="button"
+                                    {{ $prod['stock'] <= 0 ? 'disabled' : '' }}
+                                    onclick="addProductToCart({{ json_encode($prod) }})"
+                                    class="px-2.5 py-1 bg-gray-100 text-gray-700 hover:bg-[#161E54] hover:text-white rounded text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                + Add
+                            </button>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
         </div>
 
         <!-- ========================================== -->
-        <!-- RIGHT: ACTIVE CART SIDEBAR (5 COLS) -->
+        <!-- RIGHT: ACTIVE CART SIDEBAR (4-5 COLS)      -->
         <!-- ========================================== -->
         <div class="lg:col-span-5 xl:col-span-4 salon-card p-4 sticky top-20">
 
-            <!-- Customer Bar -->
+            <!-- Customer Bar in Cart -->
             <div class="mb-3 pb-3 border-b border-gray-200">
                 <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-xs font-bold text-gray-700">Client / Customer</span>
-                    <button type="button" onclick="toggleWalkInCustomer()" id="walkin-toggle-btn"
-                            class="text-[11px] text-indigo-700 font-medium hover:underline">
-                        Switch to Walk-in
+                    <span class="text-xs font-bold text-gray-700 uppercase tracking-wider">Sale Customer</span>
+                    <button type="button" onclick="focusCustomerSearch()" class="text-[11px] text-[#161E54] font-semibold hover:underline">
+                        Change Customer
                     </button>
                 </div>
-                <div id="customer-select-wrapper">
-                    <select id="pos-customer-select" onchange="onCustomerSelected(this)" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 focus:ring-1 focus:ring-navy">
-                        <option value="walkin">Walk-in Guest</option>
-                        @foreach($customers as $c)
-                            <option value="{{ $c['id'] }}" data-points="{{ $c['loyalty_points'] }}" data-membership="{{ $c['membership'] }}">
-                                {{ $c['name'] }} ({{ $c['membership'] }} • {{ $c['loyalty_points'] }} pts)
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div id="customer-loyalty-banner" class="hidden mt-2 p-2 rounded bg-indigo-50 border border-indigo-100 text-[11px] text-indigo-900 flex justify-between items-center">
-                    <span>VIP Balance: <strong id="customer-points-val">0</strong> points</span>
-                    <span class="text-[10px] text-indigo-700 font-bold bg-white px-1.5 py-0.5 rounded border border-indigo-200">Tier Discount Active</span>
+                <div id="cart-customer-display" class="p-2.5 rounded-lg bg-gray-50 border border-gray-200 text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-gray-900" id="cart-cust-name-text">No Customer Selected</span>
+                        <span id="cart-cust-badge" class="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded">Required</span>
+                    </div>
+                    <p class="text-[11px] text-gray-500 font-mono mt-0.5" id="cart-cust-phone-text">Please search phone or register</p>
                 </div>
             </div>
 
             <!-- Cart Line Items -->
             <div class="mb-4">
                 <div class="flex items-center justify-between text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-                    <span>Order Items (<span id="cart-items-count">0</span>)</span>
-                    <button type="button" onclick="clearCart()" class="text-rose-600 hover:text-rose-800 text-[11px] font-semibold lowercase">clear</button>
+                    <span>Cart Items (<span id="cart-items-count">0</span>)</span>
+                    <button type="button" onclick="clearCart()" class="text-rose-600 hover:text-rose-800 text-[11px] font-semibold lowercase">
+                        clear all
+                    </button>
                 </div>
 
                 <!-- Empty State -->
-                <div id="cart-empty-state" class="py-10 text-center text-gray-400 text-xs">
+                <div id="cart-empty-state" class="py-12 text-center text-gray-400 text-xs">
                     <x-icon name="shopping-bag" class="w-8 h-8 mx-auto mb-2 text-gray-300" />
-                    <p class="font-medium text-gray-600">Shopping Cart is Empty</p>
-                    <p class="text-[11px] text-gray-400 mt-0.5">Click services or products from catalog to start sale</p>
+                    <p class="font-medium text-gray-600">Cart is empty</p>
+                    <p class="text-[11px] text-gray-400 mt-0.5">Select services, packages, or products to build order</p>
                 </div>
 
                 <!-- Dynamic Cart Items Container -->
-                <div id="cart-items-list" class="space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
+                <div id="cart-items-list" class="space-y-3 max-h-[380px] overflow-y-auto pr-1"></div>
             </div>
 
             <!-- Pricing Breakdown -->
             <div class="border-t border-gray-200 pt-3 space-y-2 text-xs">
                 <div class="flex items-center justify-between text-gray-600">
-                    <span>Subtotal</span>
-                    <span id="cart-subtotal" class="font-mono font-medium text-gray-900">$0.00</span>
+                    <span>Services & Products Subtotal</span>
+                    <span id="cart-subtotal" class="font-mono font-medium text-gray-900">{{ $currSymbol }}0.00</span>
                 </div>
 
-                <!-- Discount Input Row -->
+                <div class="flex items-center justify-between text-gray-600">
+                    <span>Manual Custom Charges</span>
+                    <span id="cart-charges-total" class="font-mono font-medium text-indigo-700">+{{ $currSymbol }}0.00</span>
+                </div>
+
+                <!-- Discount Selector -->
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-gray-600">Discount</span>
                     <div class="flex items-center gap-1">
                         <select id="pos-discount-select" onchange="recalculateCart()" class="text-[11px] border border-gray-200 rounded px-1.5 py-0.5 bg-gray-50">
-                            <option value="0">None</option>
-                            <option value="10">Promo (10% Off)</option>
-                            <option value="20">VIP Special (20% Off)</option>
-                            <option value="fixed_25">Coupon -$25.00</option>
+                            <option value="0">None (0%)</option>
+                            <option value="5">Promo (5% Off)</option>
+                            <option value="10">VIP Client (10% Off)</option>
+                            <option value="20">Manager Special (20% Off)</option>
+                            <option value="fixed_500">Flat -{{ $currSymbol }}500.00</option>
                         </select>
-                        <span id="cart-discount-val" class="font-mono font-medium text-emerald-700">-$0.00</span>
+                        <span id="cart-discount-val" class="font-mono font-medium text-emerald-700">-{{ $currSymbol }}0.00</span>
                     </div>
                 </div>
 
                 <div class="flex items-center justify-between text-gray-600">
-                    <span>Tax (VAT 10%)</span>
-                    <span id="cart-tax" class="font-mono font-medium text-gray-900">$0.00</span>
+                    <span>VAT / Tax (10%)</span>
+                    <span id="cart-tax" class="font-mono font-medium text-gray-900">{{ $currSymbol }}0.00</span>
                 </div>
 
-                <!-- Grand Total -->
+                <!-- Grand Total Due -->
                 <div class="border-t border-gray-200 pt-2 flex items-baseline justify-between text-base font-bold text-gray-900">
                     <span>Total Due</span>
-                    <span id="cart-grand-total" class="font-mono text-xl text-navy">$0.00</span>
+                    <span id="cart-grand-total" class="font-mono text-xl text-[#161E54]">{{ $currSymbol }}0.00</span>
                 </div>
             </div>
 
             <!-- Action Buttons -->
             <div class="mt-4 space-y-2">
                 <button type="button" id="pos-checkout-btn" onclick="openCheckoutModal()" disabled
-                        class="w-full py-3 rounded-lg font-bold text-white text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        class="w-full py-3 rounded-lg font-bold text-white text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-95"
                         style="background-color: #161E54;">
                     <x-icon name="pos" class="w-4 h-4" />
-                    <span>Charge <span id="btn-total-label">$0.00</span></span>
+                    <span>Checkout • <span id="btn-total-label">{{ $currSymbol }}0.00</span></span>
                 </button>
 
                 <div class="grid grid-cols-2 gap-2">
@@ -228,9 +402,9 @@
                             class="btn-secondary text-xs w-full justify-center disabled:opacity-40">
                         Park Ticket
                     </button>
-                    <button type="button" onclick="initiateRefundModal()"
+                    <button type="button" onclick="window.location.href = '{{ route("finance.refunds") }}'"
                             class="btn-secondary text-xs w-full justify-center text-rose-700 hover:text-rose-800">
-                        Issue Refund
+                        Refunds
                     </button>
                 </div>
             </div>
@@ -239,144 +413,357 @@
 
     </div>
 
-    <!-- ========================================== -->
-    <!-- CHECKOUT PAYMENT MODAL -->
-    <!-- ========================================== -->
-    <x-modal id="pos-checkout-modal" title="Complete Checkout & Payment" maxWidth="max-w-lg" subtitle="Select payment tender and issue client receipt">
+    <!-- ======================================================== -->
+    <!-- MODAL: CONFIGURE SERVICE (STEPS 3 - 6)                   -->
+    <!-- ======================================================== -->
+    <x-modal id="pos-service-modal" title="Configure Service" maxWidth="max-w-2xl" subtitle="Customize method, options, stylist and custom additional charges">
+        <div class="space-y-5" id="service-modal-content">
+
+            <!-- Service Header Information -->
+            <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-sm text-gray-900" id="cfg-service-name">Service Name</h3>
+                    <p class="text-xs text-gray-500" id="cfg-service-desc">Service details</p>
+                </div>
+                <div class="text-right">
+                    <span class="text-[10px] text-gray-400 uppercase font-semibold">Base Price</span>
+                    <div class="font-mono font-bold text-sm text-gray-900" id="cfg-service-base-price">{{ $currSymbol }}0.00</div>
+                </div>
+            </div>
+
+            <!-- SECTION 1: SERVICE METHOD SELECTION -->
+            <div id="cfg-methods-section">
+                <label class="block text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
+                    1. Select Service Method <span class="text-rose-500">*</span>
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="cfg-methods-list">
+                    <!-- Injected dynamically via JS -->
+                </div>
+            </div>
+
+            <!-- SECTION 2: APPLICABLE SERVICE OPTIONS (Hair Length, Density, etc.) -->
+            <div id="cfg-options-section" class="space-y-3">
+                <!-- Injected dynamically per Option Group -->
+            </div>
+
+            <!-- SECTION 3: SELECT STYLIST BY NAME -->
+            <div>
+                <label class="block text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
+                    3. Select Hair Stylist by Name <span class="text-rose-500">*</span>
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="cfg-stylists-list">
+                    <!-- Injected dynamically with actual staff names, levels and premiums -->
+                </div>
+            </div>
+
+            <!-- SECTION 4: MANUAL CUSTOM ADDITIONAL CHARGES -->
+            <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h4 class="text-xs font-bold text-gray-800 uppercase tracking-wider">
+                            4. Custom Additional Charges (Per Item)
+                        </h4>
+                        <p class="text-[11px] text-gray-500">
+                            Enter any manual charges such as Extra Colour Product, Extra Processing Time, etc.
+                        </p>
+                    </div>
+                    <span class="text-xs font-mono font-bold text-[#161E54]" id="cfg-charges-total-badge">+{{ $currSymbol }}0.00</span>
+                </div>
+
+                <!-- Input Row -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                    <div class="sm:col-span-7">
+                        <label class="block text-[11px] font-semibold text-gray-600 mb-1">Charge Description</label>
+                        <input type="text" id="cfg-new-charge-desc" placeholder="Enter additional charge description (e.g. Extra Colour Product)"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white focus:ring-1 focus:ring-[#161E54]">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block text-[11px] font-semibold text-gray-600 mb-1">Charge Amount ({{ $currCode }})</label>
+                        <input type="number" step="0.01" min="0" id="cfg-new-charge-amount" placeholder="0.00"
+                               class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white font-mono focus:ring-1 focus:ring-[#161E54]">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="button" onclick="addCustomCharge()"
+                                class="w-full py-2 bg-[#161E54] text-white text-xs font-bold rounded-lg hover:opacity-90 transition-opacity">
+                            + Add Charge
+                        </button>
+                    </div>
+                </div>
+
+                <!-- List of Entered Custom Charges -->
+                <div id="cfg-charges-list" class="space-y-1.5 pt-1">
+                    <p class="text-[11px] text-gray-400 italic" id="cfg-charges-empty-text">No additional custom charges added.</p>
+                </div>
+            </div>
+
+            <!-- SECTION 5: AUTOMATIC PRICE BREAKDOWN -->
+            <div class="p-4 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-2 text-xs">
+                <span class="font-bold text-gray-800 uppercase tracking-wider block text-[11px]">
+                    5. Itemized Price Breakdown
+                </span>
+
+                <div class="flex items-center justify-between text-gray-600">
+                    <span>Starting Price (Selected Method / Base):</span>
+                    <span id="breakdown-method-price" class="font-mono font-medium text-gray-900">{{ $currSymbol }}0.00</span>
+                </div>
+
+                <div class="flex items-center justify-between text-gray-600">
+                    <span>Applicable Option Adjustments:</span>
+                    <span id="breakdown-options-adjustment" class="font-mono font-medium text-gray-900">+{{ $currSymbol }}0.00</span>
+                </div>
+
+                <div class="flex items-center justify-between text-gray-600">
+                    <span>Selected Stylist Premium:</span>
+                    <span id="breakdown-stylist-premium" class="font-mono font-medium text-gray-900">+{{ $currSymbol }}0.00</span>
+                </div>
+
+                <div class="flex items-center justify-between text-gray-600">
+                    <span>Custom Charges Total:</span>
+                    <span id="breakdown-custom-charges" class="font-mono font-medium text-indigo-700">+{{ $currSymbol }}0.00</span>
+                </div>
+
+                <div class="border-t border-indigo-200 pt-2 flex items-baseline justify-between font-bold text-sm text-gray-900">
+                    <span>Final Service Price (Before Tax/Discounts):</span>
+                    <span id="breakdown-final-price" class="font-mono text-base text-[#161E54] font-extrabold">{{ $currSymbol }}0.00</span>
+                </div>
+            </div>
+
+        </div>
+
+        <x-slot name="footer">
+            <button type="button" onclick="window.closeModal('pos-service-modal')" class="btn-secondary text-xs">
+                Cancel
+            </button>
+            <button type="button" onclick="confirmServiceAddToCart()" id="btn-add-configured-service"
+                    class="py-2.5 px-4 rounded-lg font-bold text-white text-xs shadow-sm hover:opacity-95 transition-opacity"
+                    style="background-color: #161E54;">
+                Add Configured Service to Cart →
+            </button>
+        </x-slot>
+    </x-modal>
+
+    <!-- ======================================================== -->
+    <!-- MODAL: REGISTER NEW CUSTOMER                            -->
+    <!-- ======================================================== -->
+    <x-modal id="new-customer-modal" title="New Customer Registration" maxWidth="max-w-md" subtitle="Client profile will be scoped to current company">
+        <form onsubmit="handleCustomerRegistration(event)" class="space-y-3">
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Full Name <span class="text-rose-500">*</span></label>
+                <input type="text" id="reg-cust-name" placeholder="e.g. Kasun Jayawardena" required
+                       class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-[#161E54]">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Telephone Number <span class="text-rose-500">*</span></label>
+                <input type="text" id="reg-cust-phone" placeholder="e.g. +94 77 123 4567" required
+                       class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-[#161E54]">
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Email Address</label>
+                    <input type="email" id="reg-cust-email" placeholder="client@example.com"
+                           class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-[#161E54]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Gender</label>
+                    <select id="reg-cust-gender" class="w-full text-xs border border-gray-300 rounded-lg p-2">
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Preferences / Salon Notes</label>
+                <textarea id="reg-cust-notes" rows="2" placeholder="e.g. Sensitive scalp, prefers warm water..."
+                          class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-[#161E54]"></textarea>
+            </div>
+
+            <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="window.closeModal('new-customer-modal')" class="btn-secondary text-xs">
+                    Cancel
+                </button>
+                <button type="submit" id="btn-save-cust" class="py-2 px-4 rounded-lg font-bold text-white text-xs bg-[#161E54] hover:opacity-90">
+                    Save Customer & Continue →
+                </button>
+            </div>
+        </form>
+    </x-modal>
+
+    <!-- ======================================================== -->
+    <!-- MODAL: DETAILED CUSTOMER PROFILE & HISTORY              -->
+    <!-- ======================================================== -->
+    <x-modal id="customer-history-modal" title="Customer History & Profile" maxWidth="max-w-2xl" subtitle="Appointments, purchases, prepaid balances and loyalty">
+        <div class="space-y-4 text-xs" id="history-modal-body">
+            <!-- Dynamically populated -->
+        </div>
+        <x-slot name="footer">
+            <button type="button" onclick="window.closeModal('customer-history-modal')" class="btn-secondary text-xs">
+                Close
+            </button>
+        </x-slot>
+    </x-modal>
+
+    <!-- ======================================================== -->
+    <!-- MODAL: CHECKOUT & PAYMENT PROCESSING                     -->
+    <!-- ======================================================== -->
+    <x-modal id="pos-checkout-modal" title="Complete Checkout & Payment" maxWidth="max-w-lg" subtitle="Select payment tender and record transaction">
         <div class="space-y-4">
             <!-- Amount Header -->
             <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg text-center">
                 <span class="text-xs text-gray-500 uppercase tracking-wider font-semibold">Total Amount Due</span>
-                <div id="modal-checkout-amount" class="text-3xl font-extrabold text-navy font-mono mt-1">$0.00</div>
+                <div id="modal-checkout-amount" class="text-3xl font-extrabold text-[#161E54] font-mono mt-1">{{ $currSymbol }}0.00</div>
+                <div class="text-[11px] text-gray-500 mt-1" id="modal-checkout-client-name">Client: Walk-in Client</div>
             </div>
 
             <!-- Payment Methods Grid -->
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-2">Select Tender Type</label>
-                <div class="grid grid-cols-3 gap-2">
-                    <button type="button" onclick="selectPaymentMethod('Card', this)" class="payment-method-btn p-3 rounded-lg border-2 border-navy bg-indigo-50/50 text-navy text-xs font-bold flex flex-col items-center gap-1.5">
-                        <x-icon name="sales" class="w-5 h-5 text-navy" />
-                        <span>Credit / Debit</span>
+                <div class="grid grid-cols-4 gap-2">
+                    <button type="button" onclick="selectPaymentMethod('Card', this)" class="payment-method-btn p-3 rounded-lg border-2 border-[#161E54] bg-indigo-50/50 text-[#161E54] text-xs font-bold flex flex-col items-center gap-1">
+                        <x-icon name="sales" class="w-4 h-4 text-[#161E54]" />
+                        <span>Card</span>
                     </button>
-                    <button type="button" onclick="selectPaymentMethod('Cash', this)" class="payment-method-btn p-3 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium flex flex-col items-center gap-1.5">
-                        <x-icon name="currency-dollar" class="w-5 h-5 text-emerald-600" />
+                    <button type="button" onclick="selectPaymentMethod('Cash', this)" class="payment-method-btn p-3 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium flex flex-col items-center gap-1">
+                        <x-icon name="currency-dollar" class="w-4 h-4 text-emerald-600" />
                         <span>Cash</span>
                     </button>
-                    <button type="button" onclick="selectPaymentMethod('Split', this)" class="payment-method-btn p-3 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium flex flex-col items-center gap-1.5">
-                        <x-icon name="workflows" class="w-5 h-5 text-indigo-600" />
-                        <span>Split Tender</span>
+                    <button type="button" onclick="selectPaymentMethod('Bank Transfer', this)" class="payment-method-btn p-3 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium flex flex-col items-center gap-1">
+                        <x-icon name="finance" class="w-4 h-4 text-purple-600" />
+                        <span>Transfer</span>
+                    </button>
+                    <button type="button" onclick="selectPaymentMethod('Split', this)" class="payment-method-btn p-3 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-medium flex flex-col items-center gap-1">
+                        <x-icon name="workflows" class="w-4 h-4 text-indigo-600" />
+                        <span>Split</span>
                     </button>
                 </div>
             </div>
 
-            <!-- Cash Tender Calculator (hidden by default unless cash is selected) -->
+            <!-- Cash Tender Calculator -->
             <div id="cash-tender-calculator" class="hidden p-3 bg-emerald-50/60 border border-emerald-200 rounded-lg space-y-2 text-xs">
                 <div class="flex items-center justify-between">
-                    <span class="font-medium text-emerald-900">Cash Received:</span>
+                    <span class="font-medium text-emerald-900">Cash Received ({{ $currCode }}):</span>
                     <input type="number" id="cash-received-input" value="" placeholder="0.00" oninput="calculateChange()"
-                           class="w-28 text-right font-mono font-bold text-sm border border-emerald-300 rounded p-1 bg-white">
+                           class="w-32 text-right font-mono font-bold text-sm border border-emerald-300 rounded p-1 bg-white">
                 </div>
                 <div class="flex items-center justify-between font-bold text-emerald-950 pt-1 border-t border-emerald-200">
                     <span>Change Due to Client:</span>
-                    <span id="cash-change-due" class="font-mono text-base text-emerald-700">$0.00</span>
+                    <span id="cash-change-due" class="font-mono text-base text-emerald-700">{{ $currSymbol }}0.00</span>
                 </div>
             </div>
 
-            <!-- Split Payment Details (hidden by default unless split is selected) -->
+            <!-- Split Payment Details -->
             <div id="split-tender-calculator" class="hidden p-3 bg-indigo-50/60 border border-indigo-200 rounded-lg space-y-2 text-xs">
                 <div class="flex items-center justify-between">
-                    <span class="font-medium text-indigo-900">Amount via Card ($):</span>
-                    <input type="number" id="split-card-amount" placeholder="0.00" oninput="calculateSplit()" class="w-28 text-right font-mono font-bold border border-indigo-300 rounded p-1 bg-white">
+                    <span class="font-medium text-indigo-900">Card Amount ({{ $currCode }}):</span>
+                    <input type="number" id="split-card-amount" placeholder="0.00" oninput="calculateSplit()" class="w-32 text-right font-mono font-bold border border-indigo-300 rounded p-1 bg-white">
                 </div>
                 <div class="flex items-center justify-between">
-                    <span class="font-medium text-indigo-900">Remaining via Cash ($):</span>
-                    <span id="split-cash-amount" class="font-mono font-bold text-indigo-950">$0.00</span>
+                    <span class="font-medium text-indigo-900">Remaining via Cash:</span>
+                    <span id="split-cash-amount" class="font-mono font-bold text-indigo-950">{{ $currSymbol }}0.00</span>
                 </div>
             </div>
 
-            <!-- Staff Attribution -->
+            <!-- Attributed Commission Staff -->
             <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1">Commission Attributed Stylist</label>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Primary Attributed Stylist</label>
                 <select id="checkout-staff-select" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
-                    @foreach($staff as $s)
-                        <option value="{{ $s['name'] }}">{{ $s['name'] }} ({{ $s['role'] }})</option>
+                    @foreach($staff as $st)
+                        <option value="{{ $st['id'] }}">{{ $st['name'] }} ({{ $st['level_name'] ?? $st['role'] }})</option>
                     @endforeach
                 </select>
+            </div>
+
+            <!-- Order Notes -->
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Invoice Notes (Optional)</label>
+                <input type="text" id="checkout-notes" placeholder="e.g. VIP discount approved by manager"
+                       class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
             </div>
         </div>
 
         <x-slot name="footer">
-            <button type="button" onclick="window.closeModal('pos-checkout-modal')" class="btn-secondary text-xs">Back</button>
-            <button type="button" onclick="confirmPaymentAndPrint()" class="btn-primary text-xs">
-                Confirm Payment & Generate Invoice →
+            <button type="button" onclick="window.closeModal('pos-checkout-modal')" class="btn-secondary text-xs">
+                Back
+            </button>
+            <button type="button" onclick="submitCompleteCheckout()" id="btn-complete-sale"
+                    class="py-2.5 px-4 rounded-lg font-bold text-white text-xs shadow-sm hover:opacity-95"
+                    style="background-color: #161E54;">
+                Complete Sale & Generate Invoice →
             </button>
         </x-slot>
     </x-modal>
 
-    <!-- ========================================== -->
-    <!-- PRINTABLE RECEIPT / INVOICE PREVIEW MODAL -->
-    <!-- ========================================== -->
-    <x-modal id="pos-receipt-modal" title="Sale Invoice & Printable Receipt" maxWidth="max-w-md" subtitle="Transaction verified & logged">
-        <div id="printable-receipt-content" class="bg-white p-4 border border-dashed border-gray-300 rounded-lg text-xs space-y-3 font-mono text-gray-800">
+    <!-- ======================================================== -->
+    <!-- MODAL: PRINTABLE SALE INVOICE & RECEIPT                  -->
+    <!-- ======================================================== -->
+    <x-modal id="pos-receipt-modal" title="Invoice & Verified Receipt" maxWidth="max-w-md" subtitle="Financial record securely saved and isolated">
+        <div id="printable-receipt-content" class="bg-white p-5 border border-dashed border-gray-300 rounded-lg text-xs space-y-3 font-mono text-gray-800">
             <!-- Header -->
-            <div class="text-center pb-2 border-b border-gray-200">
-                <h3 class="font-bold text-sm text-gray-900">{{ $currentTenant['name'] }}</h3>
-                <p class="text-[11px] text-gray-500">{{ $currentBranch['name'] }}</p>
-                <p class="text-[10px] text-gray-400">{{ $currentBranch['address'] }}</p>
-                <p class="text-[10px] text-gray-400">Tel: {{ $currentBranch['phone'] }}</p>
+            <div class="text-center pb-3 border-b border-gray-200">
+                <h3 class="font-bold text-base text-gray-900 uppercase tracking-tight">{{ $currentTenant['name'] }}</h3>
+                <p class="text-[11px] text-gray-600 font-sans font-semibold">{{ $currentBranch['name'] }}</p>
+                <p class="text-[10px] text-gray-400 font-sans">{{ $currentBranch['address'] ?: 'Official Branch Location' }}</p>
+                <p class="text-[10px] text-gray-400">Tel: {{ $currentBranch['phone'] ?: $currentTenant['phone'] }}</p>
             </div>
 
             <!-- Metadata -->
-            <div class="text-[11px] space-y-0.5 text-gray-600">
-                <div class="flex justify-between"><span>Invoice:</span> <strong id="receipt-invoice-no">INV-2026-0892</strong></div>
-                <div class="flex justify-between"><span>Date/Time:</span> <span id="receipt-date-time">{{ now()->format('Y-m-d h:i A') }}</span></div>
-                <div class="flex justify-between"><span>Customer:</span> <span id="receipt-customer-name">Walk-in Guest</span></div>
-                <div class="flex justify-between"><span>Staff:</span> <span id="receipt-staff-name">Elena Rostova</span></div>
-                <div class="flex justify-between"><span>Tender:</span> <span id="receipt-tender-type">Credit Card (Visa)</span></div>
+            <div class="text-[11px] space-y-1 text-gray-600 py-1">
+                <div class="flex justify-between"><span>INVOICE:</span> <strong id="receipt-invoice-no" class="text-gray-900">INV-2026-0001</strong></div>
+                <div class="flex justify-between"><span>DATE:</span> <span id="receipt-date-time">{{ now()->format('Y-m-d h:i A') }}</span></div>
+                <div class="flex justify-between"><span>CLIENT:</span> <span id="receipt-customer-name" class="font-bold text-gray-900">Kasun Jayawardena</span></div>
+                <div class="flex justify-between"><span>PRIMARY STAFF:</span> <span id="receipt-staff-name">Nishani Perera</span></div>
+                <div class="flex justify-between"><span>PAYMENT TENDER:</span> <span id="receipt-tender-type">Card</span></div>
             </div>
 
-            <!-- Table of Items -->
-            <div class="border-t border-b border-gray-200 py-2">
-                <div class="flex justify-between font-bold text-[11px] mb-1">
-                    <span>ITEM</span>
-                    <span>TOTAL</span>
+            <!-- Table of Items with Methods, Options, Stylist and Custom Charges -->
+            <div class="border-t border-b border-gray-200 py-2.5">
+                <div class="flex justify-between font-bold text-[11px] mb-1.5 text-gray-900 border-b border-gray-100 pb-1">
+                    <span>ITEM & CONFIGURATION</span>
+                    <span>AMOUNT</span>
                 </div>
-                <div id="receipt-items-container" class="space-y-1 text-[11px]">
-                    <!-- Injected via JS -->
+                <div id="receipt-items-container" class="space-y-2 text-[11px]">
+                    <!-- Injected dynamically -->
                 </div>
             </div>
 
             <!-- Totals -->
-            <div class="space-y-1 text-right text-[11px]">
-                <div class="flex justify-between"><span>Subtotal:</span> <span id="receipt-subtotal">$0.00</span></div>
-                <div class="flex justify-between"><span>Discount:</span> <span id="receipt-discount">-$0.00</span></div>
-                <div class="flex justify-between"><span>VAT (10%):</span> <span id="receipt-tax">$0.00</span></div>
-                <div class="flex justify-between text-xs font-bold text-gray-900 pt-1 border-t border-gray-200">
-                    <span>AMOUNT PAID:</span> <span id="receipt-grand-total">$0.00</span>
+            <div class="space-y-1 text-right text-[11px] pt-1">
+                <div class="flex justify-between text-gray-600"><span>SUBTOTAL:</span> <span id="receipt-subtotal">{{ $currSymbol }}0.00</span></div>
+                <div class="flex justify-between text-gray-600"><span>DISCOUNT:</span> <span id="receipt-discount">-{{ $currSymbol }}0.00</span></div>
+                <div class="flex justify-between text-gray-600"><span>TAX / VAT:</span> <span id="receipt-tax">{{ $currSymbol }}0.00</span></div>
+                <div class="flex justify-between text-sm font-bold text-gray-900 pt-1.5 border-t border-gray-200">
+                    <span>TOTAL CHARGED:</span> <span id="receipt-grand-total">{{ $currSymbol }}0.00</span>
+                </div>
+                <div class="flex justify-between text-gray-600 text-[10px]" id="receipt-change-row">
+                    <span>CHANGE GIVEN:</span> <span id="receipt-change-val">{{ $currSymbol }}0.00</span>
                 </div>
             </div>
 
             <!-- Footer Message -->
-            <div class="text-center pt-2 border-t border-gray-200 text-[10px] text-gray-400">
-                <p>Thank you for letting us pamper you!</p>
-                <p class="mt-0.5">salonflow.io/verify • Proprietary SaaS Demo</p>
+            <div class="text-center pt-3 border-t border-gray-200 text-[10px] text-gray-400 font-sans">
+                <p class="font-medium text-gray-500">Thank you for letting us pamper you!</p>
+                <p class="mt-0.5">salonflow.io • Multi-Tenant Enterprise CRM</p>
             </div>
         </div>
 
         <x-slot name="footer">
-            <button type="button" onclick="window.print()" class="btn-secondary text-xs">
-                <x-icon name="printer" class="w-3.5 h-3.5" /> Print Receipt
+            <button type="button" onclick="printReceiptTicket()" class="btn-secondary text-xs flex items-center gap-1.5">
+                <x-icon name="printer" class="w-3.5 h-3.5" />
+                <span>Print Invoice</span>
             </button>
-            <button type="button" onclick="finishSaleAndReset()" class="btn-primary text-xs">
-                New Transaction
+            <button type="button" onclick="finishSaleAndReset()" class="py-2 px-4 rounded-lg font-bold text-white text-xs bg-[#161E54] hover:opacity-90">
+                Start New Sale
             </button>
         </x-slot>
     </x-modal>
 
-    <!-- ========================================== -->
-    <!-- PARKED TICKETS MODAL -->
-    <!-- ========================================== -->
-    <x-modal id="pos-parked-modal" title="Parked Sales Tickets" maxWidth="max-w-md" subtitle="Resume or discard paused checkout orders">
+    <!-- ======================================================== -->
+    <!-- MODAL: PARKED TICKETS                                    -->
+    <!-- ======================================================== -->
+    <x-modal id="pos-parked-modal" title="Parked Sales Tickets" maxWidth="max-w-md" subtitle="Resume or discard paused checkout tickets">
         <div id="parked-tickets-list" class="space-y-2 text-xs">
             <p class="text-gray-400 text-center py-4">No parked orders at this moment.</p>
         </div>
@@ -385,36 +772,762 @@
         </x-slot>
     </x-modal>
 
-    <!-- POS Client Logic -->
+    <!-- ======================================================== -->
+    <!-- POS JAVASCRIPT LOGIC & DYNAMIC ENGINE                    -->
+    <!-- ======================================================== -->
     @push('scripts')
     <script>
+        const CURR_SYMBOL = "{{ $currSymbol }}";
+        const CURR_CODE = "{{ $currCode }}";
+        const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+        // Global State
+        let activeCustomer = null;
         let cart = [];
         let parkedSales = [];
         let selectedPaymentMethod = 'Card';
 
-        function addToCart(item) {
-            const existing = cart.find(i => i.id === item.id);
-            if (existing) {
-                existing.qty++;
+        // Service Configuration State (while modal is active)
+        let currentConfigService = null;
+        let selectedMethodId = null;
+        let selectedOptionValueIds = {}; // groupId => valueId
+        let selectedStaffId = null;
+        let currentCustomCharges = [];
+        let editingCartIndex = null;
+
+        // ========================================================
+        // 1. UTILITIES & FORMATTING
+        // ========================================================
+        function formatMoney(amount) {
+            return CURR_SYMBOL + Number(amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function switchCatalogTab(tabName, btn) {
+            document.querySelectorAll('.catalog-main-tab').forEach(b => {
+                b.classList.remove('font-bold', 'text-gray-900', 'bg-white', 'shadow-2xs');
+                b.classList.add('text-gray-500');
+            });
+            btn.classList.add('font-bold', 'text-gray-900', 'bg-white', 'shadow-2xs');
+            btn.classList.remove('text-gray-500');
+
+            document.getElementById('catalog-services-container').classList.toggle('hidden', tabName !== 'services');
+            document.getElementById('catalog-packages-container').classList.toggle('hidden', tabName !== 'packages');
+            document.getElementById('catalog-products-container').classList.toggle('hidden', tabName !== 'products');
+        }
+
+        function filterCatalogItems() {
+            const query = document.getElementById('pos-search-input').value.toLowerCase().trim();
+            document.querySelectorAll('.catalog-item-card').forEach(card => {
+                const name = (card.getAttribute('data-name') || '').toLowerCase();
+                const cat = (card.getAttribute('data-category') || '').toLowerCase();
+                const match = !query || name.includes(query) || cat.includes(query);
+                card.style.display = match ? '' : 'none';
+            });
+        }
+
+        function filterByCategory(cat, btn) {
+            document.querySelectorAll('.cat-pill').forEach(b => {
+                b.classList.remove('bg-[#161E54]', 'text-white');
+                b.classList.add('bg-gray-100', 'text-gray-600');
+            });
+            btn.classList.add('bg-[#161E54]', 'text-white');
+            btn.classList.remove('bg-gray-100', 'text-gray-600');
+
+            document.querySelectorAll('.catalog-item-card').forEach(card => {
+                const itemCat = card.getAttribute('data-category') || '';
+                const match = (cat === 'all') || itemCat.toLowerCase().includes(cat.toLowerCase());
+                card.style.display = match ? '' : 'none';
+            });
+        }
+
+        // ========================================================
+        // 2. STEP 1: CUSTOMER IDENTIFICATION & REGISTRATION
+        // ========================================================
+        async function searchCustomer() {
+            const name = document.getElementById('cust-search-name').value.trim();
+            const phone = document.getElementById('cust-search-phone').value.trim();
+            const query = phone || name;
+
+            if (!query) {
+                window.showToast('Please enter customer telephone or name to search', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('btn-find-customer');
+            btn.disabled = true;
+            btn.innerText = 'Searching...';
+
+            try {
+                const res = await fetch(`{{ route('pos.customers.search') }}?query=${encodeURIComponent(query)}`);
+                const data = await res.json();
+
+                btn.disabled = false;
+                btn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg> <span>Find Customer</span>`;
+
+                if (!data.success || !data.customers || data.customers.length === 0) {
+                    renderNoCustomerFound(query);
+                    return;
+                }
+
+                if (data.customers.length === 1) {
+                    selectCustomer(data.customers[0]);
+                    window.showToast(`Identified customer: ${data.customers[0].name}`, 'success');
+                } else {
+                    renderMultipleCustomerMatches(data.customers);
+                }
+            } catch (e) {
+                btn.disabled = false;
+                btn.innerText = 'Find Customer';
+                window.showToast('Failed to search customers: ' + e.message, 'error');
+            }
+        }
+
+        function renderNoCustomerFound(query) {
+            const container = document.getElementById('customer-search-results');
+            container.classList.remove('hidden');
+            container.innerHTML = `
+                <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between text-xs text-amber-900">
+                    <div>
+                        <span class="font-bold">No customer found for "${query}".</span>
+                        <p class="text-[11px] text-amber-700 mt-0.5">Would you like to register this client?</p>
+                    </div>
+                    <button type="button" onclick="openNewCustomerModal('${query}')" class="btn-primary text-xs py-1.5 px-3">
+                        + Register New Customer
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderMultipleCustomerMatches(customers) {
+            const container = document.getElementById('customer-search-results');
+            container.classList.remove('hidden');
+            container.innerHTML = `
+                <div class="p-2.5 bg-gray-50 border border-gray-200 rounded-lg space-y-2">
+                    <span class="text-xs font-bold text-gray-700">Multiple Matching Customers Found (${customers.length})</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        ${customers.map(c => `
+                            <div class="p-2.5 bg-white border border-gray-200 rounded-lg flex items-center justify-between hover:border-[#161E54]">
+                                <div>
+                                    <div class="font-bold text-gray-900 text-xs">${c.name}</div>
+                                    <div class="text-[11px] text-gray-500 font-mono">${c.phone}</div>
+                                    <div class="text-[10px] text-indigo-600 mt-0.5">${c.loyalty_points || 0} pts • ${c.visit_count || 0} visits</div>
+                                </div>
+                                <button type="button" onclick='selectCustomer(${JSON.stringify(c)})' class="btn-primary text-xs py-1 px-2.5">
+                                    Select
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function selectCustomer(cust) {
+            activeCustomer = cust;
+            document.getElementById('customer-search-results').classList.add('hidden');
+
+            // Update Header Display
+            document.getElementById('active-cust-avatar').innerText = (cust.name || 'C').charAt(0).toUpperCase();
+            document.getElementById('active-cust-avatar').classList.remove('bg-gray-200', 'text-gray-600');
+            document.getElementById('active-cust-avatar').classList.add('bg-[#161E54]', 'text-white');
+            document.getElementById('active-cust-name').innerText = cust.name;
+            document.getElementById('active-cust-phone').innerText = cust.phone + (cust.email ? ' • ' + cust.email : '');
+            document.getElementById('active-cust-actions').classList.remove('hidden');
+
+            // Update Cart Display
+            document.getElementById('cart-cust-name-text').innerText = cust.name;
+            document.getElementById('cart-cust-phone-text').innerText = cust.phone;
+            document.getElementById('cart-cust-badge').className = 'text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded';
+            document.getElementById('cart-cust-badge').innerText = `${cust.loyalty_points || 0} Points`;
+
+            // Active Prepaid Package Banner
+            const pkgBanner = document.getElementById('customer-prepaid-package-banner');
+            if (cust.active_packages && cust.active_packages.length > 0) {
+                const pkg = cust.active_packages[0];
+                document.getElementById('prepaid-pkg-name').innerText = pkg.package_name;
+                document.getElementById('prepaid-pkg-sessions').innerText = pkg.remaining_sessions;
+                pkgBanner.classList.remove('hidden');
             } else {
-                cart.push({ ...item, qty: 1, staff: 'Elena Rostova' });
+                pkgBanner.classList.add('hidden');
             }
-            renderCart();
-            window.showToast(`Added ${item.name} to cart`, 'info', 1500);
+
+            recalculateCart();
         }
 
-        function updateItemQty(id, delta) {
-            const item = cart.find(i => i.id === id);
+        function clearActiveCustomer() {
+            activeCustomer = null;
+            document.getElementById('active-cust-avatar').innerText = '?';
+            document.getElementById('active-cust-avatar').className = 'w-8 h-8 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center font-bold text-xs';
+            document.getElementById('active-cust-name').innerText = 'No Customer Selected';
+            document.getElementById('active-cust-phone').innerText = 'Search phone or name above';
+            document.getElementById('active-cust-actions').classList.add('hidden');
+
+            document.getElementById('cart-cust-name-text').innerText = 'No Customer Selected';
+            document.getElementById('cart-cust-phone-text').innerText = 'Please search phone or register';
+            document.getElementById('cart-cust-badge').className = 'text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded';
+            document.getElementById('cart-cust-badge').innerText = 'Required';
+
+            document.getElementById('customer-prepaid-package-banner').classList.add('hidden');
+            recalculateCart();
+        }
+
+        function openNewCustomerModal(prefill = '') {
+            if (prefill.match(/^[0-9+\s\-()]+$/)) {
+                document.getElementById('reg-cust-phone').value = prefill;
+                document.getElementById('reg-cust-name').value = '';
+            } else {
+                document.getElementById('reg-cust-name').value = prefill;
+                document.getElementById('reg-cust-phone').value = '';
+            }
+            window.openModal('new-customer-modal');
+        }
+
+        async function handleCustomerRegistration(e) {
+            e.preventDefault();
+            const saveBtn = document.getElementById('btn-save-cust');
+            saveBtn.disabled = true;
+            saveBtn.innerText = 'Saving...';
+
+            const payload = {
+                name: document.getElementById('reg-cust-name').value.trim(),
+                phone: document.getElementById('reg-cust-phone').value.trim(),
+                email: document.getElementById('reg-cust-email').value.trim(),
+                gender: document.getElementById('reg-cust-gender').value,
+                notes: document.getElementById('reg-cust-notes').value.trim(),
+            };
+
+            try {
+                const res = await fetch("{{ route('pos.customers.register') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                saveBtn.disabled = false;
+                saveBtn.innerText = 'Save Customer & Continue →';
+
+                if (data.success && data.customer) {
+                    window.closeModal('new-customer-modal');
+                    selectCustomer(data.customer);
+                    window.showToast(data.message, 'success');
+                } else {
+                    window.showToast(data.message || 'Registration failed.', 'error');
+                }
+            } catch (err) {
+                saveBtn.disabled = false;
+                saveBtn.innerText = 'Save Customer & Continue →';
+                window.showToast('Network error while registering customer.', 'error');
+            }
+        }
+
+        function viewActiveCustomerHistory() {
+            if (!activeCustomer) return;
+            const body = document.getElementById('history-modal-body');
+
+            const appts = activeCustomer.appointments || [];
+            const prevSvcs = activeCustomer.previous_services || [];
+            const pkgs = activeCustomer.active_packages || [];
+
+            body.innerHTML = `
+                <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between">
+                    <div>
+                        <div class="font-bold text-sm text-gray-900">${activeCustomer.name}</div>
+                        <div class="text-[11px] text-gray-500 font-mono">${activeCustomer.phone} • ${activeCustomer.email || 'No email'}</div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded font-mono">
+                            ${activeCustomer.loyalty_points || 0} Loyalty Points
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Active Prepaid Packages -->
+                <div>
+                    <h4 class="font-bold text-gray-800 uppercase tracking-wider text-[11px] mb-1.5">Prepaid Treatment Packages</h4>
+                    ${pkgs.length === 0 ? '<p class="text-gray-400 italic">No prepaid packages active.</p>' : `
+                        <div class="space-y-1.5">
+                            ${pkgs.map(p => `
+                                <div class="p-2 rounded border border-emerald-200 bg-emerald-50/50 flex items-center justify-between">
+                                    <div>
+                                        <span class="font-bold text-emerald-950">${p.package_name}</span>
+                                        <p class="text-[10px] text-emerald-700 font-mono">${p.remaining_sessions} / ${p.total_sessions} sessions left • Expires: ${p.expires_at}</p>
+                                    </div>
+                                    <button type="button" onclick="redeemActivePackage(); window.closeModal('customer-history-modal');" class="btn-primary text-xs py-1 px-2">
+                                        Redeem Session
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `}
+                </div>
+
+                <!-- Previous Services -->
+                <div>
+                    <h4 class="font-bold text-gray-800 uppercase tracking-wider text-[11px] mb-1.5">Recent Services Received</h4>
+                    ${prevSvcs.length === 0 ? '<p class="text-gray-400 italic">No past service visits recorded yet.</p>' : `
+                        <div class="space-y-1 max-h-32 overflow-y-auto">
+                            ${prevSvcs.map(s => `
+                                <div class="p-1.5 bg-gray-50 rounded border border-gray-100 flex justify-between text-[11px]">
+                                    <span class="font-medium text-gray-800">${s.name} ${s.method ? `(${s.method})` : ''}</span>
+                                    <span class="text-gray-400">${s.date} • ${s.stylist || 'Specialist'}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `}
+                </div>
+            `;
+
+            window.openModal('customer-history-modal');
+        }
+
+        function focusCustomerSearch() {
+            document.getElementById('cust-search-phone').focus();
+        }
+
+        // ========================================================
+        // 3. STEPS 3 - 6: DYNAMIC SERVICE CONFIGURATION MODAL
+        // ========================================================
+        async function openServiceConfiguration(serviceId, existingCartItem = null, cartIndex = null) {
+            try {
+                const res = await fetch(`/pos/services/${serviceId}/configuration`);
+                const data = await res.json();
+
+                if (!data.success) {
+                    window.showToast('Could not load service details: ' + (data.message || 'Error'), 'error');
+                    return;
+                }
+
+                currentConfigService = data;
+                editingCartIndex = cartIndex;
+
+                // Populate Header
+                document.getElementById('cfg-service-name').innerText = data.service.name;
+                document.getElementById('cfg-service-desc').innerText = data.service.description || `${data.service.duration_minutes} min treatment`;
+                document.getElementById('cfg-service-base-price').innerText = formatMoney(data.service.base_price);
+
+                // 1. Methods
+                const methodsContainer = document.getElementById('cfg-methods-list');
+                const methodsSection = document.getElementById('cfg-methods-section');
+
+                if (data.methods && data.methods.length > 0) {
+                    methodsSection.classList.remove('hidden');
+                    selectedMethodId = existingCartItem ? existingCartItem.method_id : data.methods[0].id;
+                    methodsContainer.innerHTML = data.methods.map(m => `
+                        <div class="method-card p-2.5 rounded-lg border-2 cursor-pointer transition-all ${m.id === selectedMethodId ? 'border-[#161E54] bg-indigo-50/50' : 'border-gray-200 bg-white hover:border-gray-300'}"
+                             onclick="selectMethod(${m.id})">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-gray-900 text-xs">${m.name}</span>
+                                <span class="font-mono font-bold text-xs text-[#161E54]">${formatMoney(m.price)}</span>
+                            </div>
+                            ${m.description ? `<p class="text-[10px] text-gray-400 mt-0.5">${m.description}</p>` : ''}
+                        </div>
+                    `).join('');
+                } else {
+                    methodsSection.classList.add('hidden');
+                    selectedMethodId = null;
+                }
+
+                // 2. Option Groups (Hair Length, Hair Density, etc.)
+                const optionsSection = document.getElementById('cfg-options-section');
+                optionsSection.innerHTML = '';
+                selectedOptionValueIds = existingCartItem ? { ...existingCartItem.option_value_ids } : {};
+
+                if (data.option_groups && data.option_groups.length > 0) {
+                    data.option_groups.forEach((group, gIdx) => {
+                        const defaultValId = selectedOptionValueIds[group.id] || (group.values[0] ? group.values[0].id : null);
+                        if (defaultValId) {
+                            selectedOptionValueIds[group.id] = defaultValId;
+                        }
+
+                        const groupHtml = `
+                            <div>
+                                <label class="block text-xs font-bold text-gray-800 uppercase tracking-wider mb-1.5">
+                                    2.${gIdx + 1} ${group.name} ${group.is_required ? '<span class="text-rose-500">*</span>' : ''}
+                                </label>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    ${group.values.map(v => `
+                                        <button type="button"
+                                                onclick="selectOptionValue(${group.id}, ${v.id})"
+                                                id="opt-btn-${group.id}-${v.id}"
+                                                class="option-pill p-2 rounded-lg border text-xs text-left transition-all ${selectedOptionValueIds[group.id] === v.id ? 'border-[#161E54] bg-[#161E54] text-white font-bold' : 'border-gray-200 bg-white text-gray-800 hover:bg-gray-50'}">
+                                            <span class="block text-xs truncate">${v.name}</span>
+                                            <span class="block text-[10px] font-mono opacity-80">${v.price_adjustment > 0 ? '+' + formatMoney(v.price_adjustment) : '+0.00'}</span>
+                                        </button>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        `;
+                        optionsSection.insertAdjacentHTML('beforeend', groupHtml);
+                    });
+                }
+
+                // 3. Stylists by Name
+                const stylistsContainer = document.getElementById('cfg-stylists-list');
+                if (data.staff && data.staff.length > 0) {
+                    selectedStaffId = existingCartItem ? existingCartItem.staff_id : data.staff[0].id;
+                    stylistsContainer.innerHTML = data.staff.map(st => `
+                        <div class="stylist-card p-2.5 rounded-lg border-2 cursor-pointer transition-all ${st.id === selectedStaffId ? 'border-[#161E54] bg-indigo-50/50' : 'border-gray-200 bg-white hover:border-gray-300'}"
+                             onclick="selectStylist(${st.id})">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-7 h-7 rounded-full text-white flex items-center justify-center font-bold text-xs" style="background-color: ${st.color || '#161E54'}">
+                                        ${st.name.charAt(0)}
+                                    </div>
+                                    <div>
+                                        <div class="font-bold text-xs text-gray-900">${st.name}</div>
+                                        <div class="text-[10px] text-gray-500">${st.level_name}</div>
+                                    </div>
+                                </div>
+                                <span class="font-mono font-bold text-xs ${st.premium > 0 ? 'text-indigo-700' : 'text-gray-400'}">
+                                    ${st.premium > 0 ? '+' + formatMoney(st.premium) : '+0.00'}
+                                </span>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    stylistsContainer.innerHTML = '<p class="text-xs text-gray-400 col-span-2">No qualified staff found.</p>';
+                    selectedStaffId = null;
+                }
+
+                // 4. Custom Charges
+                currentCustomCharges = existingCartItem && existingCartItem.custom_charges ? [...existingCartItem.custom_charges] : [];
+                renderCustomChargesList();
+
+                // 5. Calculate & Refresh Breakdown
+                recalculateServiceModalBreakdown();
+
+                // Open Modal
+                window.openModal('pos-service-modal');
+            } catch (err) {
+                window.showToast('Failed to open service configuration: ' + err.message, 'error');
+            }
+        }
+
+        function selectMethod(methodId) {
+            selectedMethodId = methodId;
+            document.querySelectorAll('.method-card').forEach(card => {
+                card.classList.remove('border-[#161E54]', 'bg-indigo-50/50');
+                card.classList.add('border-gray-200', 'bg-white');
+            });
+            event.currentTarget.classList.add('border-[#161E54]', 'bg-indigo-50/50');
+            event.currentTarget.classList.remove('border-gray-200', 'bg-white');
+            recalculateServiceModalBreakdown();
+        }
+
+        function selectOptionValue(groupId, valueId) {
+            selectedOptionValueIds[groupId] = valueId;
+            const group = currentConfigService.option_groups.find(g => g.id === groupId);
+            if (group) {
+                group.values.forEach(v => {
+                    const btn = document.getElementById(`opt-btn-${groupId}-${v.id}`);
+                    if (btn) {
+                        if (v.id === valueId) {
+                            btn.className = 'option-pill p-2 rounded-lg border text-xs text-left transition-all border-[#161E54] bg-[#161E54] text-white font-bold';
+                        } else {
+                            btn.className = 'option-pill p-2 rounded-lg border text-xs text-left transition-all border-gray-200 bg-white text-gray-800 hover:bg-gray-50';
+                        }
+                    }
+                });
+            }
+            recalculateServiceModalBreakdown();
+        }
+
+        function selectStylist(staffId) {
+            selectedStaffId = staffId;
+            document.querySelectorAll('.stylist-card').forEach(card => {
+                card.classList.remove('border-[#161E54]', 'bg-indigo-50/50');
+                card.classList.add('border-gray-200', 'bg-white');
+            });
+            event.currentTarget.classList.add('border-[#161E54]', 'bg-indigo-50/50');
+            event.currentTarget.classList.remove('border-gray-200', 'bg-white');
+            recalculateServiceModalBreakdown();
+        }
+
+        function addCustomCharge() {
+            const descInput = document.getElementById('cfg-new-charge-desc');
+            const amtInput = document.getElementById('cfg-new-charge-amount');
+
+            const desc = descInput.value.trim();
+            const amt = parseFloat(amtInput.value);
+
+            if (!desc) {
+                window.showToast('Please enter a charge description (e.g. Extra Colour Product)', 'warning');
+                descInput.focus();
+                return;
+            }
+
+            if (isNaN(amt) || amt < 0) {
+                window.showToast('Please enter a valid positive charge amount', 'warning');
+                amtInput.focus();
+                return;
+            }
+
+            currentCustomCharges.push({ description: desc, amount: amt });
+            descInput.value = '';
+            amtInput.value = '';
+
+            renderCustomChargesList();
+            recalculateServiceModalBreakdown();
+            window.showToast(`Added charge: ${desc} (+${formatMoney(amt)})`, 'info', 1500);
+        }
+
+        function removeCustomCharge(index) {
+            currentCustomCharges.splice(index, 1);
+            renderCustomChargesList();
+            recalculateServiceModalBreakdown();
+        }
+
+        function renderCustomChargesList() {
+            const list = document.getElementById('cfg-charges-list');
+            const totalBadge = document.getElementById('cfg-charges-total-badge');
+
+            if (currentCustomCharges.length === 0) {
+                list.innerHTML = '<p class="text-[11px] text-gray-400 italic" id="cfg-charges-empty-text">No additional custom charges added.</p>';
+                totalBadge.innerText = '+ ' + formatMoney(0);
+                return;
+            }
+
+            const total = currentCustomCharges.reduce((acc, c) => acc + c.amount, 0);
+            totalBadge.innerText = '+ ' + formatMoney(total);
+
+            list.innerHTML = currentCustomCharges.map((c, idx) => `
+                <div class="p-2 rounded bg-white border border-gray-200 flex items-center justify-between text-xs">
+                    <div class="flex items-center gap-2">
+                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
+                        <span class="font-medium text-gray-900">${c.description}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-mono font-bold text-gray-900">+${formatMoney(c.amount)}</span>
+                        <button type="button" onclick="removeCustomCharge(${idx})" title="Remove"
+                                class="text-gray-400 hover:text-rose-600 font-bold px-1">✕</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function recalculateServiceModalBreakdown() {
+            if (!currentConfigService) return;
+
+            // 1. Method Price
+            let startingPrice = currentConfigService.service.base_price;
+            let methodName = 'Base Service';
+            if (selectedMethodId && currentConfigService.methods) {
+                const method = currentConfigService.methods.find(m => m.id === selectedMethodId);
+                if (method) {
+                    startingPrice = method.price;
+                    methodName = method.name;
+                }
+            }
+
+            // 2. Options Adjustment
+            let optionsAdjustment = 0;
+            if (currentConfigService.option_groups) {
+                currentConfigService.option_groups.forEach(g => {
+                    const valId = selectedOptionValueIds[g.id];
+                    if (valId) {
+                        const val = g.values.find(v => v.id === valId);
+                        if (val) optionsAdjustment += val.price_adjustment;
+                    }
+                });
+            }
+
+            // 3. Stylist Premium
+            let stylistPremium = 0;
+            let stylistName = 'Stylist';
+            if (selectedStaffId && currentConfigService.staff) {
+                const st = currentConfigService.staff.find(s => s.id === selectedStaffId);
+                if (st) {
+                    stylistPremium = st.premium;
+                    stylistName = st.name;
+                }
+            }
+
+            // 4. Custom Charges
+            const customChargesTotal = currentCustomCharges.reduce((acc, c) => acc + c.amount, 0);
+
+            // Final Service Price
+            const finalServicePrice = startingPrice + optionsAdjustment + stylistPremium + customChargesTotal;
+
+            // Render Breakdown
+            document.getElementById('breakdown-method-price').innerText = formatMoney(startingPrice);
+            document.getElementById('breakdown-options-adjustment').innerText = '+ ' + formatMoney(optionsAdjustment);
+            document.getElementById('breakdown-stylist-premium').innerText = '+ ' + formatMoney(stylistPremium);
+            document.getElementById('breakdown-custom-charges').innerText = '+ ' + formatMoney(customChargesTotal);
+            document.getElementById('breakdown-final-price').innerText = formatMoney(finalServicePrice);
+
+            const addBtn = document.getElementById('btn-add-configured-service');
+            addBtn.innerText = `Add Configured Service • ${formatMoney(finalServicePrice)}`;
+        }
+
+        function confirmServiceAddToCart() {
+            if (!currentConfigService) return;
+
+            // Method Details
+            let method = null;
+            if (selectedMethodId && currentConfigService.methods) {
+                method = currentConfigService.methods.find(m => m.id === selectedMethodId);
+            }
+
+            // Option Details
+            const selectedOptionsList = [];
+            if (currentConfigService.option_groups) {
+                currentConfigService.option_groups.forEach(g => {
+                    const valId = selectedOptionValueIds[g.id];
+                    if (valId) {
+                        const val = g.values.find(v => v.id === valId);
+                        if (val) {
+                            selectedOptionsList.push({
+                                group_name: g.name,
+                                option_name: val.name,
+                                value_id: val.id,
+                                price_adjustment: val.price_adjustment
+                            });
+                        }
+                    }
+                });
+            }
+
+            // Stylist Details
+            let stylist = null;
+            if (selectedStaffId && currentConfigService.staff) {
+                stylist = currentConfigService.staff.find(s => s.id === selectedStaffId);
+            }
+
+            const startingPrice = method ? method.price : currentConfigService.service.base_price;
+            const optionsAdjustment = selectedOptionsList.reduce((acc, o) => acc + o.price_adjustment, 0);
+            const stylistPremium = stylist ? stylist.premium : 0;
+            const customChargesTotal = currentCustomCharges.reduce((acc, c) => acc + c.amount, 0);
+            const finalPrice = startingPrice + optionsAdjustment + stylistPremium + customChargesTotal;
+
+            const cartItem = {
+                cart_id: 'cart_svc_' + Date.now() + Math.random().toString(36).substring(2, 5),
+                type: 'service',
+                service_id: currentConfigService.service.id,
+                name: currentConfigService.service.name,
+                method_id: selectedMethodId,
+                method_name: method ? method.name : null,
+                method_price: startingPrice,
+                option_value_ids: { ...selectedOptionValueIds },
+                selected_options: selectedOptionsList,
+                options_adjustment: optionsAdjustment,
+                staff_id: selectedStaffId,
+                stylist_name: stylist ? stylist.name : 'Salon Specialist',
+                stylist_level: stylist ? stylist.level_name : 'Stylist',
+                stylist_premium: stylistPremium,
+                custom_charges: [...currentCustomCharges],
+                custom_charges_total: customChargesTotal,
+                unit_price: finalPrice,
+                quantity: 1,
+                line_total: finalPrice,
+            };
+
+            if (editingCartIndex !== null && cart[editingCartIndex]) {
+                cart[editingCartIndex] = cartItem;
+                editingCartIndex = null;
+                window.showToast('Service configuration updated!', 'success');
+            } else {
+                cart.push(cartItem);
+                window.showToast(`Added ${cartItem.name} to cart (${formatMoney(finalPrice)})`, 'success');
+            }
+
+            window.closeModal('pos-service-modal');
+            renderCart();
+        }
+
+        // ========================================================
+        // 4. PACKAGES & RETAIL PRODUCTS CART ADDITIONS
+        // ========================================================
+        function addPackageToCart(pkg) {
+            cart.push({
+                cart_id: 'cart_pkg_' + Date.now() + Math.random().toString(36).substring(2, 5),
+                type: 'package',
+                id: pkg.id,
+                name: pkg.name,
+                package_type: pkg.type,
+                included_services: pkg.included_services,
+                sessions_count: pkg.sessions_count,
+                unit_price: pkg.price,
+                quantity: 1,
+                line_total: pkg.price,
+            });
+            window.showToast(`Added package: ${pkg.name}`, 'success');
+            renderCart();
+        }
+
+        function addProductToCart(prod) {
+            const existing = cart.find(i => i.type === 'product' && i.id === prod.id);
+            if (existing) {
+                if (existing.quantity >= prod.stock) {
+                    window.showToast(`Cannot add more. Available stock is ${prod.stock}.`, 'warning');
+                    return;
+                }
+                existing.quantity++;
+                existing.line_total = existing.quantity * existing.unit_price;
+            } else {
+                cart.push({
+                    cart_id: 'cart_prd_' + Date.now() + Math.random().toString(36).substring(2, 5),
+                    type: 'product',
+                    id: prod.id,
+                    name: prod.name,
+                    sku: prod.sku,
+                    unit_price: prod.retail_price,
+                    stock: prod.stock,
+                    quantity: 1,
+                    line_total: prod.retail_price,
+                });
+            }
+            window.showToast(`Added product: ${prod.name}`, 'info', 1500);
+            renderCart();
+        }
+
+        function redeemActivePackage() {
+            if (!activeCustomer || !activeCustomer.active_packages || activeCustomer.active_packages.length === 0) {
+                window.showToast('No active prepaid package available for this customer.', 'warning');
+                return;
+            }
+            const pkg = activeCustomer.active_packages[0];
+
+            cart.push({
+                cart_id: 'cart_redemp_' + Date.now(),
+                type: 'package_redemption',
+                customer_package_id: pkg.id,
+                name: `Prepaid Session: ${pkg.package_name}`,
+                unit_price: 0.00,
+                quantity: 1,
+                line_total: 0.00,
+            });
+
+            window.showToast('Prepaid treatment session redeemed at $0.00 base charge!', 'success');
+            renderCart();
+        }
+
+        // ========================================================
+        // 5. CART RENDERING & TOTALS
+        // ========================================================
+        function removeCartItem(index) {
+            cart.splice(index, 1);
+            renderCart();
+        }
+
+        function updateCartQty(index, delta) {
+            const item = cart[index];
             if (!item) return;
-            item.qty += delta;
-            if (item.qty <= 0) {
-                cart = cart.filter(i => i.id !== id);
-            }
-            renderCart();
-        }
 
-        function removeItem(id) {
-            cart = cart.filter(i => i.id !== id);
+            if (item.type === 'product' && delta > 0 && item.stock && item.quantity >= item.stock) {
+                window.showToast(`Only ${item.stock} in stock for ${item.name}`, 'warning');
+                return;
+            }
+
+            item.quantity += delta;
+            if (item.quantity <= 0) {
+                cart.splice(index, 1);
+            } else {
+                item.line_total = item.quantity * item.unit_price;
+            }
             renderCart();
         }
 
@@ -430,157 +1543,178 @@
             const checkoutBtn = document.getElementById('pos-checkout-btn');
             const parkBtn = document.getElementById('park-sale-btn');
 
-            if (!list) return;
-
             if (cart.length === 0) {
                 empty.classList.remove('hidden');
                 list.innerHTML = '';
                 checkoutBtn.disabled = true;
                 parkBtn.disabled = true;
                 countBadge.innerText = '0';
-                updateTotals(0, 0, 0, 0);
+                updateTotals(0, 0, 0, 0, 0);
                 return;
             }
 
             empty.classList.add('hidden');
             checkoutBtn.disabled = false;
             parkBtn.disabled = false;
-            countBadge.innerText = cart.reduce((acc, i) => acc + i.qty, 0);
+            countBadge.innerText = cart.reduce((acc, i) => acc + i.quantity, 0);
 
-            list.innerHTML = cart.map(item => `
-                <div class="p-2.5 rounded-lg border border-gray-200 bg-gray-50 flex flex-col gap-1.5">
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <span class="font-bold text-gray-900 truncate block text-xs">${item.name}</span>
-                            <span class="text-[10px] text-gray-400 font-mono">$${item.price.toFixed(2)} each • ${item.type}</span>
+            list.innerHTML = cart.map((item, idx) => {
+                if (item.type === 'service') {
+                    return `
+                        <div class="p-3 rounded-lg border border-gray-200 bg-gray-50 flex flex-col gap-2">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="font-bold text-gray-900 block text-xs">${item.name}</span>
+                                    ${item.method_name ? `<span class="text-[11px] text-[#161E54] font-semibold block">• Method: ${item.method_name} (${formatMoney(item.method_price)})</span>` : ''}
+                                    ${item.selected_options && item.selected_options.length > 0 ? `
+                                        <div class="text-[10px] text-gray-600 space-y-0.5">
+                                            ${item.selected_options.map(o => `<span>• ${o.group_name}: ${o.option_name} (+${formatMoney(o.price_adjustment)})</span>`).join('<br>')}
+                                        </div>
+                                    ` : ''}
+                                    <span class="text-[10px] text-purple-700 block font-medium mt-0.5">• Stylist: ${item.stylist_name} (${item.stylist_level} +${formatMoney(item.stylist_premium)})</span>
+                                    ${item.custom_charges && item.custom_charges.length > 0 ? `
+                                        <div class="mt-1 p-1.5 rounded bg-indigo-50/70 border border-indigo-100 text-[10px] text-indigo-950">
+                                            <strong class="text-indigo-900 block">Custom Charges:</strong>
+                                            ${item.custom_charges.map(c => `<div>+ ${c.description}: ${formatMoney(c.amount)}</div>`).join('')}
+                                        </div>
+                                    ` : ''}
+                                </div>
+                                <button type="button" onclick="removeCartItem(${idx})" class="text-gray-400 hover:text-rose-600 text-xs font-bold p-1">✕</button>
+                            </div>
+                            <div class="flex items-center justify-between pt-2 border-t border-gray-200">
+                                <button type="button" onclick="openServiceConfiguration(${item.service_id}, ${JSON.stringify(item).replace(/"/g, '&quot;')}, ${idx})"
+                                        class="text-[11px] text-[#161E54] font-semibold hover:underline flex items-center gap-1">
+                                    ✏️ Edit Configuration
+                                </button>
+                                <span class="font-bold font-mono text-gray-900 text-xs">${formatMoney(item.line_total)}</span>
+                            </div>
                         </div>
-                        <button type="button" onclick="removeItem('${item.id}')" class="text-gray-400 hover:text-rose-600 text-xs">✕</button>
-                    </div>
-                    <div class="flex items-center justify-between pt-1 border-t border-gray-100">
-                        <div class="flex items-center gap-1.5 bg-white border border-gray-200 rounded px-1.5 py-0.5">
-                            <button type="button" onclick="updateItemQty('${item.id}', -1)" class="text-gray-500 font-bold px-1 hover:text-navy">-</button>
-                            <span class="font-mono font-bold text-gray-900 text-xs w-4 text-center">${item.qty}</span>
-                            <button type="button" onclick="updateItemQty('${item.id}', 1)" class="text-gray-500 font-bold px-1 hover:text-navy">+</button>
+                    `;
+                } else if (item.type === 'package') {
+                    return `
+                        <div class="p-3 rounded-lg border border-emerald-200 bg-emerald-50/40 flex flex-col gap-1.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-1.5 py-0.2 rounded">Package</span>
+                                    <span class="font-bold text-gray-900 block text-xs mt-0.5">${item.name}</span>
+                                    <span class="text-[10px] text-gray-500">${item.included_services || 'Bundle Services'}</span>
+                                </div>
+                                <button type="button" onclick="removeCartItem(${idx})" class="text-gray-400 hover:text-rose-600 text-xs font-bold p-1">✕</button>
+                            </div>
+                            <div class="flex items-center justify-between pt-1 border-t border-emerald-100">
+                                <span class="text-[11px] text-gray-500">Qty: ${item.quantity}</span>
+                                <span class="font-bold font-mono text-gray-900 text-xs">${formatMoney(item.line_total)}</span>
+                            </div>
                         </div>
-                        <span class="font-bold font-mono text-gray-900 text-xs">$${(item.price * item.qty).toFixed(2)}</span>
-                    </div>
-                </div>
-            `).join('');
+                    `;
+                } else if (item.type === 'package_redemption') {
+                    return `
+                        <div class="p-3 rounded-lg border border-purple-200 bg-purple-50/40 flex items-center justify-between">
+                            <div>
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-purple-800 bg-purple-100 px-1.5 py-0.2 rounded">Redemption</span>
+                                <span class="font-bold text-gray-900 block text-xs mt-0.5">${item.name}</span>
+                                <span class="text-[10px] text-purple-700 font-mono">Deducted from Client Prepaid Package</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold font-mono text-emerald-700 text-xs">${formatMoney(0)}</span>
+                                <button type="button" onclick="removeCartItem(${idx})" class="text-gray-400 hover:text-rose-600 text-xs font-bold p-1">✕</button>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    return `
+                        <div class="p-2.5 rounded-lg border border-gray-200 bg-white flex flex-col gap-1.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="font-bold text-gray-900 block text-xs">${item.name}</span>
+                                    <span class="text-[10px] text-gray-400 font-mono">${item.sku || 'Retail Product'} • ${formatMoney(item.unit_price)} each</span>
+                                </div>
+                                <button type="button" onclick="removeCartItem(${idx})" class="text-gray-400 hover:text-rose-600 text-xs font-bold p-1">✕</button>
+                            </div>
+                            <div class="flex items-center justify-between pt-1 border-t border-gray-100">
+                                <div class="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded px-1.5 py-0.5">
+                                    <button type="button" onclick="updateCartQty(${idx}, -1)" class="text-gray-500 font-bold px-1 hover:text-[#161E54]">-</button>
+                                    <span class="font-mono font-bold text-gray-900 text-xs w-4 text-center">${item.quantity}</span>
+                                    <button type="button" onclick="updateCartQty(${idx}, 1)" class="text-gray-500 font-bold px-1 hover:text-[#161E54]">+</button>
+                                </div>
+                                <span class="font-bold font-mono text-gray-900 text-xs">${formatMoney(item.line_total)}</span>
+                            </div>
+                        </div>
+                    `;
+                }
+            }).join('');
 
             recalculateCart();
         }
 
         function recalculateCart() {
-            const subtotal = cart.reduce((acc, i) => acc + (i.price * i.qty), 0);
+            let subtotal = 0;
+            let customChargesTotal = 0;
+
+            cart.forEach(item => {
+                subtotal += (item.line_total || 0);
+                if (item.custom_charges_total) {
+                    customChargesTotal += item.custom_charges_total;
+                }
+            });
+
+            // Discount
             const discountSelect = document.getElementById('pos-discount-select');
             let discountVal = 0;
-
             if (discountSelect) {
                 const val = discountSelect.value;
-                if (val === '10') discountVal = subtotal * 0.10;
+                if (val === '5') discountVal = subtotal * 0.05;
+                else if (val === '10') discountVal = subtotal * 0.10;
                 else if (val === '20') discountVal = subtotal * 0.20;
-                else if (val === 'fixed_25') discountVal = Math.min(25, subtotal);
+                else if (val === 'fixed_500') discountVal = Math.min(500, subtotal);
             }
 
             const afterDiscount = Math.max(0, subtotal - discountVal);
-            const tax = afterDiscount * 0.10; // 10% VAT
+            const tax = afterDiscount * 0.10; // 10% Tenant Tax Rate
             const total = afterDiscount + tax;
 
-            updateTotals(subtotal, discountVal, tax, total);
+            updateTotals(subtotal, customChargesTotal, discountVal, tax, total);
         }
 
-        function updateTotals(subtotal, discount, tax, total) {
-            document.getElementById('cart-subtotal').innerText = '$' + subtotal.toFixed(2);
-            document.getElementById('cart-discount-val').innerText = '-$' + discount.toFixed(2);
-            document.getElementById('cart-tax').innerText = '$' + tax.toFixed(2);
-            document.getElementById('cart-grand-total').innerText = '$' + total.toFixed(2);
-            document.getElementById('btn-total-label').innerText = '$' + total.toFixed(2);
-            document.getElementById('modal-checkout-amount').innerText = '$' + total.toFixed(2);
+        function updateTotals(subtotal, chargesTotal, discount, tax, total) {
+            document.getElementById('cart-subtotal').innerText = formatMoney(subtotal);
+            document.getElementById('cart-charges-total').innerText = '+' + formatMoney(chargesTotal);
+            document.getElementById('cart-discount-val').innerText = '-' + formatMoney(discount);
+            document.getElementById('cart-tax').innerText = formatMoney(tax);
+            document.getElementById('cart-grand-total').innerText = formatMoney(total);
+            document.getElementById('btn-total-label').innerText = formatMoney(total);
+            document.getElementById('modal-checkout-amount').innerText = formatMoney(total);
         }
 
-        function toggleWalkInCustomer() {
-            const select = document.getElementById('pos-customer-select');
-            const btn = document.getElementById('walkin-toggle-btn');
-            if (select.value === 'walkin') {
-                select.value = '1';
-                btn.innerText = 'Switch to Walk-in';
-            } else {
-                select.value = 'walkin';
-                btn.innerText = 'Select VIP Client';
-            }
-            onCustomerSelected(select);
-        }
-
-        function onCustomerSelected(select) {
-            const banner = document.getElementById('customer-loyalty-banner');
-            const pointsVal = document.getElementById('customer-points-val');
-            const selectedOpt = select.options[select.selectedIndex];
-
-            if (select.value !== 'walkin') {
-                banner.classList.remove('hidden');
-                pointsVal.innerText = selectedOpt.getAttribute('data-points') || '0';
-            } else {
-                banner.classList.add('hidden');
-            }
-        }
-
-        function filterPosCatalog() {
-            const query = document.getElementById('pos-search-input').value.toLowerCase().trim();
-            document.querySelectorAll('.pos-item-card').forEach(card => {
-                const title = card.getAttribute('data-title').toLowerCase();
-                const match = !query || title.includes(query);
-                card.style.display = match ? '' : 'none';
-            });
-        }
-
-        function setCatalogType(type, btn) {
-            document.querySelectorAll('.pos-type-tab').forEach(b => {
-                b.classList.remove('bg-white', 'text-gray-900', 'shadow-2xs', 'font-semibold');
-                b.classList.add('text-gray-500');
-            });
-            btn.classList.add('bg-white', 'text-gray-900', 'shadow-2xs', 'font-semibold');
-            btn.classList.remove('text-gray-500');
-
-            document.querySelectorAll('.pos-item-card').forEach(card => {
-                const cardType = card.getAttribute('data-type');
-                if (type === 'all' || cardType === type) {
-                    card.style.display = '';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-        }
-
-        function setPosCategory(cat, btn) {
-            document.querySelectorAll('.pos-cat-pill').forEach(b => {
-                b.classList.remove('bg-navy', 'text-white');
-                b.classList.add('bg-gray-100', 'text-gray-600');
-            });
-            btn.classList.add('bg-navy', 'text-white');
-            btn.classList.remove('bg-gray-100', 'text-gray-600');
-
-            document.querySelectorAll('.pos-item-card').forEach(card => {
-                const cardCat = card.getAttribute('data-category');
-                if (cat === 'all' || cardCat.includes(cat)) {
-                    card.style.display = '';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-        }
-
+        // ========================================================
+        // 6. CHECKOUT & TENDER PROCESSING
+        // ========================================================
         function openCheckoutModal() {
+            if (!activeCustomer) {
+                window.showToast('Please identify a customer before checkout (Step 1).', 'warning');
+                focusCustomerSearch();
+                return;
+            }
+            if (cart.length === 0) {
+                window.showToast('Your shopping cart is empty.', 'warning');
+                return;
+            }
+
+            document.getElementById('modal-checkout-client-name').innerText = `Client: ${activeCustomer.name} (${activeCustomer.phone})`;
+            selectPaymentMethod('Card', document.querySelector('.payment-method-btn'));
             window.openModal('pos-checkout-modal');
         }
 
         function selectPaymentMethod(method, btn) {
             selectedPaymentMethod = method;
             document.querySelectorAll('.payment-method-btn').forEach(b => {
-                b.classList.remove('border-2', 'border-navy', 'bg-indigo-50/50', 'text-navy', 'font-bold');
+                b.classList.remove('border-2', 'border-[#161E54]', 'bg-indigo-50/50', 'text-[#161E54]', 'font-bold');
                 b.classList.add('border', 'border-gray-200', 'text-gray-700', 'font-medium');
             });
-            btn.classList.add('border-2', 'border-navy', 'bg-indigo-50/50', 'text-navy', 'font-bold');
-            btn.classList.remove('border', 'border-gray-200', 'text-gray-700', 'font-medium');
+            if (btn) {
+                btn.classList.add('border-2', 'border-[#161E54]', 'bg-indigo-50/50', 'text-[#161E54]', 'font-bold');
+                btn.classList.remove('border', 'border-gray-200', 'text-gray-700', 'font-medium');
+            }
 
             const cashBox = document.getElementById('cash-tender-calculator');
             const splitBox = document.getElementById('split-tender-calculator');
@@ -590,83 +1724,240 @@
 
             if (method === 'Cash') {
                 cashBox.classList.remove('hidden');
+                document.getElementById('cash-received-input').focus();
             } else if (method === 'Split') {
                 splitBox.classList.remove('hidden');
+                document.getElementById('split-card-amount').focus();
             }
         }
 
         function calculateChange() {
             const input = parseFloat(document.getElementById('cash-received-input').value) || 0;
-            const subtotal = cart.reduce((acc, i) => acc + (i.price * i.qty), 0);
-            const total = subtotal * 1.10;
+            const subtotal = cart.reduce((acc, i) => acc + i.line_total, 0);
+            const discountSelect = document.getElementById('pos-discount-select');
+            let discountVal = 0;
+            if (discountSelect) {
+                const val = discountSelect.value;
+                if (val === '5') discountVal = subtotal * 0.05;
+                else if (val === '10') discountVal = subtotal * 0.10;
+                else if (val === '20') discountVal = subtotal * 0.20;
+                else if (val === 'fixed_500') discountVal = Math.min(500, subtotal);
+            }
+            const total = (subtotal - discountVal) * 1.10;
             const change = Math.max(0, input - total);
-            document.getElementById('cash-change-due').innerText = '$' + change.toFixed(2);
+            document.getElementById('cash-change-due').innerText = formatMoney(change);
         }
 
         function calculateSplit() {
             const cardAmt = parseFloat(document.getElementById('split-card-amount').value) || 0;
-            const subtotal = cart.reduce((acc, i) => acc + (i.price * i.qty), 0);
-            const total = subtotal * 1.10;
-            const cashRemaining = Math.max(0, total - cardAmt);
-            document.getElementById('split-cash-amount').innerText = '$' + cashRemaining.toFixed(2);
-        }
-
-        function confirmPaymentAndPrint() {
-            window.closeModal('pos-checkout-modal');
-
-            // Populate receipt
-            const invNo = 'INV-2026-0' + Math.floor(1000 + Math.random() * 9000);
-            document.getElementById('receipt-invoice-no').innerText = invNo;
-            document.getElementById('receipt-tender-type').innerText = selectedPaymentMethod;
-
-            const custSelect = document.getElementById('pos-customer-select');
-            document.getElementById('receipt-customer-name').innerText = custSelect.options[custSelect.selectedIndex].text.split('(')[0].trim();
-
-            const staffSelect = document.getElementById('checkout-staff-select');
-            document.getElementById('receipt-staff-name').innerText = staffSelect.value;
-
-            const subtotal = cart.reduce((acc, i) => acc + (i.price * i.qty), 0);
+            const subtotal = cart.reduce((acc, i) => acc + i.line_total, 0);
             const discountSelect = document.getElementById('pos-discount-select');
             let discountVal = 0;
             if (discountSelect) {
-                if (discountSelect.value === '10') discountVal = subtotal * 0.10;
-                else if (discountSelect.value === '20') discountVal = subtotal * 0.20;
-                else if (discountSelect.value === 'fixed_25') discountVal = Math.min(25, subtotal);
+                const val = discountSelect.value;
+                if (val === '5') discountVal = subtotal * 0.05;
+                else if (val === '10') discountVal = subtotal * 0.10;
+                else if (val === '20') discountVal = subtotal * 0.20;
+                else if (val === 'fixed_500') discountVal = Math.min(500, subtotal);
             }
-            const tax = (subtotal - discountVal) * 0.10;
-            const total = (subtotal - discountVal) + tax;
+            const total = (subtotal - discountVal) * 1.10;
+            const cashRemaining = Math.max(0, total - cardAmt);
+            document.getElementById('split-cash-amount').innerText = formatMoney(cashRemaining);
+        }
 
-            document.getElementById('receipt-subtotal').innerText = '$' + subtotal.toFixed(2);
-            document.getElementById('receipt-discount').innerText = '-$' + discountVal.toFixed(2);
-            document.getElementById('receipt-tax').innerText = '$' + tax.toFixed(2);
-            document.getElementById('receipt-grand-total').innerText = '$' + total.toFixed(2);
+        async function submitCompleteCheckout() {
+            const checkoutBtn = document.getElementById('btn-complete-sale');
+            checkoutBtn.disabled = true;
+            checkoutBtn.innerText = 'Processing Payment & Generating Invoice...';
 
-            document.getElementById('receipt-items-container').innerHTML = cart.map(i => `
-                <div class="flex justify-between">
-                    <span>${i.qty}x ${i.name}</span>
-                    <span>$${(i.price * i.qty).toFixed(2)}</span>
+            const subtotal = cart.reduce((acc, i) => acc + i.line_total, 0);
+            const discountSelect = document.getElementById('pos-discount-select');
+            let discountVal = 0;
+            if (discountSelect) {
+                const val = discountSelect.value;
+                if (val === '5') discountVal = subtotal * 0.05;
+                else if (val === '10') discountVal = subtotal * 0.10;
+                else if (val === '20') discountVal = subtotal * 0.20;
+                else if (val === 'fixed_500') discountVal = Math.min(500, subtotal);
+            }
+
+            const staffSelect = document.getElementById('checkout-staff-select');
+            const staffId = staffSelect ? parseInt(staffSelect.value) : null;
+            const notes = document.getElementById('checkout-notes').value.trim();
+
+            const itemsPayload = cart.map(item => {
+                if (item.type === 'service') {
+                    const optVals = [];
+                    if (item.option_value_ids) {
+                        Object.values(item.option_value_ids).forEach(v => {
+                            if (v) optVals.push(v);
+                        });
+                    }
+                    return {
+                        type: 'service',
+                        id: item.service_id,
+                        quantity: 1,
+                        method_id: item.method_id,
+                        option_value_ids: optVals,
+                        staff_id: item.staff_id || staffId,
+                        custom_charges: item.custom_charges || [],
+                    };
+                } else if (item.type === 'package') {
+                    return {
+                        type: 'package',
+                        id: item.id,
+                        quantity: 1,
+                    };
+                } else if (item.type === 'package_redemption') {
+                    return {
+                        type: 'package_redemption',
+                        id: item.customer_package_id,
+                        quantity: 1,
+                    };
+                } else {
+                    return {
+                        type: 'product',
+                        id: item.id,
+                        quantity: item.quantity,
+                    };
+                }
+            });
+
+            const tendersPayload = [];
+            const afterDiscount = Math.max(0, subtotal - discountVal);
+            const total = afterDiscount * 1.10;
+
+            if (selectedPaymentMethod === 'Cash') {
+                const cashRcvd = parseFloat(document.getElementById('cash-received-input').value) || total;
+                tendersPayload.push({ method: 'Cash', amount: total, tender_amount: cashRcvd });
+            } else if (selectedPaymentMethod === 'Split') {
+                const cardAmt = parseFloat(document.getElementById('split-card-amount').value) || 0;
+                const cashAmt = Math.max(0, total - cardAmt);
+                tendersPayload.push({ method: 'Card', amount: cardAmt });
+                tendersPayload.push({ method: 'Cash', amount: cashAmt });
+            } else {
+                tendersPayload.push({ method: selectedPaymentMethod, amount: total });
+            }
+
+            const payload = {
+                customer_id: activeCustomer ? activeCustomer.id : null,
+                items: itemsPayload,
+                discount_amount: discountVal,
+                tax_rate: 10.0,
+                payment_method: selectedPaymentMethod,
+                paid_amount: total,
+                tenders: tendersPayload,
+                notes: notes,
+            };
+
+            try {
+                const res = await fetch("{{ route('pos.checkout') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                checkoutBtn.disabled = false;
+                checkoutBtn.innerText = 'Complete Sale & Generate Invoice →';
+
+                if (data.success && data.sale) {
+                    window.closeModal('pos-checkout-modal');
+                    window.showToast(`Invoice ${data.sale.invoice_number} created successfully!`, 'success');
+                    populateAndShowReceipt(data.sale);
+                } else {
+                    window.showToast(data.message || 'Checkout failed.', 'error');
+                }
+            } catch (err) {
+                checkoutBtn.disabled = false;
+                checkoutBtn.innerText = 'Complete Sale & Generate Invoice →';
+                window.showToast('Network error during checkout: ' + err.message, 'error');
+            }
+        }
+
+        // ========================================================
+        // 7. PRINTABLE INVOICE & RECEIPT MODAL
+        // ========================================================
+        function populateAndShowReceipt(sale) {
+            document.getElementById('receipt-invoice-no').innerText = sale.invoice_number;
+            document.getElementById('receipt-date-time').innerText = sale.sale_date || new Date().toLocaleString();
+            document.getElementById('receipt-customer-name').innerText = activeCustomer ? activeCustomer.name : 'Walk-in Client';
+
+            const staffSelect = document.getElementById('checkout-staff-select');
+            document.getElementById('receipt-staff-name').innerText = staffSelect.options[staffSelect.selectedIndex].text.split('(')[0].trim();
+            document.getElementById('receipt-tender-type').innerText = selectedPaymentMethod;
+
+            document.getElementById('receipt-subtotal').innerText = formatMoney(sale.subtotal);
+            document.getElementById('receipt-discount').innerText = '-' + formatMoney(sale.discount_amount);
+            document.getElementById('receipt-tax').innerText = formatMoney(sale.tax_amount);
+            document.getElementById('receipt-grand-total').innerText = formatMoney(sale.total_amount);
+
+            // Change row
+            const changeDue = document.getElementById('cash-change-due').innerText;
+            if (selectedPaymentMethod === 'Cash' && changeDue !== formatMoney(0)) {
+                document.getElementById('receipt-change-row').classList.remove('hidden');
+                document.getElementById('receipt-change-val').innerText = changeDue;
+            } else {
+                document.getElementById('receipt-change-row').classList.add('hidden');
+            }
+
+            // Itemized table with options & custom charges
+            const itemsContainer = document.getElementById('receipt-items-container');
+            itemsContainer.innerHTML = sale.items.map(item => `
+                <div class="space-y-0.5">
+                    <div class="flex justify-between font-bold text-gray-900">
+                        <span>${item.quantity}x ${item.name}</span>
+                        <span>${formatMoney(item.total_amount)}</span>
+                    </div>
+                    ${item.method_name ? `<div class="text-[10px] text-gray-500 pl-2">• Method: ${item.method_name}</div>` : ''}
+                    ${item.options && item.options.length > 0 ? `
+                        <div class="text-[10px] text-gray-500 pl-2">
+                            ${item.options.map(o => `• ${o.group}: ${o.option} (+${formatMoney(o.adjustment)})`).join('<br>')}
+                        </div>
+                    ` : ''}
+                    ${item.stylist_name ? `<div class="text-[10px] text-purple-700 pl-2 font-medium">• Stylist: ${item.stylist_name}</div>` : ''}
+                    ${item.charges && item.charges.length > 0 ? `
+                        <div class="text-[10px] text-indigo-700 pl-2">
+                            ${item.charges.map(c => `• Charge: ${c.description} (+${formatMoney(c.amount)})`).join('<br>')}
+                        </div>
+                    ` : ''}
                 </div>
             `).join('');
 
-            window.showToast(`Sale recorded successfully! Total: $${total.toFixed(2)}`, 'success');
             window.openModal('pos-receipt-modal');
+        }
+
+        function printReceiptTicket() {
+            window.print();
         }
 
         function finishSaleAndReset() {
             window.closeModal('pos-receipt-modal');
             clearCart();
+            clearActiveCustomer();
+            document.getElementById('cust-search-name').value = '';
+            document.getElementById('cust-search-phone').value = '';
+            window.showToast('POS Terminal reset for next client.', 'info');
         }
 
+        // ========================================================
+        // 8. PARKED TICKETS WORKFLOW
+        // ========================================================
         function parkCurrentSale() {
             if (cart.length === 0) return;
             const ticket = {
                 id: 'PARK-' + Date.now(),
+                customer: activeCustomer,
                 items: [...cart],
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 total: document.getElementById('cart-grand-total').innerText
             };
             parkedSales.push(ticket);
             clearCart();
+            clearActiveCustomer();
             updateParkedBadge();
             window.showToast('Ticket parked successfully!', 'info');
         }
@@ -690,7 +1981,9 @@
                     <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between">
                         <div>
                             <span class="font-bold text-gray-900">Ticket #${idx + 1} (${t.items.length} items)</span>
-                            <p class="text-[11px] text-gray-500">Parked at ${t.time} • Total: ${t.total}</p>
+                            <p class="text-[11px] text-gray-500">
+                                Client: ${t.customer ? t.customer.name : 'Unassigned'} • Parked at ${t.time} • Total: ${t.total}
+                            </p>
                         </div>
                         <button type="button" onclick="resumeParkedSale(${idx})" class="btn-primary text-xs px-2.5 py-1">
                             Resume
@@ -704,15 +1997,13 @@
         function resumeParkedSale(index) {
             const ticket = parkedSales.splice(index, 1)[0];
             cart = ticket.items;
+            if (ticket.customer) {
+                selectCustomer(ticket.customer);
+            }
             renderCart();
             updateParkedBadge();
             window.closeModal('pos-parked-modal');
             window.showToast('Parked ticket resumed in cart!', 'success');
-        }
-
-        function initiateRefundModal() {
-            window.showToast('Navigating to Refunds module...', 'info');
-            window.location.href = '{{ route("finance.refunds") }}';
         }
     </script>
     @endpush

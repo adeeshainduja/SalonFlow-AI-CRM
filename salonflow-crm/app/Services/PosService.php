@@ -2,156 +2,473 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
+use App\Models\CustomerPackage;
+use App\Models\LoyaltyMovement;
+use App\Models\Package;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\Refund;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\SaleItemCharge;
+use App\Models\SaleItemOption;
+use App\Models\Service;
+use App\Models\Staff;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class PosService
 {
+    public function __construct(
+        protected ServicePricingService $pricingService = new ServicePricingService(),
+        protected PackageService $packageService = new PackageService(),
+        protected InventoryService $inventoryService = new InventoryService()
+    ) {}
+
     /**
-     * Create a new POS sale with line items.
+     * Process full POS checkout transaction with complete pricing recalculation,
+     * options snapshotting, custom charges logging, inventory deductions,
+     * prepaid package handling, commissions, and payment recording.
      */
-    public function createSale(array $data): Sale
+    public function processCheckout(array $payload): Sale
     {
-        return DB::transaction(function () use ($data) {
-            $invoiceNumber = 'INV-' . strtoupper(bin2hex(random_bytes(4)));
+        return DB::transaction(function () use ($payload) {
+            $tenantId = (int) $payload['tenant_id'];
+            $branchId = (int) $payload['branch_id'];
+            $customerId = !empty($payload['customer_id']) ? (int) $payload['customer_id'] : null;
+            $cashierId = $payload['cashier_id'] ?? auth()->id();
 
-            $subtotal = 0.0;
-            $taxAmount = 0.0;
-            $discountAmount = $data['discount_amount'] ?? 0.0;
-
-            foreach ($data['items'] as $item) {
-                $itemSubtotal = ($item['unit_price'] * $item['quantity']) - ($item['discount_amount'] ?? 0.0);
-                $itemTax = $item['tax_amount'] ?? ($itemSubtotal * (($item['tax_rate'] ?? 0.0) / 100));
-                $subtotal += $itemSubtotal;
-                $taxAmount += $itemTax;
+            if (empty($payload['items']) || !is_array($payload['items'])) {
+                throw new InvalidArgumentException("Cannot checkout with an empty cart.");
             }
 
-            $totalAmount = max(0.0, ($subtotal - $discountAmount) + $taxAmount);
+            // Customer verification
+            $customer = null;
+            if ($customerId) {
+                $customer = Customer::withoutGlobalScopes()
+                    ->where('id', $customerId)
+                    ->where('tenant_id', $tenantId)
+                    ->firstOrFail();
+            }
 
+            // 1. Generate unique invoice number within tenant
+            $year = date('Y');
+            $latestSale = Sale::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('invoice_number', 'like', "INV-{$year}-%")
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
+
+            $nextSeq = 1001;
+            if ($latestSale && preg_match('/INV-\d{4}-(\d+)/', $latestSale->invoice_number, $matches)) {
+                $nextSeq = ((int) $matches[1]) + 1;
+            }
+            $invoiceNumber = "INV-{$year}-" . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+
+            // 2. Validate and recalculate all cart line items on the server
+            $subtotal = 0.0;
+            $totalTaxAmount = 0.0;
+            $validatedItems = [];
+            $taxRateDefault = (float) ($payload['tax_rate'] ?? 0.0);
+
+            foreach ($payload['items'] as $item) {
+                $type = $item['type'] ?? 'service'; // service, product, package, package_redemption
+                $rawId = (int) ($item['id'] ?? 0);
+                $qty = max(1.0, (float) ($item['quantity'] ?? 1.0));
+
+                if ($type === 'service') {
+                    $service = Service::withoutGlobalScopes()
+                        ->where('id', $rawId)
+                        ->where('tenant_id', $tenantId)
+                        ->where('is_active', true)
+                        ->firstOrFail();
+
+                    $methodId = !empty($item['method_id']) ? (int) $item['method_id'] : null;
+                    $optionValueIds = !empty($item['option_value_ids']) && is_array($item['option_value_ids']) ? $item['option_value_ids'] : [];
+                    $staffId = !empty($item['staff_id']) ? (int) $item['staff_id'] : null;
+                    $customCharges = !empty($item['custom_charges']) && is_array($item['custom_charges']) ? $item['custom_charges'] : [];
+
+                    // Run ServicePricingService for exact calculation
+                    $breakdown = $this->pricingService->calculate(
+                        tenantId: $tenantId,
+                        service: $service,
+                        methodId: $methodId,
+                        optionValueIds: $optionValueIds,
+                        staffId: $staffId,
+                        customCharges: $customCharges,
+                        taxRate: $taxRateDefault
+                    );
+
+                    $itemUnitPrice = $breakdown['final_service_price'];
+                    $itemDiscount = max(0.0, (float) ($item['discount_amount'] ?? 0.0));
+                    $itemSubtotal = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
+                    $itemTax = round($itemSubtotal * ($taxRateDefault / 100), 2);
+                    $itemTotal = round($itemSubtotal + $itemTax, 2);
+
+                    $subtotal += $itemSubtotal;
+                    $totalTaxAmount += $itemTax;
+
+                    $validatedItems[] = [
+                        'type' => 'service',
+                        'service' => $service,
+                        'name' => $service->name,
+                        'quantity' => $qty,
+                        'unit_price' => $itemUnitPrice,
+                        'discount_amount' => $itemDiscount,
+                        'tax_rate' => $taxRateDefault,
+                        'tax_amount' => $itemTax,
+                        'subtotal' => $itemSubtotal,
+                        'total_amount' => $itemTotal,
+                        'staff_id' => $staffId,
+                        'staff_name' => $breakdown['stylist']['name'] ?? null,
+                        'stylist_premium' => $breakdown['stylist_premium'],
+                        'method_name' => $breakdown['method']['name'] ?? null,
+                        'breakdown' => $breakdown,
+                        'options' => $breakdown['options'],
+                        'charges' => $breakdown['custom_charges'],
+                    ];
+                } elseif ($type === 'product') {
+                    $product = Product::withoutGlobalScopes()
+                        ->where('id', $rawId)
+                        ->where('tenant_id', $tenantId)
+                        ->where('is_active', true)
+                        ->firstOrFail();
+
+                    $itemUnitPrice = (float) $product->unit_price;
+                    $itemDiscount = max(0.0, (float) ($item['discount_amount'] ?? 0.0));
+                    $itemSubtotal = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
+                    $itemTax = round($itemSubtotal * ($taxRateDefault / 100), 2);
+                    $itemTotal = round($itemSubtotal + $itemTax, 2);
+
+                    $subtotal += $itemSubtotal;
+                    $totalTaxAmount += $itemTax;
+
+                    $validatedItems[] = [
+                        'type' => 'product',
+                        'product' => $product,
+                        'name' => $product->name,
+                        'quantity' => $qty,
+                        'unit_price' => $itemUnitPrice,
+                        'discount_amount' => $itemDiscount,
+                        'tax_rate' => $taxRateDefault,
+                        'tax_amount' => $itemTax,
+                        'subtotal' => $itemSubtotal,
+                        'total_amount' => $itemTotal,
+                        'staff_id' => !empty($item['staff_id']) ? (int) $item['staff_id'] : null,
+                    ];
+                } elseif ($type === 'package') {
+                    $package = Package::withoutGlobalScopes()
+                        ->where('id', $rawId)
+                        ->where('tenant_id', $tenantId)
+                        ->where('is_active', true)
+                        ->firstOrFail();
+
+                    $itemUnitPrice = (float) $package->price;
+                    $itemDiscount = max(0.0, (float) ($item['discount_amount'] ?? 0.0));
+                    $itemSubtotal = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
+                    $itemTax = round($itemSubtotal * ($taxRateDefault / 100), 2);
+                    $itemTotal = round($itemSubtotal + $itemTax, 2);
+
+                    $subtotal += $itemSubtotal;
+                    $totalTaxAmount += $itemTax;
+
+                    $validatedItems[] = [
+                        'type' => 'package',
+                        'package' => $package,
+                        'name' => $package->name,
+                        'quantity' => $qty,
+                        'unit_price' => $itemUnitPrice,
+                        'discount_amount' => $itemDiscount,
+                        'tax_rate' => $taxRateDefault,
+                        'tax_amount' => $itemTax,
+                        'subtotal' => $itemSubtotal,
+                        'total_amount' => $itemTotal,
+                        'staff_id' => !empty($item['staff_id']) ? (int) $item['staff_id'] : null,
+                    ];
+                } elseif ($type === 'package_redemption') {
+                    // Prepaid package session redemption (charges 0 for covered service)
+                    $customerPackageId = (int) ($item['customer_package_id'] ?? 0);
+                    $serviceId = (int) ($item['service_id'] ?? $rawId);
+
+                    $service = Service::withoutGlobalScopes()
+                        ->where('id', $serviceId)
+                        ->where('tenant_id', $tenantId)
+                        ->firstOrFail();
+
+                    // Optional manual extra charges on a redeemed session
+                    $customCharges = !empty($item['custom_charges']) && is_array($item['custom_charges']) ? $item['custom_charges'] : [];
+                    $extraTotal = 0.0;
+                    $chargesList = [];
+                    foreach ($customCharges as $chg) {
+                        $amt = max(0.0, (float) ($chg['amount'] ?? 0.0));
+                        if ($amt > 0) {
+                            $extraTotal += $amt;
+                            $chargesList[] = [
+                                'description' => $chg['description'] ?? 'Extra Add-on',
+                                'amount' => $amt,
+                                'quantity' => 1.0,
+                                'total_amount' => $amt,
+                            ];
+                        }
+                    }
+
+                    $itemUnitPrice = $extraTotal;
+                    $itemSubtotal = $extraTotal;
+                    $itemTax = round($itemSubtotal * ($taxRateDefault / 100), 2);
+                    $itemTotal = round($itemSubtotal + $itemTax, 2);
+
+                    $subtotal += $itemSubtotal;
+                    $totalTaxAmount += $itemTax;
+
+                    $validatedItems[] = [
+                        'type' => 'package_redemption',
+                        'customer_package_id' => $customerPackageId,
+                        'service' => $service,
+                        'name' => "{$service->name} (Prepaid Package Redemption)",
+                        'quantity' => 1.0,
+                        'unit_price' => $itemUnitPrice,
+                        'discount_amount' => 0.0,
+                        'tax_rate' => $taxRateDefault,
+                        'tax_amount' => $itemTax,
+                        'subtotal' => $itemSubtotal,
+                        'total_amount' => $itemTotal,
+                        'staff_id' => !empty($item['staff_id']) ? (int) $item['staff_id'] : null,
+                        'charges' => $chargesList,
+                    ];
+                }
+            }
+
+            // Global discount calculation
+            $globalDiscount = max(0.0, (float) ($payload['discount_amount'] ?? 0.0));
+            $finalTaxAmount = round($totalTaxAmount, 2);
+            $totalAmount = max(0.0, round(($subtotal - $globalDiscount) + $finalTaxAmount, 2));
+
+            // 3. Create Sale Record
             $sale = Sale::create([
-                'tenant_id' => $data['tenant_id'],
-                'branch_id' => $data['branch_id'],
-                'customer_id' => $data['customer_id'] ?? null,
-                'appointment_id' => $data['appointment_id'] ?? null,
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'customer_id' => $customerId,
+                'appointment_id' => !empty($payload['appointment_id']) ? (int) $payload['appointment_id'] : null,
                 'invoice_number' => $invoiceNumber,
                 'subtotal' => $subtotal,
-                'discount_amount' => $discountAmount,
-                'tax_amount' => $taxAmount,
+                'discount_amount' => $globalDiscount,
+                'tax_amount' => $finalTaxAmount,
                 'total_amount' => $totalAmount,
                 'paid_amount' => 0.0,
                 'change_amount' => 0.0,
                 'status' => 'completed',
                 'payment_status' => 'unpaid',
-                'notes' => $data['notes'] ?? null,
-                'cashier_id' => $data['cashier_id'] ?? null,
-                'sale_date' => $data['sale_date'] ?? now(),
+                'notes' => $payload['notes'] ?? null,
+                'cashier_id' => $cashierId,
+                'sale_date' => now(),
             ]);
 
-            foreach ($data['items'] as $item) {
-                $itemSubtotal = ($item['unit_price'] * $item['quantity']) - ($item['discount_amount'] ?? 0.0);
-                $itemTax = $item['tax_amount'] ?? ($itemSubtotal * (($item['tax_rate'] ?? 0.0) / 100));
-                $itemTotal = $itemSubtotal + $itemTax;
+            // 4. Save Sale Items, Snapshots, Options & Charges
+            foreach ($validatedItems as $vItem) {
+                $snapshot = [
+                    'item_type' => $vItem['type'],
+                    'name' => $vItem['name'],
+                    'breakdown' => $vItem['breakdown'] ?? null,
+                    'method_name' => $vItem['method_name'] ?? null,
+                    'stylist_name' => $vItem['staff_name'] ?? null,
+                    'stylist_premium' => $vItem['stylist_premium'] ?? 0.0,
+                ];
 
                 $saleItem = $sale->items()->create([
-                    'item_type' => $item['item_type'],
-                    'item_id' => $item['item_id'] ?? null,
-                    'name' => $item['name'],
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $item['unit_price'],
-                    'discount_amount' => $item['discount_amount'] ?? 0.0,
-                    'tax_rate' => $item['tax_rate'] ?? 0.0,
-                    'tax_amount' => $itemTax,
-                    'subtotal' => $itemSubtotal,
-                    'total_amount' => $itemTotal,
-                    'staff_id' => $item['staff_id'] ?? null,
+                    'tenant_id' => $tenantId,
+                    'item_type' => $vItem['type'],
+                    'item_id' => $vItem['service']->id ?? $vItem['product']->id ?? $vItem['package']->id ?? null,
+                    'name' => $vItem['name'],
+                    'method_name' => $vItem['method_name'] ?? null,
+                    'stylist_name' => $vItem['staff_name'] ?? null,
+                    'stylist_premium' => $vItem['stylist_premium'] ?? 0.0,
+                    'quantity' => $vItem['quantity'],
+                    'unit_price' => $vItem['unit_price'],
+                    'discount_amount' => $vItem['discount_amount'],
+                    'tax_rate' => $vItem['tax_rate'],
+                    'tax_amount' => $vItem['tax_amount'],
+                    'subtotal' => $vItem['subtotal'],
+                    'total_amount' => $vItem['total_amount'],
+                    'staff_id' => $vItem['staff_id'] ?? null,
+                    'snapshot_details' => $snapshot,
                 ]);
 
-                // Record commission if staff_id is present
-                if (!empty($item['staff_id'])) {
-                    $commissionRate = $item['commission_rate'] ?? 10.0; // default 10%
-                    $commissionAmount = $itemSubtotal * ($commissionRate / 100);
+                // Save options snapshot
+                if (!empty($vItem['options'])) {
+                    foreach ($vItem['options'] as $opt) {
+                        SaleItemOption::create([
+                            'tenant_id' => $tenantId,
+                            'sale_item_id' => $saleItem->id,
+                            'group_name' => $opt['group_name'],
+                            'option_name' => $opt['value_name'],
+                            'price_adjustment' => $opt['adjustment'],
+                        ]);
+                    }
+                }
 
-                    $sale->commissions()->create([
-                        'tenant_id' => $data['tenant_id'],
-                        'staff_id' => $item['staff_id'],
-                        'sale_item_id' => $saleItem->id,
-                        'rate_percentage' => $commissionRate,
-                        'total_commission' => $commissionAmount,
-                        'status' => 'pending',
+                // Save manual charges
+                if (!empty($vItem['charges'])) {
+                    foreach ($vItem['charges'] as $chg) {
+                        SaleItemCharge::create([
+                            'tenant_id' => $tenantId,
+                            'sale_item_id' => $saleItem->id,
+                            'description' => $chg['description'],
+                            'amount' => $chg['amount'],
+                            'quantity' => $chg['quantity'],
+                            'total_amount' => $chg['total_amount'],
+                            'created_by' => $cashierId,
+                        ]);
+                    }
+                }
+
+                // Inventory stock deduction for retail products
+                if ($vItem['type'] === 'product' && !empty($vItem['product'])) {
+                    $this->inventoryService->recordMovement(
+                        tenantId: $tenantId,
+                        branchId: $branchId,
+                        productId: $vItem['product']->id,
+                        type: 'sale',
+                        quantity: -1 * ((int) $vItem['quantity']),
+                        unitCost: (float) $vItem['product']->cost_price,
+                        referenceType: 'sale',
+                        referenceId: $sale->id,
+                        notes: "POS Sale: {$sale->invoice_number}",
+                        userId: $cashierId,
+                        allowNegative: true
+                    );
+                }
+
+                // Package purchase provisioning
+                if ($vItem['type'] === 'package' && $customerId && !empty($vItem['package'])) {
+                    $this->packageService->purchasePackage(
+                        tenantId: $tenantId,
+                        customerId: $customerId,
+                        package: $vItem['package'],
+                        sale: $sale
+                    );
+                }
+
+                // Package redemption session deduction
+                if ($vItem['type'] === 'package_redemption' && !empty($vItem['customer_package_id'])) {
+                    $this->packageService->redeemSession(
+                        tenantId: $tenantId,
+                        customerPackageId: $vItem['customer_package_id'],
+                        serviceId: $vItem['service']->id,
+                        staffId: $vItem['staff_id'] ?? null,
+                        sale: $sale,
+                        notes: "Redeemed via POS invoice {$sale->invoice_number}"
+                    );
+                }
+
+                // Commission attribution
+                if (!empty($vItem['staff_id'])) {
+                    $commissionRate = 10.0; // 10% standard commission
+                    $commAmt = round($vItem['subtotal'] * ($commissionRate / 100), 2);
+                    if ($commAmt > 0) {
+                        $sale->commissions()->create([
+                            'tenant_id' => $tenantId,
+                            'staff_id' => $vItem['staff_id'],
+                            'sale_item_id' => $saleItem->id,
+                            'rate_percentage' => $commissionRate,
+                            'total_commission' => $commAmt,
+                            'status' => 'pending',
+                        ]);
+                    }
+                }
+            }
+
+            // 5. Record Payments & Tender Allocations
+            $paidTotal = 0.0;
+            $paymentMethod = $payload['payment_method'] ?? 'Card';
+            $tenders = $payload['tenders'] ?? [];
+
+            // If single payment method supplied
+            if (empty($tenders)) {
+                $amountToPay = (float) ($payload['paid_amount'] ?? $totalAmount);
+                $tenders = [
+                    [
+                        'method' => $paymentMethod,
+                        'amount' => $amountToPay,
+                        'reference' => $payload['transaction_reference'] ?? null,
+                    ]
+                ];
+            }
+
+            foreach ($tenders as $tender) {
+                $tAmt = max(0.0, (float) ($tender['amount'] ?? 0.0));
+                if ($tAmt > 0) {
+                    $payment = $sale->payments()->create([
+                        'tenant_id' => $tenantId,
+                        'payment_method' => $tender['method'] ?? $paymentMethod,
+                        'amount' => $tAmt,
+                        'transaction_reference' => $tender['reference'] ?? null,
+                        'notes' => $tender['notes'] ?? "Processed by user #{$cashierId}",
+                        'processed_by' => $cashierId,
+                        'payment_date' => now(),
                     ]);
+
+                    $paidTotal += $tAmt;
                 }
             }
 
-            return $sale;
-        });
-    }
-
-    /**
-     * Record a payment against a sale.
-     */
-    public function recordPayment(Sale $sale, array $paymentData): Payment
-    {
-        return DB::transaction(function () use ($sale, $paymentData) {
-            // Lock sale record to prevent race conditions
-            $sale = Sale::withoutGlobalScopes()
-                ->where('id', $sale->id)
-                ->where('tenant_id', $sale->tenant_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $amount = (float) $paymentData['amount'];
-
-            if ($amount <= 0) {
-                throw new InvalidArgumentException("Payment amount must be greater than zero.");
-            }
-
-            // Check duplicate reference if provided
-            if (!empty($paymentData['transaction_reference'])) {
-                $exists = Payment::withoutGlobalScopes()
-                    ->where('tenant_id', $sale->tenant_id)
-                    ->where('transaction_reference', $paymentData['transaction_reference'])
-                    ->exists();
-
-                if ($exists) {
-                    throw new InvalidArgumentException("A payment with this transaction reference has already been processed.");
-                }
-            }
-
-            $payment = $sale->payments()->create([
-                'tenant_id' => $sale->tenant_id,
-                'payment_method' => $paymentData['payment_method'],
-                'amount' => $amount,
-                'transaction_reference' => $paymentData['transaction_reference'] ?? null,
-                'notes' => $paymentData['notes'] ?? null,
-                'processed_by' => $paymentData['processed_by'] ?? null,
-                'payment_date' => $paymentData['payment_date'] ?? now(),
-            ]);
-
-            $newPaidAmount = (float) $sale->paid_amount + $amount;
-            $paymentStatus = 'partially_paid';
-
-            if ($newPaidAmount >= (float) $sale->total_amount) {
-                $paymentStatus = 'paid';
-            }
-
-            $changeAmount = max(0.0, $newPaidAmount - (float) $sale->total_amount);
+            // 6. Update Sale Status & Change
+            $changeAmount = max(0.0, round($paidTotal - $totalAmount, 2));
+            $paymentStatus = $paidTotal >= $totalAmount ? 'paid' : ($paidTotal > 0 ? 'partially_paid' : 'unpaid');
 
             $sale->update([
-                'paid_amount' => $newPaidAmount,
+                'paid_amount' => $paidTotal,
                 'change_amount' => $changeAmount,
                 'payment_status' => $paymentStatus,
             ]);
 
-            return $payment;
+            // 7. Loyalty Points (Earn 1 point per $10 spent)
+            if ($customerId && $totalAmount > 0) {
+                $pointsEarned = (int) floor($totalAmount / 10);
+                if ($pointsEarned > 0) {
+                    $currBalance = (int) LoyaltyMovement::withoutGlobalScopes()
+                        ->where('tenant_id', $tenantId)
+                        ->where('customer_id', $customerId)
+                        ->sum('points');
+
+                    LoyaltyMovement::create([
+                        'tenant_id' => $tenantId,
+                        'customer_id' => $customerId,
+                        'points' => $pointsEarned,
+                        'type' => 'earn',
+                        'balance_after' => $currBalance + $pointsEarned,
+                        'reference_type' => 'sale',
+                        'reference_id' => $sale->id,
+                        'notes' => "Points earned on sale {$sale->invoice_number}",
+                    ]);
+                }
+            }
+
+            // 8. Audit Log
+            AuditService::log(
+                action: 'pos_sale_completed',
+                entityType: 'Sale',
+                entityId: $sale->id,
+                oldValues: null,
+                newValues: [
+                    'invoice_number' => $sale->invoice_number,
+                    'total_amount' => $totalAmount,
+                    'paid_amount' => $paidTotal,
+                    'items_count' => count($validatedItems),
+                    'customer_id' => $customerId,
+                ],
+                tenantId: $tenantId,
+                userId: $cashierId
+            );
+
+            // Return freshly loaded sale with all relationships
+            return $sale->load(['items.options', 'items.charges', 'payments', 'customer', 'branch']);
         });
     }
 
     /**
-     * Process a refund with strict eligibility checks.
+     * Process a refund with eligibility verification.
      */
     public function processRefund(Sale $sale, array $refundData): Refund
     {
@@ -163,7 +480,6 @@ class PosService
                 ->firstOrFail();
 
             $amount = (float) $refundData['amount'];
-
             if ($amount <= 0) {
                 throw new InvalidArgumentException("Refund amount must be greater than zero.");
             }
@@ -175,31 +491,13 @@ class PosService
                 throw new InvalidArgumentException("Refund amount exceeds eligible paid amount. Maximum refundable is: {$maxRefundable}");
             }
 
-            // If specific payment_id is targeted, check payment eligible balance
-            $paymentId = $refundData['payment_id'] ?? null;
-            if ($paymentId) {
-                $payment = Payment::withoutGlobalScopes()
-                    ->where('id', $paymentId)
-                    ->where('tenant_id', $sale->tenant_id)
-                    ->where('sale_id', $sale->id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                $paymentRefundedAlready = (float) $payment->refunds()->sum('amount');
-                $paymentEligible = (float) $payment->amount - $paymentRefundedAlready;
-
-                if ($amount > $paymentEligible) {
-                    throw new InvalidArgumentException("Refund amount exceeds the eligible balance of this specific payment.");
-                }
-            }
-
             $refund = $sale->refunds()->create([
                 'tenant_id' => $sale->tenant_id,
-                'payment_id' => $paymentId,
+                'payment_id' => $refundData['payment_id'] ?? null,
                 'amount' => $amount,
-                'reason' => $refundData['reason'] ?? null,
-                'processed_by' => $refundData['processed_by'] ?? null,
-                'refund_date' => $refundData['refund_date'] ?? now(),
+                'reason' => $refundData['reason'] ?? 'Customer request',
+                'processed_by' => auth()->id(),
+                'refund_date' => now(),
             ]);
 
             if (($totalRefundedAlready + $amount) >= (float) $sale->paid_amount) {

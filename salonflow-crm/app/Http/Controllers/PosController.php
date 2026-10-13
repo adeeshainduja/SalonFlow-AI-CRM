@@ -1,23 +1,237 @@
 <?php
 
+namespace App\Services;
+
+// (Just ensuring imports are clear)
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
+use App\Models\Customer;
+use App\Models\CustomerPackage;
+use App\Models\Package;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\Service;
+use App\Models\ServiceMethod;
+use App\Models\ServiceOptionGroup;
+use App\Models\Staff;
+use App\Models\StylistLevel;
+use App\Models\Tenant;
+use App\Services\CustomerLookupService;
 use App\Services\DemoDataProvider;
+use App\Services\PackageService;
+use App\Services\PosService;
+use App\Services\ServicePricingService;
+use App\Services\TenantContext;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PosController extends Controller
 {
+    public function __construct(
+        protected CustomerLookupService $customerLookupService = new CustomerLookupService(),
+        protected ServicePricingService $pricingService = new ServicePricingService(),
+        protected PosService $posService = new PosService(),
+        protected PackageService $packageService = new PackageService()
+    ) {}
+
+    protected function getActiveTenant(Request $request): ?Tenant
+    {
+        $tenantId = session('active_tenant_id')
+            ?? session('impersonated_tenant_id')
+            ?? TenantContext::getTenantId()
+            ?? $request->query('tenant_id');
+
+        if ($tenantId) {
+            return Tenant::find($tenantId);
+        }
+
+        return TenantContext::getTenant() ?? Tenant::first();
+    }
+
     public function index(Request $request)
     {
-        $tenantId = $request->query('tenant_id', 1);
-        $currentTenant = DemoDataProvider::getCurrentTenant($tenantId);
-        $branches = DemoDataProvider::getBranches($currentTenant['id']);
-        $currentBranch = $branches[0];
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
 
-        $services = DemoDataProvider::getServices();
-        $products = DemoDataProvider::getProducts();
-        $customers = DemoDataProvider::getCustomers();
-        $staff = DemoDataProvider::getStaff($currentTenant['id']);
+        if ($tenant) {
+            $currentTenant = [
+                'id' => $tenant->id,
+                'slug' => $tenant->name,
+                'name' => $tenant->business_name,
+                'domain' => $tenant->name . '.salonflow.io',
+                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
+                'currency_code' => $tenant->currency ?: 'USD',
+                'timezone' => $tenant->timezone,
+                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
+                'email' => $tenant->email,
+                'address' => $tenant->address ?? '',
+                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+                'status' => $tenant->status,
+            ];
+
+            $branches = $tenant->branches()->get()->map(function ($b) {
+                return [
+                    'id' => $b->id,
+                    'tenant_id' => $b->tenant_id,
+                    'name' => $b->name,
+                    'code' => 'BR-' . $b->id,
+                    'address' => $b->address ?? '',
+                    'phone' => $b->phone ?? '',
+                    'email' => $b->email ?? '',
+                    'is_main' => (bool) $b->is_main_branch,
+                    'status' => $b->status,
+                ];
+            })->toArray();
+
+            if (empty($branches)) {
+                $branches = DemoDataProvider::getBranches($tenant->id);
+            }
+        } else {
+            $currentTenant = DemoDataProvider::getCurrentTenant(1);
+            $branches = DemoDataProvider::getBranches(1);
+        }
+
+        $activeBranchId = session('active_branch_id', $branches[0]['id'] ?? 1);
+        $currentBranch = collect($branches)->firstWhere('id', $activeBranchId) ?: ($branches[0] ?? ['id' => 1, 'name' => 'Main Location']);
+
+        // 1. Services with Categories and Methods
+        $dbServices = Service::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->with(['category', 'methods', 'optionGroups.values'])
+            ->get();
+
+        if ($dbServices->isNotEmpty()) {
+            $services = $dbServices->map(function ($s) {
+                return [
+                    'id' => $s->id,
+                    'name' => $s->name,
+                    'category' => $s->category?->name ?? 'General Services',
+                    'price' => (float) $s->price,
+                    'duration' => $s->duration_minutes,
+                    'methods_count' => $s->methods->count(),
+                    'options_count' => $s->optionGroups->count(),
+                    'is_configurable' => $s->methods->isNotEmpty() || $s->optionGroups->isNotEmpty(),
+                    'description' => $s->description,
+                ];
+            })->toArray();
+        } else {
+            $services = DemoDataProvider::getServices();
+        }
+
+        // 2. Retail Products with Branch Stock
+        $dbProducts = Product::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->with(['category', 'branchStock' => function ($q) use ($currentBranch) {
+                $q->where('branch_id', $currentBranch['id']);
+            }])
+            ->get();
+
+        if ($dbProducts->isNotEmpty()) {
+            $products = $dbProducts->map(function ($p) {
+                $stock = $p->branchStock->first()?->current_stock ?? 15;
+                return [
+                    'id' => $p->id,
+                    'name' => $p->name,
+                    'category' => $p->category?->name ?? 'Retail Products',
+                    'sku' => $p->sku ?: 'SKU-' . $p->id,
+                    'retail_price' => (float) $p->unit_price,
+                    'stock' => $stock,
+                    'image_url' => $p->image_url,
+                    'description' => $p->clean_description,
+                ];
+            })->toArray();
+        } else {
+            $products = DemoDataProvider::getProducts();
+        }
+
+        // 3. Packages (Bundles & Prepaid)
+        $dbPackages = Package::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->with(['items.service'])
+            ->get();
+
+        $packages = $dbPackages->map(function ($pkg) {
+            return [
+                'id' => $pkg->id,
+                'name' => $pkg->name,
+                'type' => $pkg->type, // 'bundle', 'prepaid'
+                'price' => (float) $pkg->price,
+                'sessions_count' => $pkg->sessions_count,
+                'validity_days' => $pkg->validity_days,
+                'description' => $pkg->description,
+                'services_count' => $pkg->items->count(),
+                'included_services' => $pkg->items->map(fn($it) => $it->service?->name)->filter()->join(', '),
+            ];
+        })->toArray();
+
+        // 4. Staff members with stylist levels & calculated premiums
+        $dbStaff = Staff::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->whereHas('branches', function ($q) use ($currentBranch) {
+                $q->where('branches.id', $currentBranch['id']);
+            })
+            ->with('stylistLevel')
+            ->get();
+
+        if ($dbStaff->isEmpty()) {
+            $dbStaff = Staff::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->with('stylistLevel')
+                ->get();
+        }
+
+        if ($dbStaff->isNotEmpty()) {
+            $staff = $dbStaff->map(function ($st) {
+                $level = $st->stylistLevel;
+                $premium = (float) ($st->individual_premium > 0 ? $st->individual_premium : ($level?->default_premium ?? 0.00));
+                return [
+                    'id' => $st->id,
+                    'name' => $st->full_name,
+                    'role' => $level?->name ?? ($st->job_title ?: 'Stylist'),
+                    'level_name' => $level?->name ?? 'Standard',
+                    'premium' => $premium,
+                    'color' => $st->color_code ?: '#161E54',
+                ];
+            })->toArray();
+        } else {
+            $staff = DemoDataProvider::getStaff($tenantId);
+        }
+
+        // 5. Customers
+        $dbCustomers = Customer::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'active')
+            ->limit(30)
+            ->get();
+
+        if ($dbCustomers->isNotEmpty()) {
+            $customers = $dbCustomers->map(function ($c) {
+                return [
+                    'id' => $c->id,
+                    'name' => $c->full_name,
+                    'phone' => $c->phone ?: 'No phone',
+                    'email' => $c->email ?: '',
+                    'membership' => 'Classic Client',
+                    'loyalty_points' => 100,
+                ];
+            })->toArray();
+        } else {
+            $customers = DemoDataProvider::getCustomers();
+        }
+
+        // Stylist Levels for administration / reference
+        $stylistLevels = StylistLevel::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get();
 
         return view('pos.index', compact(
             'currentTenant',
@@ -25,8 +239,356 @@ class PosController extends Controller
             'currentBranch',
             'services',
             'products',
+            'packages',
             'customers',
-            'staff'
+            'staff',
+            'stylistLevels'
         ));
+    }
+
+    /**
+     * AJAX: Search customers by phone or name
+     */
+    public function searchCustomers(Request $request): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+        $query = trim((string) $request->input('query', ''));
+
+        if ($query === '') {
+            $customers = Customer::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('status', 'active')
+                ->limit(10)
+                ->get();
+        } else {
+            $customers = $this->customerLookupService->search($tenantId, $query);
+        }
+
+        $results = $customers->map(function ($c) use ($tenantId) {
+            $history = $this->customerLookupService->getCustomerHistory($tenantId, $c);
+            return $history;
+        });
+
+        return response()->json([
+            'success' => true,
+            'count' => $results->count(),
+            'customers' => $results,
+        ]);
+    }
+
+    /**
+     * AJAX: Register new customer and return full profile
+     */
+    public function registerCustomer(Request $request): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['required', 'string', 'max:50'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'gender' => ['nullable', 'string', 'max:20'],
+            'birth_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        // Duplicate check on phone within tenant
+        $normalizedPhone = $this->customerLookupService->normalizePhone($validated['phone']);
+        $existing = Customer::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->whereRaw("REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', '') = ?", [$normalizedPhone])
+            ->first();
+
+        if ($existing) {
+            $history = $this->customerLookupService->getCustomerHistory($tenantId, $existing);
+            return response()->json([
+                'success' => true,
+                'message' => 'Existing customer matched with this phone number.',
+                'customer' => $history,
+                'already_exists' => true,
+            ]);
+        }
+
+        $customer = $this->customerLookupService->registerCustomer($tenantId, $validated);
+        $history = $this->customerLookupService->getCustomerHistory($tenantId, $customer);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Customer registered successfully.',
+            'customer' => $history,
+            'already_exists' => false,
+        ]);
+    }
+
+    /**
+     * AJAX: Get customer history, appointments, sales, and active prepaid packages
+     */
+    public function customerHistory(Request $request, Customer $customer): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+
+        if ($customer->tenant_id !== $tenantId) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized tenant customer.'], 403);
+        }
+
+        $history = $this->customerLookupService->getCustomerHistory($tenantId, $customer);
+
+        return response()->json([
+            'success' => true,
+            'customer' => $history,
+        ]);
+    }
+
+    /**
+     * AJAX: Get full configuration metadata for a service
+     * (methods, option groups + values, qualified staff with calculated premiums)
+     */
+    public function serviceConfiguration(Request $request, Service $service): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+
+        if ($service->tenant_id !== $tenantId) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized service.'], 403);
+        }
+
+        $methods = $service->methods()
+            ->withoutGlobalScopes()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get()
+            ->map(function ($m) {
+                return [
+                    'id' => $m->id,
+                    'name' => $m->name,
+                    'price' => (float) $m->price,
+                    'duration_minutes' => $m->duration_minutes,
+                    'description' => $m->description,
+                ];
+            });
+
+        $optionGroups = $service->optionGroups()
+            ->withoutGlobalScopes()
+            ->where('is_active', true)
+            ->with(['values' => function ($q) {
+                $q->where('is_active', true)->orderBy('sort_order');
+            }])
+            ->orderBy('sort_order')
+            ->get()
+            ->map(function ($g) {
+                return [
+                    'id' => $g->id,
+                    'name' => $g->name,
+                    'is_required' => (bool) $g->is_required,
+                    'values' => $g->values->map(function ($v) {
+                        return [
+                            'id' => $v->id,
+                            'name' => $v->name,
+                            'price_adjustment' => (float) $v->price_adjustment,
+                        ];
+                    }),
+                ];
+            });
+
+        // Eligible staff qualified for this service or active branch staff
+        $branchId = session('active_branch_id');
+        $staffQuery = Staff::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->with('stylistLevel');
+
+        if ($branchId) {
+            $staffQuery->whereHas('branches', function ($q) use ($branchId) {
+                $q->where('branches.id', $branchId);
+            });
+        }
+
+        // If specific staff assignments exist for this service, only show qualified staff
+        if ($service->staff()->exists()) {
+            $staffQuery->whereHas('services', function ($q) use ($service) {
+                $q->where('services.id', $service->id);
+            });
+        }
+
+        $staffList = $staffQuery->get()->map(function ($st) use ($tenantId, $service) {
+            // Check pricing override for this staff member
+            $breakdown = $this->pricingService->calculate(
+                tenantId: $tenantId,
+                service: $service,
+                staffId: $st->id
+            );
+
+            $level = $st->stylistLevel;
+            return [
+                'id' => $st->id,
+                'name' => $st->full_name,
+                'job_title' => $st->job_title ?: 'Stylist',
+                'level_name' => $level?->name ?? 'Standard Stylist',
+                'premium' => (float) $breakdown['stylist_premium'],
+                'color' => $st->color_code ?: '#161E54',
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'service' => [
+                'id' => $service->id,
+                'name' => $service->name,
+                'base_price' => (float) $service->price,
+                'duration_minutes' => $service->duration_minutes,
+                'description' => $service->description,
+            ],
+            'methods' => $methods,
+            'option_groups' => $optionGroups,
+            'staff' => $staffList,
+        ]);
+    }
+
+    /**
+     * AJAX: Live server price calculation preview
+     */
+    public function calculateServicePrice(Request $request): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+
+        $serviceId = (int) $request->input('service_id');
+        $service = Service::withoutGlobalScopes()
+            ->where('id', $serviceId)
+            ->where('tenant_id', $tenantId)
+            ->firstOrFail();
+
+        $methodId = $request->input('method_id') ? (int) $request->input('method_id') : null;
+        $optionValueIds = $request->input('option_value_ids', []);
+        $staffId = $request->input('staff_id') ? (int) $request->input('staff_id') : null;
+        $customCharges = $request->input('custom_charges', []);
+        $taxRate = (float) $request->input('tax_rate', 0.0);
+
+        $breakdown = $this->pricingService->calculate(
+            tenantId: $tenantId,
+            service: $service,
+            methodId: $methodId,
+            optionValueIds: is_array($optionValueIds) ? $optionValueIds : [],
+            staffId: $staffId,
+            customCharges: is_array($customCharges) ? $customCharges : [],
+            taxRate: $taxRate
+        );
+
+        return response()->json([
+            'success' => true,
+            'breakdown' => $breakdown,
+        ]);
+    }
+
+    /**
+     * Process checkout
+     */
+    public function checkout(Request $request): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+        $branchId = session('active_branch_id') ?: Branch::where('tenant_id', $tenantId)->value('id') ?: 1;
+
+        $validated = $request->validate([
+            'customer_id' => ['nullable', 'integer'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.type' => ['required', 'in:service,product,package,package_redemption'],
+            'items.*.id' => ['nullable'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.1'],
+            'items.*.method_id' => ['nullable', 'integer'],
+            'items.*.option_value_ids' => ['nullable', 'array'],
+            'items.*.staff_id' => ['nullable', 'integer'],
+            'items.*.custom_charges' => ['nullable', 'array'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'tax_rate' => ['nullable', 'numeric', 'min:0'],
+            'payment_method' => ['required', 'string'],
+            'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'tenders' => ['nullable', 'array'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $payload = array_merge($validated, [
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+            'cashier_id' => auth()->id(),
+        ]);
+
+        try {
+            $sale = $this->posService->processCheckout($payload);
+
+            return response()->json([
+                'success' => true,
+                'message' => "Sale {$sale->invoice_number} completed successfully.",
+                'sale' => [
+                    'id' => $sale->id,
+                    'invoice_number' => $sale->invoice_number,
+                    'subtotal' => (float) $sale->subtotal,
+                    'discount_amount' => (float) $sale->discount_amount,
+                    'tax_amount' => (float) $sale->tax_amount,
+                    'total_amount' => (float) $sale->total_amount,
+                    'paid_amount' => (float) $sale->paid_amount,
+                    'change_amount' => (float) $sale->change_amount,
+                    'sale_date' => $sale->sale_date ? $sale->sale_date->format('Y-m-d h:i A') : now()->format('Y-m-d h:i A'),
+                    'customer_name' => $sale->customer?->full_name ?? 'Walk-in Guest',
+                    'branch_name' => $sale->branch?->name ?? 'Main Branch',
+                    'items' => $sale->items->map(function ($it) {
+                        return [
+                            'name' => $it->name,
+                            'type' => $it->item_type,
+                            'method' => $it->method_name,
+                            'stylist' => $it->stylist_name,
+                            'stylist_premium' => (float) $it->stylist_premium,
+                            'quantity' => (float) $it->quantity,
+                            'unit_price' => (float) $it->unit_price,
+                            'total_amount' => (float) $it->total_amount,
+                            'options' => $it->options->map(fn($o) => [
+                                'group' => $o->group_name,
+                                'option' => $o->option_name,
+                                'adjustment' => (float) $o->price_adjustment,
+                            ]),
+                            'charges' => $it->charges->map(fn($c) => [
+                                'description' => $c->description,
+                                'amount' => (float) $c->amount,
+                            ]),
+                        ];
+                    }),
+                    'payments' => $sale->payments->map(function ($p) {
+                        return [
+                            'method' => $p->payment_method,
+                            'amount' => (float) $p->amount,
+                            'reference' => $p->transaction_reference,
+                        ];
+                    }),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Fetch printable invoice data
+     */
+    public function invoice(Request $request, Sale $sale): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+
+        if ($sale->tenant_id !== $tenantId) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized sale access.'], 403);
+        }
+
+        $sale->load(['items.options', 'items.charges', 'payments', 'customer', 'branch']);
+
+        return response()->json([
+            'success' => true,
+            'sale' => $sale,
+        ]);
     }
 }
