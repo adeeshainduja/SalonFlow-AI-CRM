@@ -20,55 +20,59 @@ class MarketingController extends Controller
         $tenant = TenantContext::getTenant();
 
         if (!$tenant) {
-            $tenantId = $request->query('tenant_id', 1);
-            $tenant = Tenant::find($tenantId) ?? Tenant::first();
-            if ($tenant) {
-                TenantContext::setTenant($tenant);
+            $tenantId = session('active_tenant_id') ?? session('impersonated_tenant_id') ?? $request->query('tenant_id');
+            if ($tenantId) {
+                $tenant = Tenant::find($tenantId);
             }
         }
 
-        if ($tenant) {
-            $currentTenant = [
-                'id' => $tenant->id,
-                'slug' => $tenant->name,
-                'name' => $tenant->business_name,
-                'domain' => $tenant->name . '.salonflow.io',
-                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
-                'currency_code' => $tenant->currency,
-                'timezone' => $tenant->timezone,
-                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
-                'email' => $tenant->email,
-                'address' => $tenant->address ?? '',
-                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-                'branches_count' => $tenant->branches()->count(),
-                'status' => $tenant->status,
-                'created_at' => $tenant->created_at->format('Y-m-d'),
+        if (!$tenant && auth()->check() && !auth()->user()->isSuperAdmin()) {
+            $tenant = auth()->user()->tenants()->wherePivot('status', 'active')->first();
+        }
+
+        if (!$tenant && auth()->check() && auth()->user()->isSuperAdmin()) {
+            $tenant = Tenant::first();
+        }
+
+        if (!$tenant) {
+            abort(403, 'No company context selected or available.');
+        }
+
+        TenantContext::setTenant($tenant);
+
+        $currentTenant = [
+            'id' => $tenant->id,
+            'slug' => $tenant->name,
+            'name' => $tenant->business_name,
+            'domain' => $tenant->name . '.salonflow.io',
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
+            'currency_code' => $tenant->currency ?: 'USD',
+            'timezone' => $tenant->timezone,
+            'phone' => $tenant->phone ?? '',
+            'email' => $tenant->email,
+            'address' => $tenant->address ?? '',
+            'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+            'branches_count' => $tenant->branches()->count(),
+            'status' => $tenant->status,
+            'created_at' => $tenant->created_at->format('Y-m-d'),
+        ];
+
+        $branches = $tenant->branches()->get()->map(function ($b) {
+            return [
+                'id' => $b->id,
+                'tenant_id' => $b->tenant_id,
+                'name' => $b->name,
+                'code' => 'BR-' . $b->id,
+                'address' => $b->address ?? '',
+                'phone' => $b->phone ?? '',
+                'email' => $b->email ?? '',
+                'is_main' => (bool) $b->is_main_branch,
+                'staff_count' => $b->staff()->count(),
+                'chairs' => 8,
+                'status' => $b->status,
+                'hours' => '08:30 AM - 08:30 PM',
             ];
-
-            $branches = $tenant->branches()->get()->map(function ($b) {
-                return [
-                    'id' => $b->id,
-                    'tenant_id' => $b->tenant_id,
-                    'name' => $b->name,
-                    'code' => 'BR-' . $b->id,
-                    'address' => $b->address ?? '',
-                    'phone' => $b->phone ?? '',
-                    'email' => $b->email ?? '',
-                    'is_main' => (bool) $b->is_main_branch,
-                    'staff_count' => $b->staff()->count(),
-                    'chairs' => 8,
-                    'status' => $b->status,
-                    'hours' => '08:30 AM - 08:30 PM',
-                ];
-            })->toArray();
-
-            if (empty($branches)) {
-                $branches = DemoDataProvider::getBranches($tenant->id);
-            }
-        } else {
-            $currentTenant = DemoDataProvider::getCurrentTenant(1);
-            $branches = DemoDataProvider::getBranches(1);
-        }
+        })->toArray();
 
         $activeBranchId = session('active_branch_id');
         $currentBranch = null;
@@ -80,8 +84,8 @@ class MarketingController extends Controller
                 }
             }
         }
-        if (!$currentBranch) {
-            $currentBranch = $branches[0] ?? ['id' => 1, 'name' => 'Main Branch'];
+        if (!$currentBranch && !empty($branches)) {
+            $currentBranch = $branches[0];
         }
 
         return compact('currentTenant', 'branches', 'currentBranch');
@@ -109,11 +113,7 @@ class MarketingController extends Controller
                 ];
             })->toArray();
         } else {
-            $offers = [
-                ['id' => 1, 'code' => 'AUTUMNGLOW20', 'title' => 'Autumn Radiance Special', 'discount' => '20% Off', 'type' => 'Percentage', 'applicable' => 'All Facial & Skincare Treatments', 'valid_until' => '2026-11-15', 'redemptions' => 45, 'status' => 'Active'],
-                ['id' => 2, 'code' => 'BALAYAGE50', 'title' => 'Signature Balayage New Client Promo', 'discount' => '$50.00 Off', 'type' => 'Fixed Amount', 'applicable' => 'Signature Balayage & Gloss', 'valid_until' => '2026-10-31', 'redemptions' => 28, 'status' => 'Active'],
-                ['id' => 3, 'code' => 'VIPMANI10', 'title' => 'Complimentary Cuticle Treatment with Gel Mani', 'discount' => 'Free Add-on', 'type' => 'Service Perk', 'applicable' => 'Deluxe Gel Couture Manicure', 'valid_until' => '2026-10-25', 'redemptions' => 62, 'status' => 'Active'],
-            ];
+            $offers = [];
         }
 
         return view('marketing.offers', array_merge($ctx, compact('offers')));
@@ -173,16 +173,16 @@ class MarketingController extends Controller
                     'phone' => $c->phone,
                     'email' => $c->email,
                     'membership' => $tier,
-                    'loyalty_points' => $c->loyalty_points ?? 120,
-                    'points_balance' => $c->loyalty_points ?? 120,
+                    'loyalty_points' => $c->loyalty_points ?? 0,
+                    'points_balance' => $c->loyalty_points ?? 0,
                     'tier' => $tier,
-                    'total_visits' => $c->appointments()->count() ?: 1,
-                    'total_spend' => (float)($c->lifetime_spend ?? 650.00),
-                    'lifetime_spend' => (float)($c->lifetime_spend ?? 650.00),
+                    'total_visits' => $c->appointments()->count(),
+                    'total_spend' => (float)($c->lifetime_spend ?? 0.00),
+                    'lifetime_spend' => (float)($c->lifetime_spend ?? 0.00),
                 ];
             })->toArray();
         } else {
-            $customers = DemoDataProvider::getCustomers();
+            $customers = [];
         }
 
         $tiers = [
@@ -217,11 +217,7 @@ class MarketingController extends Controller
                 ];
             })->toArray();
         } else {
-            $packages = [
-                ['id' => 1, 'name' => '5x Luxury Blowout & Treatment Pass', 'price' => 380.00, 'value' => 475.00, 'savings' => '$95.00 (20%)', 'sessions' => 5, 'validity' => '6 Months', 'subscribers_count' => 34, 'status' => 'Active'],
-                ['id' => 2, 'name' => 'Annual Pure Glow Skincare Series', 'price' => 1250.00, 'value' => 1650.00, 'savings' => '$400.00 (24%)', 'sessions' => 10, 'validity' => '12 Months', 'subscribers_count' => 18, 'status' => 'Active'],
-                ['id' => 3, 'name' => 'Monthly Nail Couture Unlimited Access', 'price' => 160.00, 'value' => 210.00, 'savings' => '$50.00 / mo', 'sessions' => '2 Mani + 1 Pedi / mo', 'validity' => 'Monthly Auto-renew', 'subscribers_count' => 42, 'status' => 'Active'],
-            ];
+            $packages = [];
         }
 
         return view('marketing.memberships', array_merge($ctx, compact('packages')));
@@ -280,10 +276,7 @@ class MarketingController extends Controller
                 ];
             })->toArray();
         } else {
-            $campaigns = [
-                ['id' => 1, 'name' => 'Autumn Radiance Launch Blast', 'channel' => 'SMS & Email', 'recipients' => 640, 'delivered' => '99.2%', 'clicks' => '34.8%', 'bookings_attributed' => 29, 'revenue_generated' => '$4,640.00', 'status' => 'Completed', 'date' => '2026-10-05'],
-                ['id' => 2, 'name' => 'VIP Secret Balayage Weekend', 'channel' => 'WhatsApp Private Invite', 'recipients' => 120, 'delivered' => '100%', 'clicks' => '58.4%', 'bookings_attributed' => 22, 'revenue_generated' => '$5,390.00', 'status' => 'Completed', 'date' => '2026-09-28'],
-            ];
+            $campaigns = [];
         }
 
         return view('marketing.campaigns', array_merge($ctx, compact('campaigns')));
@@ -327,11 +320,7 @@ class MarketingController extends Controller
     {
         $ctx = $this->getContext($request);
 
-        $reviews = [
-            ['id' => 1, 'customer' => 'Emily Zhang', 'rating' => 5, 'source' => 'Google Business', 'service' => '24K Gold Cellular Facial', 'staff' => 'Chloe Bennett', 'comment' => 'Chloe Bennett has angelic hands. My skin has never looked so luminous and plump. The suite ambience with herbal tea was pure heaven.', 'date' => 'Today at 02:15 PM', 'ai_reply' => 'Dear Emily, thank you so much for your kind words! Chloe was thrilled to pamper you with our 24K Gold therapy. We cannot wait to see you again soon.'],
-            ['id' => 2, 'customer' => 'Sarah Jenkins', 'rating' => 5, 'source' => 'Internal Feedback', 'service' => 'Signature Balayage & Gloss', 'staff' => 'Marcus Vance', 'comment' => 'Marcus nailed the exact creamy blonde tone I wanted with zero brassiness. The booking was effortlessly made through the AI receptionist over the phone!', 'date' => 'Yesterday', 'ai_reply' => 'Sarah, your new balayage looks stunning! We are so pleased Marcus delivered your dream shade and that our AI booking was seamless.'],
-            ['id' => 3, 'customer' => 'Jessica Taylor', 'rating' => 5, 'source' => 'Google Business', 'service' => 'Deluxe Gel Couture Manicure', 'staff' => 'Liam Chen', 'comment' => 'Liam’s attention to detail on cuticles and French tips is unmatched in the city. The salon is immaculately clean and upscale.', 'date' => '3 days ago', 'ai_reply' => 'Thank you Jessica! Liam takes enormous pride in his couture nail artistry. See you at your next fill!'],
-        ];
+        $reviews = [];
 
         return view('marketing.reviews', array_merge($ctx, compact('reviews')));
     }
