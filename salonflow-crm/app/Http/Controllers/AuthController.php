@@ -69,6 +69,12 @@ class AuthController extends Controller
                 if ($tenant) {
                     session(['active_tenant_id' => $tenant->id]);
                     TenantContext::setTenant($tenant);
+
+                    // Set active branch from staff assignment if present
+                    $staff = $user->staff()->where('tenant_id', $tenant->id)->first();
+                    if ($staff && $staff->branches()->exists()) {
+                        session(['active_branch_id' => $staff->branches()->first()->id]);
+                    }
                 } else {
                     Auth::logout();
                     $request->session()->invalidate();

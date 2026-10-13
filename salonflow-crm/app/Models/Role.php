@@ -33,6 +33,8 @@ class Role extends Model
         'display_name',
         'description',
         'is_system',
+        'status',
+        'branch_id',
     ];
 
     protected function casts(): array
@@ -45,6 +47,11 @@ class Role extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function permissions(): BelongsToMany

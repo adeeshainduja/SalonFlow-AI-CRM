@@ -14,6 +14,7 @@ use App\Services\AuditService;
 use App\Services\CommissionCalculationService;
 use App\Services\CompanyFinanceSettingsService;
 use App\Services\DemoDataProvider;
+use App\Services\PermissionMatrixService;
 use App\Services\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,9 +53,9 @@ class AdminController extends Controller
             'slug' => $tenant->name,
             'name' => $tenant->business_name,
             'domain' => $tenant->name . '.salonflow.io',
-            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
-            'currency_code' => $tenant->currency ?: 'USD',
-            'timezone' => $tenant->timezone,
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'USD' ? '$' : 'Rs.')),
+            'currency_code' => $tenant->currency ?: 'LKR',
+            'timezone' => $tenant->timezone ?: 'Asia/Colombo',
             'phone' => $tenant->phone ?? '',
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
@@ -142,10 +143,18 @@ class AdminController extends Controller
         // No users found -> empty array
         // Handled naturally by blade view empty state
 
+        // Ensure default company roles exist for this tenant
+        PermissionMatrixService::ensureTenantRoles($tenantId);
+
         // Available roles for assignment
         $availableRoles = Role::where(function ($q) use ($tenantId) {
-            $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
-        })->get();
+            $q->where('tenant_id', $tenantId)->orWhere(fn($sq) => $sq->whereNull('tenant_id')->where('is_system', 1));
+        })
+        ->where('status', '!=', 'inactive')
+        ->where('name', '!=', 'super_admin')
+        ->where('name', '!=', 'Platform Super Admin')
+        ->orderByRaw("FIELD(name, 'Salon Owner', 'Branch Manager', 'Senior Stylist', 'Receptionist') DESC, id ASC")
+        ->get();
 
         $availableBranches = Branch::where('tenant_id', $tenantId)->get();
 
@@ -351,6 +360,54 @@ class AdminController extends Controller
         return back()->with('success', "User '{$user->name}' updated successfully.");
     }
 
+    public function destroyUser(Request $request, User $user)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if (!$user->tenants()->where('tenants.id', $tenantId)->exists()) {
+            abort(403, 'User does not belong to this company.');
+        }
+
+        if ($user->id === auth()->id()) {
+            return back()->with('error', 'You cannot remove your own company membership.');
+        }
+
+        if ($user->isSuperAdmin() && !auth()->user()->isSuperAdmin()) {
+            abort(403, 'Cannot modify Super Admin accounts.');
+        }
+
+        if ($user->isOwnerOfTenant($tenantId)) {
+            $ownerCount = User::whereHas('tenants', fn($q) => $q->where('tenants.id', $tenantId)->wherePivot('is_owner', true)->wherePivot('status', 'active'))->count();
+            if ($ownerCount <= 1) {
+                return back()->with('error', 'Cannot remove the sole active Salon Owner of this company.');
+            }
+        }
+
+        DB::transaction(function () use ($user, $tenantId) {
+            $user->tenants()->detach($tenantId);
+            $user->roles()->wherePivot('tenant_id', $tenantId)->detach();
+
+            $staff = $user->staff()->where('tenant_id', $tenantId)->first();
+            if ($staff) {
+                $staff->branches()->detach();
+                $staff->delete();
+            }
+
+            AuditService::log(
+                action: 'company_user_removed',
+                entityType: 'User',
+                entityId: $user->id,
+                oldValues: ['tenant_id' => $tenantId],
+                newValues: null,
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+        });
+
+        return back()->with('success', "User '{$user->name}' membership removed from this company successfully.");
+    }
+
     public function toggleUserStatus(Request $request, User $user)
     {
         $ctx = $this->getContext($request);
@@ -366,6 +423,13 @@ class AdminController extends Controller
 
         if ($user->isSuperAdmin() && !auth()->user()->isSuperAdmin()) {
             abort(403, 'Cannot modify Super Admin accounts.');
+        }
+
+        if ($user->isOwnerOfTenant($tenantId) && $user->status === 'active') {
+            $ownerCount = User::whereHas('tenants', fn($q) => $q->where('tenants.id', $tenantId)->wherePivot('is_owner', true)->wherePivot('status', 'active'))->count();
+            if ($ownerCount <= 1) {
+                return back()->with('error', 'Cannot deactivate the sole remaining Salon Owner for this company.');
+            }
         }
 
         $newStatus = $user->status === 'active' ? 'inactive' : 'active';
@@ -390,42 +454,88 @@ class AdminController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
+        $user = auth()->user();
 
-        $dbRoles = Role::where(function ($q) use ($tenantId) {
-            $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
-        })->with(['permissions'])->withCount(['users' => function ($q) use ($tenantId) {
-            $q->where('role_user.tenant_id', $tenantId);
-        }])->get();
+        // Security check: Only authorized users can view roles
+        if (!$user->isSuperAdmin() && !$user->isCompanyAdmin($tenantId)) {
+            if (!$user->hasPermission('admin_roles.view', $tenantId) && !$user->hasPermission('roles.view', $tenantId)) {
+                abort(403, 'Access denied: Your assigned company role does not grant permission to view roles & permissions.');
+            }
+        }
 
-        $roles = [];
-        foreach ($dbRoles as $r) {
-            $roles[] = [
+        $canManageRoles = $user->isSuperAdmin()
+            || $user->isCompanyAdmin($tenantId)
+            || $user->hasPermission('admin_roles.edit', $tenantId)
+            || $user->hasPermission('roles.manage', $tenantId)
+            || $user->hasPermission('roles.edit', $tenantId);
+
+        $canCreateRoles = $user->isSuperAdmin()
+            || $user->isCompanyAdmin($tenantId)
+            || $user->hasPermission('admin_roles.create', $tenantId)
+            || $user->hasPermission('roles.create', $tenantId);
+
+        $canDeleteRoles = $user->isSuperAdmin()
+            || $user->isCompanyAdmin($tenantId)
+            || $user->hasPermission('admin_roles.delete', $tenantId)
+            || $user->hasPermission('roles.delete', $tenantId);
+
+        // Ensure the company has its default role templates
+        PermissionMatrixService::ensureTenantRoles($tenantId);
+
+        $dbRoles = Role::where('tenant_id', $tenantId)
+            ->with(['permissions', 'branch'])
+            ->withCount(['users' => function ($q) use ($tenantId) {
+                $q->where('role_user.tenant_id', $tenantId);
+            }])
+            ->orderByRaw("FIELD(name, 'Salon Owner', 'Branch Manager', 'Senior Stylist', 'Receptionist') DESC, id ASC")
+            ->get();
+
+        $roles = $dbRoles->map(function (Role $r) {
+            return [
                 'id' => $r->id,
                 'name' => $r->display_name ?: $r->name,
                 'slug' => $r->name,
                 'users_count' => $r->users_count,
                 'description' => $r->description ?? 'Custom company role.',
                 'is_system' => (bool) $r->is_system,
+                'status' => $r->status ?: 'active',
+                'branch_id' => $r->branch_id,
+                'branch_name' => $r->branch?->name,
                 'tenant_id' => $r->tenant_id,
                 'permissions' => $r->permissions->pluck('name')->toArray(),
             ];
-        }
+        })->toArray();
 
-        $allPermissions = Permission::orderBy('module')->get()->groupBy('module');
+        // Selected role for fine-grained matrix editing
+        $selectedRoleId = (int) ($request->query('role_id') ?? ($roles[0]['id'] ?? 0));
+        $activeRoleModel = $dbRoles->firstWhere('id', $selectedRoleId) ?? $dbRoles->first();
 
-        $modules = [
-            'POS & Checkout' => ['pos.access', 'pos.checkout', 'pos.refund'],
-            'Appointments & Calendar' => ['appointments.view', 'appointments.create', 'appointments.update', 'appointments.cancel'],
-            'Customers' => ['customers.view', 'customers.create', 'customers.update', 'customers.delete'],
-            'Services' => ['services.view', 'services.manage'],
-            'Staff & Schedules' => ['staff.view', 'staff.manage'],
-            'Finance & Payroll' => ['finance.view_reports', 'finance.expenses', 'finance.payroll'],
-            'Inventory & Stock' => ['inventory.view', 'inventory.manage', 'inventory.adjust'],
-            'AI Operations' => ['ai.configure', 'ai.conversations'],
-            'Settings & Branches' => ['settings.manage', 'settings.roles'],
-        ];
+        $activeRole = $activeRoleModel ? [
+            'id' => $activeRoleModel->id,
+            'name' => $activeRoleModel->display_name ?: $activeRoleModel->name,
+            'slug' => $activeRoleModel->name,
+            'users_count' => $activeRoleModel->users_count,
+            'description' => $activeRoleModel->description,
+            'is_system' => (bool) $activeRoleModel->is_system,
+            'status' => $activeRoleModel->status ?: 'active',
+            'branch_id' => $activeRoleModel->branch_id,
+            'branch_name' => $activeRoleModel->branch?->name,
+            'tenant_id' => $activeRoleModel->tenant_id,
+            'permissions' => $activeRoleModel->permissions->pluck('name')->toArray(),
+        ] : null;
 
-        return view('admin.roles', array_merge($ctx, compact('roles', 'modules', 'allPermissions')));
+        $matrix = PermissionMatrixService::getMatrix();
+        $availableBranches = Branch::where('tenant_id', $tenantId)->get();
+
+        return view('admin.roles', array_merge($ctx, compact(
+            'roles',
+            'activeRole',
+            'matrix',
+            'availableBranches',
+            'canManageRoles',
+            'canCreateRoles',
+            'canDeleteRoles'
+        )));
     }
 
     /**
@@ -435,12 +545,31 @@ class AdminController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
+        $user = auth()->user();
+
+        if (!$user->isSuperAdmin() && !$user->isCompanyAdmin($tenantId) && !$user->hasPermission('admin_roles.create', $tenantId) && !$user->hasPermission('roles.create', $tenantId)) {
+            abort(403, 'Access denied: Your assigned company role does not grant permission to create roles.');
+        }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:255'],
-            'permissions' => ['array'],
+            'status' => ['required', 'in:active,inactive'],
+            'branch_id' => ['nullable', 'exists:branches,id'],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['string'],
         ]);
+
+        // Duplicate name validation within tenant
+        $exists = Role::where('tenant_id', $tenantId)
+            ->where(function ($q) use ($validated) {
+                $q->where('name', $validated['name'])
+                    ->orWhere('display_name', $validated['name']);
+            })->exists();
+
+        if ($exists) {
+            return back()->withInput()->withErrors(['name' => "A role with the name '{$validated['name']}' already exists in your company."]);
+        }
 
         $role = Role::create([
             'tenant_id' => $tenantId,
@@ -448,6 +577,8 @@ class AdminController extends Controller
             'display_name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'is_system' => false,
+            'status' => $validated['status'],
+            'branch_id' => $validated['branch_id'] ?? null,
         ]);
 
         if (!empty($validated['permissions'])) {
@@ -462,14 +593,245 @@ class AdminController extends Controller
             oldValues: null,
             newValues: [
                 'name' => $role->name,
+                'display_name' => $role->display_name,
                 'tenant_id' => $tenantId,
-                'permissions' => $validated['permissions'] ?? [],
+                'status' => $role->status,
+                'permissions_count' => count($validated['permissions'] ?? []),
             ],
             tenantId: $tenantId,
             userId: auth()->id()
         );
 
-        return back()->with('success', "Role '{$role->display_name}' created successfully.");
+        return redirect()->route('admin.roles', ['role_id' => $role->id])
+            ->with('success', "Role '{$role->display_name}' created successfully!");
+    }
+
+    /**
+     * Update an existing role
+     */
+    public function updateRole(Request $request, Role $role)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $user = auth()->user();
+
+        if (!$user->isSuperAdmin() && !$user->isCompanyAdmin($tenantId) && !$user->hasPermission('admin_roles.edit', $tenantId) && !$user->hasPermission('roles.manage', $tenantId) && !$user->hasPermission('roles.edit', $tenantId)) {
+            abort(403, 'Access denied: Your assigned company role does not grant permission to modify roles.');
+        }
+
+        if ($role->tenant_id != $tenantId) {
+            abort(403, 'Cross-tenant violation: Cannot modify roles from another company.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'status' => ['required', 'in:active,inactive'],
+            'branch_id' => ['nullable', 'exists:branches,id'],
+        ]);
+
+        $displayName = $role->is_system ? $role->display_name : $validated['name'];
+        $roleName = $role->is_system ? $role->name : Str::slug($validated['name']);
+
+        // Protect primary Salon Owner from deactivation
+        $status = ($role->is_system && $role->name === 'Salon Owner') ? 'active' : $validated['status'];
+
+        $role->update([
+            'display_name' => $displayName,
+            'name' => $roleName,
+            'description' => $validated['description'] ?? $role->description,
+            'status' => $status,
+            'branch_id' => $validated['branch_id'] ?? null,
+        ]);
+
+        AuditService::log(
+            action: 'role_updated',
+            entityType: 'Role',
+            entityId: $role->id,
+            oldValues: null,
+            newValues: ['display_name' => $role->display_name, 'status' => $role->status],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return redirect()->route('admin.roles', ['role_id' => $role->id])
+            ->with('success', "Role '{$role->display_name}' updated successfully.");
+    }
+
+    /**
+     * Save fine-grained permissions for a role
+     */
+    public function updateRolePermissions(Request $request, Role $role)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $user = auth()->user();
+
+        if (!$user->isSuperAdmin() && !$user->isCompanyAdmin($tenantId) && !$user->hasPermission('admin_roles.edit', $tenantId) && !$user->hasPermission('roles.manage', $tenantId) && !$user->hasPermission('roles.edit', $tenantId)) {
+            abort(403, 'Access denied: Your assigned company role does not grant permission to modify role permissions.');
+        }
+
+        if ($role->tenant_id != $tenantId) {
+            abort(403, 'Cross-tenant violation: Cannot modify permissions for another company.');
+        }
+
+        $permissions = $request->input('permissions', []);
+        $permIds = Permission::whereIn('name', $permissions)->pluck('id');
+
+        $role->permissions()->sync($permIds);
+
+        AuditService::log(
+            action: 'role_permissions_updated',
+            entityType: 'Role',
+            entityId: $role->id,
+            oldValues: null,
+            newValues: [
+                'role_id' => $role->id,
+                'role_name' => $role->display_name,
+                'permissions_count' => count($permissions),
+            ],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return redirect()->route('admin.roles', ['role_id' => $role->id])
+            ->with('success', "Permissions for '{$role->display_name}' updated successfully! Effective access has refreshed.");
+    }
+
+    /**
+     * Duplicate a role with its full permission set
+     */
+    public function duplicateRole(Request $request, Role $role)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $user = auth()->user();
+
+        if (!$user->isSuperAdmin() && !$user->isCompanyAdmin($tenantId) && !$user->hasPermission('admin_roles.create', $tenantId) && !$user->hasPermission('roles.create', $tenantId)) {
+            abort(403, 'Access denied: Your assigned company role does not grant permission to create/duplicate roles.');
+        }
+
+        if ($role->tenant_id != $tenantId && $role->tenant_id !== null) {
+            abort(403, 'Cross-tenant violation.');
+        }
+
+        $baseName = 'Copy of ' . ($role->display_name ?: $role->name);
+        $newName = $baseName;
+        $counter = 1;
+        while (Role::where('tenant_id', $tenantId)->where('display_name', $newName)->exists()) {
+            $counter++;
+            $newName = "{$baseName} ({$counter})";
+        }
+
+        $newRole = Role::create([
+            'tenant_id' => $tenantId,
+            'name' => Str::slug($newName),
+            'display_name' => $newName,
+            'description' => $role->description ? "Duplicate of {$role->display_name}. " . $role->description : "Duplicate of {$role->display_name}",
+            'is_system' => false,
+            'status' => 'active',
+            'branch_id' => $role->branch_id,
+        ]);
+
+        $newRole->permissions()->sync($role->permissions->pluck('id'));
+
+        AuditService::log(
+            action: 'role_duplicated',
+            entityType: 'Role',
+            entityId: $newRole->id,
+            oldValues: ['source_role_id' => $role->id],
+            newValues: ['new_role_id' => $newRole->id, 'name' => $newRole->display_name],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return redirect()->route('admin.roles', ['role_id' => $newRole->id])
+            ->with('success', "Role successfully duplicated as '{$newRole->display_name}'.");
+    }
+
+    /**
+     * Toggle role activation status
+     */
+    public function toggleRoleStatus(Request $request, Role $role)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $user = auth()->user();
+
+        if (!$user->isSuperAdmin() && !$user->isCompanyAdmin($tenantId) && !$user->hasPermission('admin_roles.edit', $tenantId) && !$user->hasPermission('roles.manage', $tenantId) && !$user->hasPermission('roles.edit', $tenantId)) {
+            abort(403, 'Access denied: Your assigned company role does not grant permission to modify role status.');
+        }
+
+        if ($role->tenant_id != $tenantId) {
+            abort(403, 'Cross-tenant violation.');
+        }
+
+        if ($role->is_system && ($role->name === 'Salon Owner' || $role->name === 'super_admin')) {
+            return back()->with('error', 'Protected ownership role cannot be deactivated.');
+        }
+
+        $newStatus = $role->status === 'active' ? 'inactive' : 'active';
+        $role->update(['status' => $newStatus]);
+
+        AuditService::log(
+            action: $newStatus === 'active' ? 'role_activated' : 'role_deactivated',
+            entityType: 'Role',
+            entityId: $role->id,
+            oldValues: ['status' => $role->status],
+            newValues: ['status' => $newStatus],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Role '{$role->display_name}' is now {$newStatus}.");
+    }
+
+    /**
+     * Delete eligible custom role
+     */
+    public function destroyRole(Request $request, Role $role)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $user = auth()->user();
+
+        if (!$user->isSuperAdmin() && !$user->isCompanyAdmin($tenantId) && !$user->hasPermission('admin_roles.delete', $tenantId) && !$user->hasPermission('roles.delete', $tenantId)) {
+            abort(403, 'Access denied: Your assigned company role does not grant permission to delete roles.');
+        }
+
+        if ($role->tenant_id != $tenantId) {
+            abort(403, 'Cross-tenant violation: Cannot delete roles from another company.');
+        }
+
+        if ($role->is_system) {
+            return back()->with('error', 'Protected system role templates cannot be deleted.');
+        }
+
+        if ($role->name === 'Salon Owner' || $role->name === 'super_admin' || $role->name === 'Platform Super Admin') {
+            return back()->with('error', 'Critical platform/ownership roles cannot be deleted.');
+        }
+
+        $affectedUsersCount = $role->users()->wherePivot('tenant_id', $tenantId)->count();
+        if ($affectedUsersCount > 0) {
+            return back()->with('error', "Cannot delete role '{$role->display_name}': It currently has {$affectedUsersCount} active assigned user(s). Please reassign or deactivate those users under Administration → Users before deleting this role.");
+        }
+
+        $roleName = $role->display_name;
+        $role->permissions()->detach();
+        $role->delete();
+
+        AuditService::log(
+            action: 'role_deleted',
+            entityType: 'Role',
+            entityId: $role->id,
+            oldValues: ['name' => $roleName],
+            newValues: null,
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return redirect()->route('admin.roles')
+            ->with('success', "Custom role '{$roleName}' deleted successfully.");
     }
 
     public function activityLog(Request $request)

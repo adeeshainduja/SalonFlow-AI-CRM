@@ -44,7 +44,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/change-password', [AuthController::class, 'changePassword'])->name('change-password');
 
     // POS Terminal & Dynamic Checkout Workflow
-    Route::prefix('pos')->name('pos.')->group(function () {
+    Route::prefix('pos')->name('pos.')->middleware(['permission:pos.view|pos.create'])->group(function () {
         Route::get('/', [PosController::class, 'index'])->name('index');
         Route::get('/customers/search', [PosController::class, 'searchCustomers'])->name('customers.search');
         Route::post('/customers/register', [PosController::class, 'registerCustomer'])->name('customers.register');
@@ -58,103 +58,104 @@ Route::middleware(['auth'])->group(function () {
 
 // Operations Module & Company Admin Catalog Management
 Route::prefix('operations')->name('operations.')->group(function () {
-    Route::get('/calendar', [OperationsController::class, 'calendar'])->name('calendar');
-    Route::get('/appointments', [OperationsController::class, 'appointments'])->name('appointments');
-    Route::get('/customers', [OperationsController::class, 'customers'])->name('customers');
-    Route::post('/customers', [OperationsController::class, 'storeCustomer'])->name('customers.store');
+    Route::get('/calendar', [OperationsController::class, 'calendar'])->name('calendar')->middleware('permission:calendar.view');
+    Route::get('/appointments', [OperationsController::class, 'appointments'])->name('appointments')->middleware('permission:appointments.view');
+    Route::get('/customers', [OperationsController::class, 'customers'])->name('customers')->middleware('permission:customers.view');
+    Route::post('/customers', [OperationsController::class, 'storeCustomer'])->name('customers.store')->middleware('permission:customers.create');
     
     // Services & Methods
-    Route::get('/services', [OperationsController::class, 'services'])->name('services');
-    Route::post('/services', [OperationsController::class, 'storeService'])->name('services.store');
-    Route::post('/services/categories', [OperationsController::class, 'storeServiceCategory'])->name('services.categories.store');
-    Route::get('/services/{service}/manage', [OperationsController::class, 'serviceManage'])->name('services.manage');
-    Route::post('/services/{service}/methods', [OperationsController::class, 'storeServiceMethod'])->name('services.methods.store');
-    Route::delete('/services/methods/{method}', [OperationsController::class, 'deleteServiceMethod'])->name('services.methods.delete');
-    Route::post('/services/{service}/option-groups', [OperationsController::class, 'storeServiceOptionGroup'])->name('services.option-groups.store');
-    Route::post('/services/option-groups/{group}/values', [OperationsController::class, 'storeServiceOptionValue'])->name('services.option-values.store');
-    Route::delete('/services/option-values/{value}', [OperationsController::class, 'deleteServiceOptionValue'])->name('services.option-values.delete');
+    Route::get('/services', [OperationsController::class, 'services'])->name('services')->middleware('permission:services.view');
+    Route::post('/services', [OperationsController::class, 'storeService'])->name('services.store')->middleware('permission:services.create');
+    Route::post('/services/categories', [OperationsController::class, 'storeServiceCategory'])->name('services.categories.store')->middleware('permission:services.create');
+    Route::get('/services/{service}/manage', [OperationsController::class, 'serviceManage'])->name('services.manage')->middleware('permission:services.edit');
+    Route::post('/services/{service}/methods', [OperationsController::class, 'storeServiceMethod'])->name('services.methods.store')->middleware('permission:services.edit');
+    Route::delete('/services/methods/{method}', [OperationsController::class, 'deleteServiceMethod'])->name('services.methods.delete')->middleware('permission:services.delete');
+    Route::post('/services/{service}/option-groups', [OperationsController::class, 'storeServiceOptionGroup'])->name('services.option-groups.store')->middleware('permission:services.edit');
+    Route::post('/services/option-groups/{group}/values', [OperationsController::class, 'storeServiceOptionValue'])->name('services.option-values.store')->middleware('permission:services.edit');
+    Route::delete('/services/option-values/{value}', [OperationsController::class, 'deleteServiceOptionValue'])->name('services.option-values.delete')->middleware('permission:services.delete');
 
     // Stylist Levels & Pricing
-    Route::get('/stylist-levels', [OperationsController::class, 'stylistLevels'])->name('stylist-levels');
-    Route::post('/stylist-levels', [OperationsController::class, 'storeStylistLevel'])->name('stylist-levels.store');
+    Route::get('/stylist-levels', [OperationsController::class, 'stylistLevels'])->name('stylist-levels')->middleware('permission:stylist_levels.view');
+    Route::post('/stylist-levels', [OperationsController::class, 'storeStylistLevel'])->name('stylist-levels.store')->middleware('permission:stylist_levels.create');
 
     // Packages (Bundles & Prepaid)
-    Route::get('/packages', [OperationsController::class, 'packages'])->name('packages');
-    Route::post('/packages', [OperationsController::class, 'storePackage'])->name('packages.store');
+    Route::get('/packages', [OperationsController::class, 'packages'])->name('packages')->middleware('permission:packages.view');
+    Route::post('/packages', [OperationsController::class, 'storePackage'])->name('packages.store')->middleware('permission:packages.create');
 
-    Route::get('/staff', [OperationsController::class, 'staff'])->name('staff');
-    Route::post('/staff', [OperationsController::class, 'storeStaff'])->name('staff.store');
-    Route::get('/staff/{staff}', [OperationsController::class, 'showStaff'])->name('staff.show');
-    Route::get('/staff/{staff}/edit', [OperationsController::class, 'editStaff'])->name('staff.edit');
-    Route::put('/staff/{staff}', [OperationsController::class, 'updateStaff'])->name('staff.update');
-    Route::patch('/staff/{staff}/toggle-status', [OperationsController::class, 'toggleStaffStatus'])->name('staff.toggle-status');
+    Route::get('/staff', [OperationsController::class, 'staff'])->name('staff')->middleware('permission:staff.view');
+    Route::post('/staff', [OperationsController::class, 'storeStaff'])->name('staff.store')->middleware('permission:staff.create');
+    Route::get('/staff/{staff}', [OperationsController::class, 'showStaff'])->name('staff.show')->middleware('permission:staff.view');
+    Route::get('/staff/{staff}/edit', [OperationsController::class, 'editStaff'])->name('staff.edit')->middleware('permission:staff.edit');
+    Route::put('/staff/{staff}', [OperationsController::class, 'updateStaff'])->name('staff.update')->middleware('permission:staff.edit');
+    Route::patch('/staff/{staff}/toggle-status', [OperationsController::class, 'toggleStaffStatus'])->name('staff.toggle-status')->middleware('permission:staff.edit');
+    
     // Branches
-    Route::get('/branches', [OperationsController::class, 'branches'])->name('branches');
-    Route::post('/branches', [OperationsController::class, 'storeBranch'])->name('branches.store');
-    Route::put('/branches/{branch}', [OperationsController::class, 'updateBranch'])->name('branches.update');
-    Route::patch('/branches/{branch}/toggle-status', [OperationsController::class, 'toggleBranchStatus'])->name('branches.toggle-status');
+    Route::get('/branches', [OperationsController::class, 'branches'])->name('branches')->middleware('permission:branches.view');
+    Route::post('/branches', [OperationsController::class, 'storeBranch'])->name('branches.store')->middleware('permission:branches.create');
+    Route::put('/branches/{branch}', [OperationsController::class, 'updateBranch'])->name('branches.update')->middleware('permission:branches.edit');
+    Route::patch('/branches/{branch}/toggle-status', [OperationsController::class, 'toggleBranchStatus'])->name('branches.toggle-status')->middleware('permission:branches.edit');
 
     // Customers
-    Route::put('/customers/{customer}', [OperationsController::class, 'updateCustomer'])->name('customers.update');
+    Route::put('/customers/{customer}', [OperationsController::class, 'updateCustomer'])->name('customers.update')->middleware('permission:customers.edit');
 
     // Services
-    Route::put('/services/{service}', [OperationsController::class, 'updateService'])->name('services.update');
+    Route::put('/services/{service}', [OperationsController::class, 'updateService'])->name('services.update')->middleware('permission:services.edit');
 
     // Appointments
-    Route::post('/appointments', [OperationsController::class, 'storeAppointment'])->name('appointments.store');
-    Route::put('/appointments/{appointment}', [OperationsController::class, 'updateAppointment'])->name('appointments.update');
-    Route::post('/appointments/{appointment}/status', [OperationsController::class, 'updateAppointmentStatus'])->name('appointments.status');
-    Route::get('/rooms-resources', [OperationsController::class, 'roomsResources'])->name('rooms-resources');
-    Route::post('/rooms', [OperationsController::class, 'storeRoom'])->name('rooms.store');
-    Route::post('/resources', [OperationsController::class, 'storeResource'])->name('resources.store');
-    Route::get('/waitlist', [OperationsController::class, 'waitlist'])->name('waitlist');
-    Route::post('/waitlist', [OperationsController::class, 'storeWaitlist'])->name('waitlist.store');
-    Route::post('/waitlist/{waitlist}/status', [OperationsController::class, 'updateWaitlistStatus'])->name('waitlist.status');
+    Route::post('/appointments', [OperationsController::class, 'storeAppointment'])->name('appointments.store')->middleware('permission:appointments.create');
+    Route::put('/appointments/{appointment}', [OperationsController::class, 'updateAppointment'])->name('appointments.update')->middleware('permission:appointments.edit');
+    Route::post('/appointments/{appointment}/status', [OperationsController::class, 'updateAppointmentStatus'])->name('appointments.status')->middleware('permission:appointments.edit');
+    Route::get('/rooms-resources', [OperationsController::class, 'roomsResources'])->name('rooms-resources')->middleware('permission:rooms_resources.view');
+    Route::post('/rooms', [OperationsController::class, 'storeRoom'])->name('rooms.store')->middleware('permission:rooms_resources.create');
+    Route::post('/resources', [OperationsController::class, 'storeResource'])->name('resources.store')->middleware('permission:rooms_resources.create');
+    Route::get('/waitlist', [OperationsController::class, 'waitlist'])->name('waitlist')->middleware('permission:waitlist.view');
+    Route::post('/waitlist', [OperationsController::class, 'storeWaitlist'])->name('waitlist.store')->middleware('permission:waitlist.create');
+    Route::post('/waitlist/{waitlist}/status', [OperationsController::class, 'updateWaitlistStatus'])->name('waitlist.status')->middleware('permission:waitlist.edit');
 });
 
 // Finance Module
 Route::prefix('finance')->name('finance.')->group(function () {
-    Route::get('/overview', [FinanceController::class, 'overview'])->name('overview');
-    Route::get('/sales', [FinanceController::class, 'sales'])->name('sales');
-    Route::get('/payroll', [FinanceController::class, 'payroll'])->name('payroll');
-    Route::post('/payroll/run', [FinanceController::class, 'runPayroll'])->name('payroll.run');
-    Route::post('/payroll/approve', [FinanceController::class, 'approvePayroll'])->name('payroll.approve');
-    Route::get('/expenses', [FinanceController::class, 'expenses'])->name('expenses');
-    Route::post('/expenses', [FinanceController::class, 'storeExpense'])->name('expenses.store');
-    Route::post('/expenses/{expense}/status', [FinanceController::class, 'updateExpenseStatus'])->name('expenses.status');
-    Route::get('/commissions', [FinanceController::class, 'commissions'])->name('commissions');
-    Route::post('/commissions/rules', [FinanceController::class, 'storeCommissionRule'])->name('commissions.rules.store');
-    Route::post('/commissions/{commission}/status', [FinanceController::class, 'updateCommissionStatus'])->name('commissions.status');
-    Route::post('/commissions/payout', [FinanceController::class, 'payoutCommissions'])->name('commissions.payout');
-    Route::get('/refunds', [FinanceController::class, 'refunds'])->name('refunds');
-    Route::post('/refunds', [FinanceController::class, 'storeRefund'])->name('refunds.store');
-    Route::get('/settings', [AdminController::class, 'financeSettings'])->name('settings');
-    Route::post('/settings', [AdminController::class, 'updateFinanceSettings'])->name('settings.update');
-    Route::get('/rules-settings', [AdminController::class, 'financeSettings'])->name('rules-settings');
+    Route::get('/overview', [FinanceController::class, 'overview'])->name('overview')->middleware('permission:finance_overview.view');
+    Route::get('/sales', [FinanceController::class, 'sales'])->name('sales')->middleware('permission:finance_sales.view');
+    Route::get('/payroll', [FinanceController::class, 'payroll'])->name('payroll')->middleware('permission:finance_payroll.view');
+    Route::post('/payroll/run', [FinanceController::class, 'runPayroll'])->name('payroll.run')->middleware('permission:finance_payroll.approve|finance_payroll.create');
+    Route::post('/payroll/approve', [FinanceController::class, 'approvePayroll'])->name('payroll.approve')->middleware('permission:finance_payroll.approve');
+    Route::get('/expenses', [FinanceController::class, 'expenses'])->name('expenses')->middleware('permission:finance_expenses.view');
+    Route::post('/expenses', [FinanceController::class, 'storeExpense'])->name('expenses.store')->middleware('permission:finance_expenses.create');
+    Route::post('/expenses/{expense}/status', [FinanceController::class, 'updateExpenseStatus'])->name('expenses.status')->middleware('permission:finance_expenses.approve|finance_expenses.edit');
+    Route::get('/commissions', [FinanceController::class, 'commissions'])->name('commissions')->middleware('permission:finance_commissions.view');
+    Route::post('/commissions/rules', [FinanceController::class, 'storeCommissionRule'])->name('commissions.rules.store')->middleware('permission:finance_commissions.edit');
+    Route::post('/commissions/{commission}/status', [FinanceController::class, 'updateCommissionStatus'])->name('commissions.status')->middleware('permission:finance_commissions.approve');
+    Route::post('/commissions/payout', [FinanceController::class, 'payoutCommissions'])->name('commissions.payout')->middleware('permission:finance_commissions.approve');
+    Route::get('/refunds', [FinanceController::class, 'refunds'])->name('refunds')->middleware('permission:finance_refunds.view');
+    Route::post('/refunds', [FinanceController::class, 'storeRefund'])->name('refunds.store')->middleware('permission:finance_refunds.create');
+    Route::get('/settings', [AdminController::class, 'financeSettings'])->name('settings')->middleware('permission:admin_finance_rules.view');
+    Route::post('/settings', [AdminController::class, 'updateFinanceSettings'])->name('settings.update')->middleware('permission:admin_finance_rules.edit');
+    Route::get('/rules-settings', [AdminController::class, 'financeSettings'])->name('rules-settings')->middleware('permission:admin_finance_rules.view');
 });
 
 // Inventory Module
 Route::prefix('inventory')->name('inventory.')->group(function () {
-    Route::get('/products', [InventoryController::class, 'products'])->name('products');
-    Route::post('/products', [InventoryController::class, 'storeProduct'])->name('products.store');
-    Route::post('/products/{product}/update', [InventoryController::class, 'updateProduct'])->name('products.update');
-    Route::delete('/products/{product}/image', [InventoryController::class, 'deleteProductImage'])->name('products.image.delete');
-    Route::get('/stock', [InventoryController::class, 'stock'])->name('stock');
-    Route::post('/stock/adjust', [InventoryController::class, 'adjustStock'])->name('stock.adjust');
-    Route::get('/suppliers', [InventoryController::class, 'suppliers'])->name('suppliers');
-    Route::post('/suppliers', [InventoryController::class, 'storeSupplier'])->name('suppliers.store');
-    Route::get('/purchase-orders', [InventoryController::class, 'purchaseOrders'])->name('purchase-orders');
-    Route::get('/purchase-orders/{order}', [InventoryController::class, 'showPurchaseOrder'])->name('purchase-orders.show');
-    Route::post('/purchase-orders', [InventoryController::class, 'storePurchaseOrder'])->name('purchase-orders.store');
-    Route::post('/purchase-orders/{order}/update', [InventoryController::class, 'updatePurchaseOrder'])->name('purchase-orders.update');
-    Route::post('/purchase-orders/{order}/status', [InventoryController::class, 'updatePurchaseOrderStatus'])->name('purchase-orders.status');
-    Route::post('/purchase-orders/{order}/receive', [InventoryController::class, 'receivePurchaseOrder'])->name('purchase-orders.receive');
-    Route::get('/stock-transfers', [InventoryController::class, 'stockTransfers'])->name('stock-transfers');
-    Route::post('/stock-transfers', [InventoryController::class, 'storeStockTransfer'])->name('stock-transfers.store');
+    Route::get('/products', [InventoryController::class, 'products'])->name('products')->middleware('permission:inventory_products.view');
+    Route::post('/products', [InventoryController::class, 'storeProduct'])->name('products.store')->middleware('permission:inventory_products.create');
+    Route::post('/products/{product}/update', [InventoryController::class, 'updateProduct'])->name('products.update')->middleware('permission:inventory_products.edit');
+    Route::delete('/products/{product}/image', [InventoryController::class, 'deleteProductImage'])->name('products.image.delete')->middleware('permission:inventory_products.delete');
+    Route::get('/stock', [InventoryController::class, 'stock'])->name('stock')->middleware('permission:inventory_stock.view');
+    Route::post('/stock/adjust', [InventoryController::class, 'adjustStock'])->name('stock.adjust')->middleware('permission:inventory_stock.edit');
+    Route::get('/suppliers', [InventoryController::class, 'suppliers'])->name('suppliers')->middleware('permission:inventory_suppliers.view');
+    Route::post('/suppliers', [InventoryController::class, 'storeSupplier'])->name('suppliers.store')->middleware('permission:inventory_suppliers.create');
+    Route::get('/purchase-orders', [InventoryController::class, 'purchaseOrders'])->name('purchase-orders')->middleware('permission:inventory_purchase_orders.view');
+    Route::get('/purchase-orders/{order}', [InventoryController::class, 'showPurchaseOrder'])->name('purchase-orders.show')->middleware('permission:inventory_purchase_orders.view');
+    Route::post('/purchase-orders', [InventoryController::class, 'storePurchaseOrder'])->name('purchase-orders.store')->middleware('permission:inventory_purchase_orders.create');
+    Route::post('/purchase-orders/{order}/update', [InventoryController::class, 'updatePurchaseOrder'])->name('purchase-orders.update')->middleware('permission:inventory_purchase_orders.edit');
+    Route::post('/purchase-orders/{order}/status', [InventoryController::class, 'updatePurchaseOrderStatus'])->name('purchase-orders.status')->middleware('permission:inventory_purchase_orders.approve');
+    Route::post('/purchase-orders/{order}/receive', [InventoryController::class, 'receivePurchaseOrder'])->name('purchase-orders.receive')->middleware('permission:inventory_purchase_orders.approve');
+    Route::get('/stock-transfers', [InventoryController::class, 'stockTransfers'])->name('stock-transfers')->middleware('permission:inventory_transfers.view');
+    Route::post('/stock-transfers', [InventoryController::class, 'storeStockTransfer'])->name('stock-transfers.store')->middleware('permission:inventory_transfers.create');
 });
 
 // AI Automation Module
-Route::prefix('ai')->name('ai.')->group(function () {
+Route::prefix('ai')->name('ai.')->middleware(['permission:ai_command_center.view'])->group(function () {
     Route::get('/command-center', [AiAutomationController::class, 'commandCenter'])->name('command-center');
     Route::get('/receptionist', [AiAutomationController::class, 'receptionist'])->name('receptionist');
     Route::get('/call-agent', [AiAutomationController::class, 'callAgent'])->name('call-agent');
@@ -167,7 +168,7 @@ Route::prefix('ai')->name('ai.')->group(function () {
 });
 
 // Marketing Module
-Route::prefix('marketing')->name('marketing.')->group(function () {
+Route::prefix('marketing')->name('marketing.')->middleware(['permission:marketing_offers.view|marketing_campaigns.view'])->group(function () {
     Route::get('/offers', [MarketingController::class, 'offers'])->name('offers');
     Route::post('/offers', [MarketingController::class, 'storeOffer'])->name('offers.store');
     Route::get('/loyalty', [MarketingController::class, 'loyalty'])->name('loyalty');
@@ -179,7 +180,7 @@ Route::prefix('marketing')->name('marketing.')->group(function () {
 });
 
 // Reports Module
-Route::prefix('reports')->name('reports.')->group(function () {
+Route::prefix('reports')->name('reports.')->middleware(['permission:reports_business.view'])->group(function () {
     Route::get('/business', [ReportsController::class, 'business'])->name('business');
     Route::get('/ai', [ReportsController::class, 'ai'])->name('ai');
     Route::get('/export', [ReportsController::class, 'export'])->name('export');
@@ -187,20 +188,26 @@ Route::prefix('reports')->name('reports.')->group(function () {
 
 // Administration Module (Company Admin & Users)
 Route::prefix('admin')->name('admin.')->group(function () {
-    Route::get('/users', [AdminController::class, 'users'])->name('users');
-    Route::post('/users', [AdminController::class, 'storeUser'])->name('users.store');
-    Route::put('/users/{user}', [AdminController::class, 'updateUser'])->name('users.update');
-    Route::patch('/users/{user}/toggle-status', [AdminController::class, 'toggleUserStatus'])->name('users.toggle-status');
-    Route::post('/users/{user}/reset-password', [AdminController::class, 'resetUserPassword'])->name('users.reset-password');
-    Route::get('/roles', [AdminController::class, 'roles'])->name('roles');
-    Route::post('/roles', [AdminController::class, 'storeRole'])->name('roles.store');
-    Route::get('/activity-log', [AdminController::class, 'activityLog'])->name('activity-log');
-    Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
-    Route::post('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
-    Route::get('/settings/finance', [AdminController::class, 'financeSettings'])->name('finance-settings');
-    Route::post('/settings/finance', [AdminController::class, 'updateFinanceSettings'])->name('finance-settings.update');
-    Route::get('/settings/website', [AdminController::class, 'websiteSettings'])->name('website-settings');
-    Route::post('/settings/website', [AdminController::class, 'updateWebsiteSettings'])->name('website-settings.update');
+    Route::get('/users', [AdminController::class, 'users'])->name('users')->middleware('permission:admin_users.view');
+    Route::post('/users', [AdminController::class, 'storeUser'])->name('users.store')->middleware('permission:admin_users.create');
+    Route::put('/users/{user}', [AdminController::class, 'updateUser'])->name('users.update')->middleware('permission:admin_users.edit');
+    Route::delete('/users/{user}', [AdminController::class, 'destroyUser'])->name('users.destroy')->middleware('permission:admin_users.delete');
+    Route::patch('/users/{user}/toggle-status', [AdminController::class, 'toggleUserStatus'])->name('users.toggle-status')->middleware('permission:admin_users.edit');
+    Route::post('/users/{user}/reset-password', [AdminController::class, 'resetUserPassword'])->name('users.reset-password')->middleware('permission:admin_users.edit');
+    Route::get('/roles', [AdminController::class, 'roles'])->name('roles')->middleware('permission:admin_roles.view');
+    Route::post('/roles', [AdminController::class, 'storeRole'])->name('roles.store')->middleware('permission:admin_roles.create');
+    Route::put('/roles/{role}', [AdminController::class, 'updateRole'])->name('roles.update')->middleware('permission:admin_roles.edit');
+    Route::post('/roles/{role}/permissions', [AdminController::class, 'updateRolePermissions'])->name('roles.permissions.update')->middleware('permission:admin_roles.edit');
+    Route::post('/roles/{role}/duplicate', [AdminController::class, 'duplicateRole'])->name('roles.duplicate')->middleware('permission:admin_roles.create');
+    Route::patch('/roles/{role}/toggle-status', [AdminController::class, 'toggleRoleStatus'])->name('roles.toggle-status')->middleware('permission:admin_roles.edit');
+    Route::delete('/roles/{role}', [AdminController::class, 'destroyRole'])->name('roles.destroy')->middleware('permission:admin_roles.delete');
+    Route::get('/activity-log', [AdminController::class, 'activityLog'])->name('activity-log')->middleware('permission:admin_activity_log.view');
+    Route::get('/settings', [AdminController::class, 'settings'])->name('settings')->middleware('permission:admin_settings.view');
+    Route::post('/settings', [AdminController::class, 'updateSettings'])->name('settings.update')->middleware('permission:admin_settings.edit');
+    Route::get('/settings/finance', [AdminController::class, 'financeSettings'])->name('finance-settings')->middleware('permission:admin_finance_rules.view');
+    Route::post('/settings/finance', [AdminController::class, 'updateFinanceSettings'])->name('finance-settings.update')->middleware('permission:admin_finance_rules.edit');
+    Route::get('/settings/website', [AdminController::class, 'websiteSettings'])->name('website-settings')->middleware('permission:admin_website_settings.view');
+    Route::post('/settings/website', [AdminController::class, 'updateWebsiteSettings'])->name('website-settings.update')->middleware('permission:admin_website_settings.edit');
 });
 });
 

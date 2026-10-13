@@ -29,12 +29,29 @@ class CheckPermissionMiddleware
         }
 
         $tenantId = TenantContext::getTenantId();
+        if (!$tenantId) {
+            abort(403, 'Access denied: No active company context.');
+        }
 
-        if (!$tenantId || !$user->hasPermission($permission, $tenantId)) {
+        // Salon Owner / Company Admin has full company permissions
+        if ($user->isCompanyAdmin($tenantId)) {
+            return $next($request);
+        }
+
+        $permissionList = explode('|', $permission);
+        $hasPermission = false;
+        foreach ($permissionList as $perm) {
+            if ($user->hasPermission(trim($perm), $tenantId)) {
+                $hasPermission = true;
+                break;
+            }
+        }
+
+        if (!$hasPermission) {
             if ($request->expectsJson()) {
                 return response()->json(['message' => "Permission denied: Requires {$permission}."], 403);
             }
-            abort(403, "Access denied: Your role does not grant permission to '{$permission}' in this company.");
+            abort(403, "Access denied: Your role does not grant permission to access this module ({$permission}) in this company.");
         }
 
         return $next($request);
