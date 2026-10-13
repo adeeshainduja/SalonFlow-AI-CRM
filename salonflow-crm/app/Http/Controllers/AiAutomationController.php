@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AiConversation;
+use App\Models\Branch;
 use App\Models\IntegrationSetting;
 use App\Models\Tenant;
 use App\Services\AuditService;
@@ -49,12 +50,15 @@ class AiAutomationController extends Controller
             'email' => $tenant->email,
             'address' => $tenant->address ?? '',
             'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-            'branches_count' => $tenant->branches()->count(),
+            'branches_count' => 0,
             'status' => $tenant->status,
             'created_at' => $tenant->created_at->format('Y-m-d'),
         ];
 
-        $branches = $tenant->branches()->get()->map(function ($b) {
+        $branchModels = $tenant->branches()->withCount('staff')->get();
+        $currentTenant['branches_count'] = $branchModels->count();
+
+        $branches = $branchModels->map(function (Branch $b): array {
             return [
                 'id' => $b->id,
                 'tenant_id' => $b->tenant_id,
@@ -64,7 +68,7 @@ class AiAutomationController extends Controller
                 'phone' => $b->phone ?? '',
                 'email' => $b->email ?? '',
                 'is_main' => (bool) $b->is_main_branch,
-                'staff_count' => $b->staff()->count(),
+                'staff_count' => (int) ($b->staff_count ?? 0),
                 'chairs' => 8,
                 'status' => $b->status,
                 'hours' => '08:30 AM - 08:30 PM',
@@ -108,6 +112,7 @@ class AiAutomationController extends Controller
             'resolution_rate' => $callsToday > 0 ? 94 : 0,
             'bookings_created' => 0,
             'missed_calls_recovered' => 0,
+            'estimated_savings' => '$' . number_format($callsToday * 12.50, 2),
             'insights' => [
                 $helaConnected ? 'Voice AI integration active.' : 'AI Telephony is currently Not Connected. Configure SIP/Twilio credentials in settings.',
             ],

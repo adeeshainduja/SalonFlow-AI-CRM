@@ -70,7 +70,7 @@
         </div>
         <div class="salon-card p-4">
             <span class="text-xs font-semibold text-gray-500">Estimated Labor Saved</span>
-            <div class="text-2xl font-bold text-navy font-mono mt-1">{{ $aiData['estimated_savings'] }}</div>
+            <div class="text-2xl font-bold text-navy font-mono mt-1">{{ $aiData['estimated_savings'] ?? '$0.00' }}</div>
             <span class="text-[11px] text-gray-400 mt-1 inline-block">5.4 hours front-desk call time</span>
         </div>
     </div>
