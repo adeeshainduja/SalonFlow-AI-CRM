@@ -79,51 +79,10 @@
             </div>
 
             <!-- Suggested / Quick Results List -->
-            <div id="global-search-results" class="divide-y divide-gray-100 max-h-72 overflow-y-auto text-xs">
-                <!-- Sample result items -->
-                <div class="py-2.5 px-3 hover:bg-gray-50 rounded-lg flex items-center justify-between cursor-pointer" onclick="window.location.href='{{ route('operations.customers') }}'">
-                    <div class="flex items-center gap-3">
-                        <span class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-[11px]">SJ</span>
-                        <div>
-                            <p class="font-semibold text-gray-900">Sarah Jenkins <span class="text-[10px] bg-indigo-50 text-indigo-700 px-1 py-0.2 rounded border border-indigo-200 ml-1">VIP Diamond</span></p>
-                            <p class="text-gray-500 text-[11px]">+1 (555) 892-1201 • 18 visits</p>
-                        </div>
-                    </div>
-                    <span class="text-[10px] text-gray-400">Customer</span>
-                </div>
-
-                <div class="py-2.5 px-3 hover:bg-gray-50 rounded-lg flex items-center justify-between cursor-pointer" onclick="window.location.href='{{ route('operations.appointments') }}'">
-                    <div class="flex items-center gap-3">
-                        <span class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[11px]">APT</span>
-                        <div>
-                            <p class="font-semibold text-gray-900">APT-2026-101 • Signature Balayage</p>
-                            <p class="text-gray-500 text-[11px]">Marcus Vance • Today 10:00 AM • In Progress</p>
-                        </div>
-                    </div>
-                    <span class="text-[10px] text-gray-400">Appointment</span>
-                </div>
-
-                <div class="py-2.5 px-3 hover:bg-gray-50 rounded-lg flex items-center justify-between cursor-pointer" onclick="window.location.href='{{ route('operations.services') }}'">
-                    <div class="flex items-center gap-3">
-                        <span class="w-7 h-7 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-[11px]">SVC</span>
-                        <div>
-                            <p class="font-semibold text-gray-900">Hydra-Radiance Oxygen Facial</p>
-                            <p class="text-gray-500 text-[11px]">75 mins • $165.00 • Chloe Bennett</p>
-                        </div>
-                    </div>
-                    <span class="text-[10px] text-gray-400">Service</span>
-                </div>
-
-                <div class="py-2.5 px-3 hover:bg-gray-50 rounded-lg flex items-center justify-between cursor-pointer" onclick="window.location.href='{{ route('inventory.products') }}'">
-                    <div class="flex items-center gap-3">
-                        <span class="w-7 h-7 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-[11px]">PRD</span>
-                        <div>
-                            <p class="font-semibold text-gray-900">Moroccan Argan Elixir Serum 100ml</p>
-                            <p class="text-gray-500 text-[11px]">SKU-HA-101 • $48.00 • 24 in stock</p>
-                        </div>
-                    </div>
-                    <span class="text-[10px] text-gray-400">Product</span>
-                </div>
+            <div id="global-search-results" class="divide-y divide-gray-100 max-h-72 overflow-y-auto text-xs py-8 text-center text-gray-400">
+                <x-icon name="search" class="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                <p class="font-medium text-gray-600">Search Salon Records</p>
+                <p class="text-[11px] text-gray-400 mt-1">Start typing above to search authorized customers, appointments, services, and inventory.</p>
             </div>
         </div>
         <x-slot name="footer">
@@ -337,7 +296,10 @@
     <!-- QUICK MODAL: DAILY CLOSING SHEET -->
     <!-- ========================================== -->
     <x-modal id="quick-modal-closing" title="Daily Register Closing Sheet" maxWidth="max-w-md" subtitle="Reconcile daily cash register drawer and card batches">
-        <div class="space-y-3 text-xs">
+        <form method="POST" action="{{ route('pos.register.close') }}" class="space-y-3 text-xs">
+            @csrf
+            <input type="hidden" name="opening_balance" value="250.00">
+            <input type="hidden" name="expected_balance" value="1370.00">
             <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-2">
                 <div class="flex justify-between font-medium"><span>Register Opening Float:</span> <span>$250.00</span></div>
                 <div class="flex justify-between font-medium"><span>Total Cash Collected Today:</span> <span class="text-emerald-700 font-bold">$1,120.00</span></div>
@@ -348,19 +310,19 @@
             </div>
             <div>
                 <label class="block font-semibold text-gray-700 mb-1">Actual Physical Cash Counted ($)</label>
-                <input type="number" step="0.01" value="1370.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy font-mono font-bold">
+                <input type="number" step="0.01" name="actual_balance" value="1370.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy font-mono font-bold" required>
             </div>
             <div>
                 <label class="block font-semibold text-gray-700 mb-1">Closing Notes / Discrepancies</label>
-                <textarea rows="2" placeholder="e.g. Perfect match, all receipts verified" class="w-full text-xs border border-gray-300 rounded-lg p-2"></textarea>
+                <textarea name="notes" rows="2" placeholder="e.g. Perfect match, all receipts verified" class="w-full text-xs border border-gray-300 rounded-lg p-2"></textarea>
             </div>
-        </div>
-        <x-slot name="footer">
-            <button type="button" onclick="window.closeModal('quick-modal-closing')" class="btn-secondary text-xs">Cancel</button>
-            <button type="button" onclick="window.closeModal('quick-modal-closing'); window.showToast('Daily closing sheet finalized & exported!', 'success');" class="btn-primary text-xs">
-                Close Register & Finalize
-            </button>
-        </x-slot>
+            <div class="pt-2 flex justify-end gap-2">
+                <button type="button" onclick="window.closeModal('quick-modal-closing')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs">
+                    Close Register & Finalize
+                </button>
+            </div>
+        </form>
     </x-modal>
 
     <!-- ========================================== -->

@@ -35,17 +35,6 @@
     $activeBranch = $currentBranch ?? ($branches[0] ?? ['id' => null, 'name' => 'No Branch Assigned']);
 @endphp
 
-@if(session('impersonated_tenant_id'))
-    <div class="bg-amber-500 text-slate-950 font-semibold px-4 py-1.5 text-xs flex items-center justify-between shadow-xs sticky top-0 z-40 border-b border-amber-600">
-        <div class="flex items-center gap-2">
-            <span>⚡ <strong>SUPER ADMIN CONTEXT:</strong> Currently managing workspace <span class="underline">{{ $tenant['name'] }}</span></span>
-        </div>
-        <a href="{{ route('super-admin.stop-impersonating') }}" class="font-bold text-xs bg-[#161E54] hover:bg-[#0F153B] text-white px-3 py-1 rounded transition-colors shadow-2xs">
-            Exit Company Context ✕
-        </a>
-    </div>
-@endif
-
 <header class="bg-white border-b border-[#E5E7EB] sticky top-0 z-30">
     <!-- Primary Topbar Row -->
     <div class="h-16 px-4 lg:px-6 flex items-center justify-between gap-2 lg:gap-4">
@@ -201,6 +190,16 @@
                             {{ $user?->isSuperAdmin() ? 'Platform Super Admin' : ($user ? 'Company Administrator' : 'Guest') }}
                         </span>
                     </div>
+                    @if($user && $user->isSuperAdmin() && session('impersonated_tenant_id'))
+                        <div class="px-3 py-2 bg-amber-50/70 border-b border-gray-100 flex flex-col gap-0.5">
+                            <span class="text-[10px] text-amber-800 font-semibold uppercase tracking-wider">Active Workspace</span>
+                            <span class="font-bold text-[#111111] truncate" title="{{ $tenant['name'] }}">🏛️ {{ $tenant['name'] }}</span>
+                        </div>
+                        <a href="{{ route('super-admin.stop-impersonating.get') }}" class="flex items-center gap-2 px-3 py-2 text-rose-600 hover:bg-rose-50 font-semibold">
+                            <x-icon name="logout" class="w-4 h-4 text-rose-500" /> Exit Company Context
+                        </a>
+                        <div class="border-t border-gray-100 my-1"></div>
+                    @endif
                     <a href="{{ route('admin.settings') }}" class="flex items-center gap-2 px-3 py-2 text-[#4A4A4A] hover:text-[#111111] hover:bg-gray-50">
                         <x-icon name="settings" class="w-4 h-4 text-gray-400" /> Salon Settings
                     </a>

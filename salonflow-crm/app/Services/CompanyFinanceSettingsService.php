@@ -19,18 +19,10 @@ class CompanyFinanceSettingsService
     public function getDefaults(int $tenantId): array
     {
         $tenant = Tenant::find($tenantId);
-        $name = strtolower($tenant?->name ?? '');
-
-        // Tenant-specific initial default commission rate as requested in prompt:
-        // Salon Alpha: 25%, Salon Beta: 34%, Others: 20%
-        $defaultCommissionRate = 20.0;
-        if (str_contains($name, 'alpha') || $tenantId === 1) {
-            $defaultCommissionRate = 25.0;
-        } elseif (str_contains($name, 'beta') || $tenantId === 2) {
-            $defaultCommissionRate = 34.0;
-        }
 
         return [
+            // Configuration state indicator
+            'is_configured' => false,
             // General Settings
             'currency' => $tenant?->currency ?? 'USD',
             'financial_year_start' => 1, // January
@@ -49,7 +41,7 @@ class CompanyFinanceSettingsService
             // Commission Settings
             'commission_enabled' => true,
             'default_commission_method' => 'percentage', // percentage, fixed, tiered, salary_plus_commission
-            'default_commission_rate' => $defaultCommissionRate,
+            'default_commission_rate' => null,
             'commission_calculation_basis' => 'after_discount', // before_discount, after_discount, net_tax, profit_margin
             'commission_trigger' => 'payment_collected', // service_completed, sale_finalized, payment_collected
             'commission_approval_required' => true,
@@ -118,7 +110,17 @@ class CompanyFinanceSettingsService
             return $defaults;
         }
 
+        $decoded['is_configured'] = true;
         return array_merge($defaults, $decoded);
+    }
+
+    /**
+     * Get commission rate for a tenant
+     */
+    public function getCommissionRate(int $tenantId): float
+    {
+        $settings = $this->getSettings($tenantId);
+        return (float) ($settings['default_commission_rate'] ?? 30.00);
     }
 
     /**

@@ -31,42 +31,8 @@ class CommissionCalculationService
             }
         }
 
-        // Default initial rule seeds
-        return [
-            [
-                'id' => 1,
-                'name' => 'Hair Colouring & Balayage Specialist',
-                'rule_type' => 'service',
-                'target_id' => 'Hair Colouring',
-                'method' => 'percentage',
-                'rate' => 35.0,
-                'fixed_amount' => 0.0,
-                'min_threshold' => 0,
-                'notes' => 'Advanced balayage technical work incentive',
-            ],
-            [
-                'id' => 2,
-                'name' => 'Facials & Skin Treatment Premium',
-                'rule_type' => 'service',
-                'target_id' => 'Facials',
-                'method' => 'percentage',
-                'rate' => 30.0,
-                'fixed_amount' => 0.0,
-                'min_threshold' => 0,
-                'notes' => 'Clinical aesthetician incentive',
-            ],
-            [
-                'id' => 3,
-                'name' => 'Retail Merchandise Commission',
-                'rule_type' => 'service',
-                'target_id' => 'Retail',
-                'method' => 'percentage',
-                'rate' => 15.0,
-                'fixed_amount' => 0.0,
-                'min_threshold' => 0,
-                'notes' => 'Bonus incentive on retail counter sales',
-            ],
-        ];
+        // Return empty array if tenant has not configured custom commission rules
+        return [];
     }
 
     /**
