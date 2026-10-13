@@ -102,8 +102,13 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="text-center py-8 text-gray-400">
-                                No products found. Click "Add Product" to create your first merchandise SKU.
+                            <td colspan="11" class="text-center py-12">
+                                <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">📦</div>
+                                <p class="text-xs font-semibold text-gray-900 mb-1">No products available. Create your first product.</p>
+                                <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Add retail inventory items, hair care merchandise, and stock thresholds to sell products in POS.</p>
+                                <button type="button" onclick="window.openModal('new-product-modal')" class="btn-primary text-xs">
+                                    <span>➕</span> Add Product
+                                </button>
                             </td>
                         </tr>
                     @endforelse

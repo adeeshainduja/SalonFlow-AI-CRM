@@ -25,7 +25,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($transfers as $t)
+                    @forelse($transfers as $t)
                         <tr class="hover:bg-gray-50/75 transition-colors">
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-navy">
                                 {{ $t['transfer_no'] }}
@@ -49,12 +49,20 @@
                                 <x-status-badge :status="$t['status']" />
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right">
-                                <button type="button" onclick="window.showToast('Transfer manifest printed demo', 'info')" class="btn-secondary text-[11px] px-2 py-1">
+                                <button type="button" onclick="window.showToast('Transfer manifest printed.', 'info')" class="btn-secondary text-[11px] px-2 py-1">
                                     Manifest →
                                 </button>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="8" class="px-5 py-12 text-center text-gray-500">
+                                <x-icon name="truck" class="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                                <p class="font-medium text-gray-700">No stock transfers found</p>
+                                <p class="text-xs text-gray-400 mt-1">Inter-branch inventory movement orders will appear here.</p>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>

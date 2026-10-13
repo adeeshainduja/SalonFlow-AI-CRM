@@ -27,55 +27,59 @@ class InventoryController extends Controller
         $tenant = TenantContext::getTenant();
 
         if (!$tenant) {
-            $tenantId = $request->query('tenant_id', 1);
-            $tenant = Tenant::find($tenantId) ?? Tenant::first();
-            if ($tenant) {
-                TenantContext::setTenant($tenant);
+            $tenantId = session('active_tenant_id') ?? session('impersonated_tenant_id') ?? $request->query('tenant_id');
+            if ($tenantId) {
+                $tenant = Tenant::find($tenantId);
             }
         }
 
-        if ($tenant) {
-            $currentTenant = [
-                'id' => $tenant->id,
-                'slug' => $tenant->name,
-                'name' => $tenant->business_name,
-                'domain' => $tenant->name . '.salonflow.io',
-                'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : '$'),
-                'currency_code' => $tenant->currency,
-                'timezone' => $tenant->timezone,
-                'phone' => $tenant->phone ?? '+1 (555) 000-0000',
-                'email' => $tenant->email,
-                'address' => $tenant->address ?? '',
-                'logo' => $tenant->logo ?? '/images/logo-alpha.png',
-                'branches_count' => $tenant->branches()->count(),
-                'status' => $tenant->status,
-                'created_at' => $tenant->created_at->format('Y-m-d'),
+        if (!$tenant && auth()->check() && !auth()->user()->isSuperAdmin()) {
+            $tenant = auth()->user()->tenants()->wherePivot('status', 'active')->first();
+        }
+
+        if (!$tenant && auth()->check() && auth()->user()->isSuperAdmin()) {
+            $tenant = Tenant::first();
+        }
+
+        if (!$tenant) {
+            abort(403, 'No company context selected or available.');
+        }
+
+        TenantContext::setTenant($tenant);
+
+        $currentTenant = [
+            'id' => $tenant->id,
+            'slug' => $tenant->name,
+            'name' => $tenant->business_name,
+            'domain' => $tenant->name . '.salonflow.io',
+            'currency' => $tenant->currency === 'EUR' ? '€' : ($tenant->currency === 'GBP' ? '£' : ($tenant->currency === 'LKR' ? 'LKR ' : '$')),
+            'currency_code' => $tenant->currency ?: 'USD',
+            'timezone' => $tenant->timezone,
+            'phone' => $tenant->phone ?? '',
+            'email' => $tenant->email,
+            'address' => $tenant->address ?? '',
+            'logo' => $tenant->logo ?? '/images/logo-alpha.png',
+            'branches_count' => $tenant->branches()->count(),
+            'status' => $tenant->status,
+            'created_at' => $tenant->created_at->format('Y-m-d'),
+        ];
+
+        $branches = $tenant->branches()->get()->map(function ($b) {
+            return [
+                'id' => $b->id,
+                'tenant_id' => $b->tenant_id,
+                'name' => $b->name,
+                'code' => 'BR-' . $b->id,
+                'address' => $b->address ?? '',
+                'phone' => $b->phone ?? '',
+                'email' => $b->email ?? '',
+                'is_main' => (bool) $b->is_main_branch,
+                'staff_count' => $b->staff()->count(),
+                'chairs' => 8,
+                'status' => $b->status,
+                'hours' => '08:30 AM - 08:30 PM',
             ];
-
-            $branches = $tenant->branches()->get()->map(function ($b) {
-                return [
-                    'id' => $b->id,
-                    'tenant_id' => $b->tenant_id,
-                    'name' => $b->name,
-                    'code' => 'BR-' . $b->id,
-                    'address' => $b->address ?? '',
-                    'phone' => $b->phone ?? '',
-                    'email' => $b->email ?? '',
-                    'is_main' => (bool) $b->is_main_branch,
-                    'staff_count' => $b->staff()->count(),
-                    'chairs' => 8,
-                    'status' => $b->status,
-                    'hours' => '08:30 AM - 08:30 PM',
-                ];
-            })->toArray();
-
-            if (empty($branches)) {
-                $branches = DemoDataProvider::getBranches($tenant->id);
-            }
-        } else {
-            $currentTenant = DemoDataProvider::getCurrentTenant(1);
-            $branches = DemoDataProvider::getBranches(1);
-        }
+        })->toArray();
 
         $activeBranchId = session('active_branch_id');
         $currentBranch = null;
@@ -87,8 +91,8 @@ class InventoryController extends Controller
                 }
             }
         }
-        if (!$currentBranch) {
-            $currentBranch = $branches[0] ?? ['id' => 1, 'name' => 'Main Branch'];
+        if (!$currentBranch && !empty($branches)) {
+            $currentBranch = $branches[0];
         }
 
         return compact('currentTenant', 'branches', 'currentBranch');
@@ -98,12 +102,12 @@ class InventoryController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $ctx['currentBranch']['id'];
+        $branchId = $ctx['currentBranch']['id'] ?? null;
 
         $dbProducts = Product::where('tenant_id', $tenantId)->with(['category', 'supplier', 'branchStocks'])->get();
         if ($dbProducts->isNotEmpty()) {
             $products = $dbProducts->map(function ($p) use ($branchId) {
-                $stock = $p->branchStocks->firstWhere('branch_id', $branchId)?->current_stock ?? 20;
+                $stock = $p->branchStocks->firstWhere('branch_id', $branchId)?->current_stock ?? 0;
                 $isLow = $stock <= $p->min_stock_alert;
 
                 return [
@@ -128,7 +132,7 @@ class InventoryController extends Controller
                 ];
             })->toArray();
         } else {
-            $products = DemoDataProvider::getProducts();
+            $products = [];
         }
 
         $categories = ProductCategory::where('tenant_id', $tenantId)->get();
@@ -193,28 +197,31 @@ class InventoryController extends Controller
 
         $product = Product::create($data);
 
-        $initialStock = $validated['initial_stock'] ?? 10;
-        BranchStock::create([
-            'tenant_id' => $tenantId,
-            'branch_id' => $ctx['currentBranch']['id'],
-            'product_id' => $product->id,
-            'current_stock' => $initialStock,
-            'reserved_stock' => 0,
-            'alert_threshold' => $product->min_stock_alert,
-        ]);
-
-        if ($initialStock > 0) {
-            StockMovement::create([
+        $branchId = $ctx['currentBranch']['id'] ?? null;
+        if ($branchId) {
+            $initialStock = $validated['initial_stock'] ?? 0;
+            BranchStock::create([
                 'tenant_id' => $tenantId,
-                'branch_id' => $ctx['currentBranch']['id'],
+                'branch_id' => $branchId,
                 'product_id' => $product->id,
-                'type' => 'initial_intake',
-                'quantity' => $initialStock,
-                'unit_cost' => $product->cost_price,
-                'reference_type' => 'opening_stock',
-                'notes' => 'Opening inventory balance on product SKU creation',
-                'user_id' => auth()->id() ?? 1,
+                'current_stock' => $initialStock,
+                'reserved_stock' => 0,
+                'alert_threshold' => $product->min_stock_alert,
             ]);
+
+            if ($initialStock > 0) {
+                StockMovement::create([
+                    'tenant_id' => $tenantId,
+                    'branch_id' => $branchId,
+                    'product_id' => $product->id,
+                    'type' => 'initial_intake',
+                    'quantity' => $initialStock,
+                    'unit_cost' => $product->cost_price,
+                    'reference_type' => 'opening_stock',
+                    'notes' => 'Opening inventory balance on product SKU creation',
+                    'user_id' => auth()->id() ?? 1,
+                ]);
+            }
         }
 
         AuditService::log(
@@ -332,13 +339,13 @@ class InventoryController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $ctx['currentBranch']['id'];
+        $branchId = $ctx['currentBranch']['id'] ?? null;
 
         $dbProducts = Product::where('tenant_id', $tenantId)->with(['category', 'branchStocks'])->get();
         if ($dbProducts->isNotEmpty()) {
             $products = $dbProducts->map(function ($p) use ($branchId) {
                 $bs = $p->branchStocks->firstWhere('branch_id', $branchId);
-                $stock = $bs ? $bs->current_stock : 15;
+                $stock = $bs ? $bs->current_stock : 0;
                 $isLow = $stock <= $p->min_stock_alert;
 
                 return [
@@ -352,7 +359,7 @@ class InventoryController extends Controller
                 ];
             })->toArray();
         } else {
-            $products = DemoDataProvider::getProducts();
+            $products = [];
         }
 
         $dbMovements = StockMovement::where('tenant_id', $tenantId)
@@ -374,11 +381,7 @@ class InventoryController extends Controller
                 ];
             })->toArray();
         } else {
-            $movements = [
-                ['id' => 1, 'date' => '2026-10-12 12:45 PM', 'product' => 'Moroccan Argan Elixir Serum', 'type' => 'Retail Sale (-1)', 'qty' => -1, 'ref' => 'INV-2026-0891', 'staff' => 'Marcus Vance'],
-                ['id' => 2, 'date' => '2026-10-11 04:30 PM', 'product' => 'Rosehip Botanical Cleanser', 'type' => 'Backbar Internal Use (-1)', 'qty' => -1, 'ref' => 'USE-4421', 'staff' => 'Chloe Bennett'],
-                ['id' => 3, 'date' => '2026-10-10 11:00 AM', 'product' => 'Caviar Repair Shampoo', 'type' => 'Goods Receipt (+24)', 'qty' => 24, 'ref' => 'PO-2026-039', 'staff' => 'Alice Alpha'],
-            ];
+            $movements = [];
         }
 
         return view('inventory.stock', array_merge($ctx, compact('products', 'movements')));
@@ -388,7 +391,7 @@ class InventoryController extends Controller
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
-        $branchId = $ctx['currentBranch']['id'];
+        $branchId = $ctx['currentBranch']['id'] ?? null;
 
         $validated = $request->validate([
             'product_id' => ['required', 'exists:products,id'],
@@ -467,10 +470,7 @@ class InventoryController extends Controller
                 ];
             })->toArray();
         } else {
-            $suppliers = [
-                ['id' => 1, 'name' => 'Luxe Cosmetics Group', 'contact_person' => 'Julian Foster', 'email' => 'orders@luxecosmetics.fake', 'phone' => '+1 (800) 452-9901', 'category' => 'Hair Care & Balayage', 'lead_time' => '2-3 business days', 'active_orders' => 1, 'rating' => 4.9],
-                ['id' => 2, 'name' => 'DermaBotanica Laboratory', 'contact_person' => 'Dr. Karen Myers', 'email' => 'sales@dermabotanica.fake', 'phone' => '+1 (800) 789-2210', 'category' => 'Skincare & Oxygen Serums', 'lead_time' => '3-4 business days', 'active_orders' => 1, 'rating' => 4.8],
-            ];
+            $suppliers = [];
         }
 
         return view('inventory.suppliers', array_merge($ctx, compact('suppliers')));
@@ -562,11 +562,7 @@ class InventoryController extends Controller
                 ];
             })->toArray();
         } else {
-            $purchaseOrders = [
-                ['id' => 1, 'po_number' => 'PO-2026-042', 'supplier_id' => 2, 'supplier' => 'DermaBotanica Laboratory', 'supplier_email' => 'sales@dermabotanica.fake', 'items_count' => 3, 'total_cost' => 580.00, 'raw_status' => 'draft', 'status' => 'Draft', 'ordered_date' => '2026-10-12', 'expected_delivery' => '2026-10-15', 'created_by' => 'Alice Alpha', 'notes' => 'Draft stock replenishment order', 'total_ordered' => 24, 'total_received' => 0, 'total_remaining' => 24, 'items' => [], 'receipts' => []],
-                ['id' => 2, 'po_number' => 'PO-2026-041', 'supplier_id' => 1, 'supplier' => 'Luxe Cosmetics Group', 'supplier_email' => 'orders@luxecosmetics.fake', 'items_count' => 5, 'total_cost' => 1240.00, 'raw_status' => 'ordered', 'status' => 'Ordered', 'ordered_date' => '2026-10-10', 'expected_delivery' => '2026-10-13', 'created_by' => 'Alice Alpha', 'notes' => 'Awaiting delivery from courier', 'total_ordered' => 40, 'total_received' => 0, 'total_remaining' => 40, 'items' => [], 'receipts' => []],
-                ['id' => 3, 'po_number' => 'PO-2026-039', 'supplier_id' => 1, 'supplier' => 'Luxe Cosmetics Group', 'supplier_email' => 'orders@luxecosmetics.fake', 'items_count' => 4, 'total_cost' => 890.00, 'raw_status' => 'received', 'status' => 'Received', 'ordered_date' => '2026-10-06', 'expected_delivery' => '2026-10-09', 'created_by' => 'Alice Alpha', 'notes' => 'Order fulfilled and received', 'total_ordered' => 30, 'total_received' => 30, 'total_remaining' => 0, 'items' => [], 'receipts' => []],
-            ];
+            $purchaseOrders = [];
         }
 
         $suppliers = Supplier::where('tenant_id', $tenantId)->get();
@@ -677,7 +673,7 @@ class InventoryController extends Controller
 
             $po = PurchaseOrder::create([
                 'tenant_id' => $tenantId,
-                'branch_id' => $ctx['currentBranch']['id'],
+                'branch_id' => $ctx['currentBranch']['id'] ?? null,
                 'supplier_id' => $validated['supplier_id'],
                 'order_number' => $orderNumber,
                 'order_date' => now(),
@@ -966,10 +962,7 @@ class InventoryController extends Controller
                 ];
             })->toArray();
         } else {
-            $transfers = [
-                ['id' => 1, 'transfer_no' => 'TRF-2026-012', 'from_branch' => 'Alpha Downtown Flagship', 'to_branch' => 'Alpha Uptown Boutique', 'items_summary' => '4x Caviar Repair Shampoo, 2x Moroccan Argan', 'status' => 'In Transit', 'requested_by' => 'David Miller', 'date' => '2026-10-11'],
-                ['id' => 2, 'transfer_no' => 'TRF-2026-011', 'from_branch' => 'Alpha Downtown Flagship', 'to_branch' => 'Alpha Westside Spa Retreat', 'items_summary' => '6x Organic Cuticle Oil Pen', 'status' => 'Completed', 'requested_by' => 'Chloe Bennett', 'date' => '2026-10-08'],
-            ];
+            $transfers = [];
         }
 
         $products = Product::where('tenant_id', $tenantId)->get();
@@ -999,7 +992,7 @@ class InventoryController extends Controller
             // 1. Decrement sender branch stock
             $sourceStock = BranchStock::firstOrCreate(
                 ['tenant_id' => $tenantId, 'branch_id' => $validated['source_branch_id'], 'product_id' => $productId],
-                ['current_stock' => 20, 'reserved_stock' => 0, 'alert_threshold' => 5]
+                ['current_stock' => 0, 'reserved_stock' => 0, 'alert_threshold' => 5]
             );
             $sourceStock->decrement('current_stock', $quantity);
 

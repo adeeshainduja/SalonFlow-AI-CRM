@@ -85,7 +85,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-700">
-                    @foreach($movements as $m)
+                    @forelse($movements as $m)
                         <tr class="hover:bg-gray-50/75">
                             <td class="px-5 py-3 whitespace-nowrap text-gray-500 text-[11px]">{{ $m['date'] }}</td>
                             <td class="px-5 py-3 whitespace-nowrap font-sans font-bold text-gray-900">{{ $m['product'] }}</td>
@@ -96,7 +96,18 @@
                             <td class="px-5 py-3 whitespace-nowrap text-navy">{{ $m['ref'] }}</td>
                             <td class="px-5 py-3 whitespace-nowrap font-sans text-gray-600">{{ $m['staff'] }}</td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="6" class="text-center py-12 font-sans">
+                                <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 flex items-center justify-center text-xl text-gray-400">📊</div>
+                                <p class="text-xs font-semibold text-gray-900 mb-1">No inventory records available.</p>
+                                <p class="text-[11px] text-gray-500 mb-4 max-w-sm mx-auto">Stock movements from POS checkouts, purchase order receipts, and manual adjustments will appear here.</p>
+                                <button type="button" onclick="window.openModal('stock-adjust-modal')" class="btn-primary text-xs">
+                                    <span>➕</span> Adjust Physical Stock
+                                </button>
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
