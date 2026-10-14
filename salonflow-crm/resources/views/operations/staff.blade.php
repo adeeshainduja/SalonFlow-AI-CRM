@@ -391,9 +391,9 @@
                                 <th class="p-2 w-10 text-center">Allow</th>
                                 <th class="p-2">Service</th>
                                 <th class="p-2">Base Price</th>
-                                <th class="p-2">Staff Price Override ($)</th>
+                                <th class="p-2">Staff Price Override (Rs.)</th>
                                 <th class="p-2">Duration (mins)</th>
-                                <th class="p-2">Service Premium ($)</th>
+                                <th class="p-2">Service Premium (Rs.)</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 bg-white">
@@ -631,7 +631,7 @@
             <div class="p-3 bg-indigo-50/50 rounded-lg border border-indigo-100 flex items-center justify-between">
                 <div>
                     <span class="text-[10px] text-gray-500 block">Configured Stylist Premium</span>
-                    <span id="view-modal-premium" class="font-mono font-bold text-indigo-900 text-sm">+$0.00</span>
+                    <span id="view-modal-premium" class="font-mono font-bold text-indigo-900 text-sm">+Rs. 0.00</span>
                 </div>
                 <div>
                     <span class="text-[10px] text-gray-500 block">Qualified Services</span>

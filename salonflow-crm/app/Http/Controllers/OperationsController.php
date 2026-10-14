@@ -521,7 +521,7 @@ class OperationsController extends Controller
                 'job_title' => $s->job_title ?? 'Stylist',
             ];
         })->toArray();
-        $categories = ServiceCategory::where('tenant_id', $tenantId)->get();
+        $categories = ServiceCategory::where('tenant_id', $tenantId)->orderBy('sort_order')->orderBy('name')->get();
 
         return view('operations.services', array_merge($ctx, compact('services', 'staff', 'categories')));
     }
@@ -533,20 +533,18 @@ class OperationsController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'category_id' => ['nullable', 'exists:service_categories,id'],
+            'category_id' => [
+                'required',
+                \Illuminate\Validation\Rule::exists('service_categories', 'id')->where('tenant_id', $tenantId),
+            ],
             'duration_minutes' => ['required', 'integer', 'min:5'],
             'price' => ['required', 'numeric', 'min:0'],
             'cost' => ['nullable', 'numeric', 'min:0'],
             'description' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'category_id.required' => 'Please select a valid service category. You can add one using "+ Add Category".',
+            'category_id.exists' => 'The selected service category does not belong to your company.',
         ]);
-
-        if (empty($validated['category_id'])) {
-            $cat = ServiceCategory::firstOrCreate(
-                ['tenant_id' => $tenantId, 'name' => 'General Services'],
-                ['description' => 'Default Services Category', 'is_active' => true]
-            );
-            $validated['category_id'] = $cat->id;
-        }
 
         $service = Service::create(array_merge($validated, [
             'tenant_id' => $tenantId,
@@ -578,7 +576,10 @@ class OperationsController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'category_id' => ['nullable', 'exists:service_categories,id'],
+            'category_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('service_categories', 'id')->where('tenant_id', $tenantId),
+            ],
             'duration_minutes' => ['required', 'integer', 'min:5'],
             'price' => ['required', 'numeric', 'min:0'],
             'cost' => ['nullable', 'numeric', 'min:0'],
@@ -611,20 +612,54 @@ class OperationsController extends Controller
         return back()->with('success', "Service '{$service->name}' updated successfully.");
     }
 
+    public function toggleServiceStatus(Request $request, Service $service)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($service->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized service access attempt.');
+        }
+
+        $service->update(['is_active' => !$service->is_active]);
+        $statusStr = $service->is_active ? 'activated' : 'deactivated';
+
+        AuditService::log(
+            action: 'service_status_toggled',
+            entityType: 'Service',
+            entityId: $service->id,
+            oldValues: ['is_active' => !$service->is_active],
+            newValues: ['is_active' => $service->is_active],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Service '{$service->name}' has been {$statusStr}.");
+    }
+
     public function storeServiceCategory(Request $request)
     {
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                \Illuminate\Validation\Rule::unique('service_categories', 'name')->where('tenant_id', $tenantId),
+            ],
+            'description' => ['nullable', 'string', 'max:500'],
             'sort_order' => ['nullable', 'integer'],
+        ], [
+            'name.unique' => 'A service category with this name already exists in your company.',
         ]);
 
         $category = ServiceCategory::create([
             'tenant_id' => $tenantId,
             'name' => $validated['name'],
-            'sort_order' => $validated['sort_order'] ?? 1,
+            'description' => $validated['description'] ?? null,
+            'sort_order' => $validated['sort_order'] ?? (ServiceCategory::where('tenant_id', $tenantId)->count() + 1),
             'is_active' => true,
         ]);
 
@@ -638,7 +673,87 @@ class OperationsController extends Controller
             userId: auth()->id()
         );
 
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Service category '{$category->name}' created successfully.",
+                'category' => $category,
+            ]);
+        }
+
         return back()->with('success', "Service category '{$category->name}' created successfully.");
+    }
+
+    public function updateServiceCategory(Request $request, ServiceCategory $category)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($category->tenant_id !== $tenantId) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                \Illuminate\Validation\Rule::unique('service_categories', 'name')
+                    ->where('tenant_id', $tenantId)
+                    ->ignore($category->id),
+            ],
+            'description' => ['nullable', 'string', 'max:500'],
+            'sort_order' => ['nullable', 'integer'],
+            'is_active' => ['nullable', 'boolean'],
+        ], [
+            'name.unique' => 'A service category with this name already exists in your company.',
+        ]);
+
+        $oldValues = $category->toArray();
+
+        $category->update([
+            'name' => $validated['name'],
+            'description' => $validated['description'] ?? $category->description,
+            'sort_order' => $validated['sort_order'] ?? $category->sort_order,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $category->is_active,
+        ]);
+
+        AuditService::log(
+            action: 'service_category_updated',
+            entityType: 'ServiceCategory',
+            entityId: $category->id,
+            oldValues: $oldValues,
+            newValues: $category->toArray(),
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Service category '{$category->name}' updated successfully.");
+    }
+
+    public function toggleServiceCategoryStatus(Request $request, ServiceCategory $category)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($category->tenant_id !== $tenantId) {
+            abort(403);
+        }
+
+        $category->update(['is_active' => !$category->is_active]);
+        $statusStr = $category->is_active ? 'activated' : 'deactivated';
+
+        AuditService::log(
+            action: 'service_category_status_toggled',
+            entityType: 'ServiceCategory',
+            entityId: $category->id,
+            oldValues: ['is_active' => !$category->is_active],
+            newValues: ['is_active' => $category->is_active],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Service category '{$category->name}' has been {$statusStr}.");
     }
 
     public function staff(Request $request, ?StaffService $staffService = null)
@@ -1864,14 +1979,24 @@ class OperationsController extends Controller
         $tenantId = $ctx['currentTenant']['id'];
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => [
+                'required', 'string', 'max:255',
+                \Illuminate\Validation\Rule::unique('packages', 'name')->where('tenant_id', $tenantId),
+            ],
             'type' => ['required', 'in:bundle,prepaid'],
             'price' => ['required', 'numeric', 'min:0'],
-            'sessions_count' => ['required', 'integer', 'min:1'],
-            'validity_days' => ['required', 'integer', 'min:1'],
+            'sessions_count' => ['required_if:type,prepaid', 'nullable', 'integer', 'min:1'],
+            'validity_days' => ['required_if:type,prepaid', 'nullable', 'integer', 'min:1'],
             'description' => ['nullable', 'string', 'max:1000'],
             'service_ids' => ['required', 'array', 'min:1'],
-            'service_ids.*' => [\Illuminate\Validation\Rule::exists('services', 'id')->where('tenant_id', $tenantId)],
+            'service_ids.*' => [
+                \Illuminate\Validation\Rule::exists('services', 'id')->where('tenant_id', $tenantId)->where('is_active', true),
+            ],
+        ], [
+            'name.unique' => 'A package with this name already exists in your company.',
+            'service_ids.required' => 'Please select at least one included service for this package.',
+            'service_ids.min' => 'You must include at least one active salon service.',
+            'service_ids.*.exists' => 'One or more selected services are invalid or inactive.',
         ]);
 
         $package = DB::transaction(function () use ($tenantId, $validated) {
@@ -1880,8 +2005,8 @@ class OperationsController extends Controller
                 'name' => $validated['name'],
                 'type' => $validated['type'],
                 'price' => $validated['price'],
-                'sessions_count' => $validated['sessions_count'],
-                'validity_days' => $validated['validity_days'],
+                'sessions_count' => $validated['type'] === 'prepaid' ? (int) $validated['sessions_count'] : 1,
+                'validity_days' => $validated['type'] === 'prepaid' ? (int) $validated['validity_days'] : 365,
                 'description' => $validated['description'] ?? null,
                 'is_active' => true,
             ]);
@@ -1891,7 +2016,7 @@ class OperationsController extends Controller
                     'tenant_id' => $tenantId,
                     'package_id' => $package->id,
                     'service_id' => $svcId,
-                    'quantity' => $validated['type'] === 'prepaid' ? $validated['sessions_count'] : 1,
+                    'quantity' => $validated['type'] === 'prepaid' ? (int) $validated['sessions_count'] : 1,
                 ]);
             }
 
@@ -1909,5 +2034,115 @@ class OperationsController extends Controller
         });
 
         return back()->with('success', "Package '{$package->name}' created successfully.");
+    }
+
+    public function updatePackage(Request $request, Package $package)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($package->tenant_id !== $tenantId) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'name' => [
+                'required', 'string', 'max:255',
+                \Illuminate\Validation\Rule::unique('packages', 'name')->where('tenant_id', $tenantId)->ignore($package->id),
+            ],
+            'type' => ['required', 'in:bundle,prepaid'],
+            'price' => ['required', 'numeric', 'min:0'],
+            'sessions_count' => ['required_if:type,prepaid', 'nullable', 'integer', 'min:1'],
+            'validity_days' => ['required_if:type,prepaid', 'nullable', 'integer', 'min:1'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'service_ids' => ['required', 'array', 'min:1'],
+            'service_ids.*' => [
+                \Illuminate\Validation\Rule::exists('services', 'id')->where('tenant_id', $tenantId)->where('is_active', true),
+            ],
+            'is_active' => ['nullable', 'boolean'],
+        ], [
+            'name.unique' => 'A package with this name already exists in your company.',
+            'service_ids.required' => 'Please select at least one included service for this package.',
+            'service_ids.min' => 'You must include at least one active salon service.',
+        ]);
+
+        DB::transaction(function () use ($package, $tenantId, $validated, $request) {
+            $oldValues = $package->toArray();
+
+            $package->update([
+                'name' => $validated['name'],
+                'type' => $validated['type'],
+                'price' => $validated['price'],
+                'sessions_count' => $validated['type'] === 'prepaid' ? (int) $validated['sessions_count'] : 1,
+                'validity_days' => $validated['type'] === 'prepaid' ? (int) $validated['validity_days'] : 365,
+                'description' => $validated['description'] ?? null,
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $package->is_active,
+            ]);
+
+            // Synchronize included items
+            $package->items()->delete();
+            foreach ($validated['service_ids'] as $svcId) {
+                PackageItem::create([
+                    'tenant_id' => $tenantId,
+                    'package_id' => $package->id,
+                    'service_id' => $svcId,
+                    'quantity' => $validated['type'] === 'prepaid' ? (int) $validated['sessions_count'] : 1,
+                ]);
+            }
+
+            AuditService::log(
+                action: 'package_updated',
+                entityType: 'Package',
+                entityId: $package->id,
+                oldValues: $oldValues,
+                newValues: $package->toArray(),
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+        });
+
+        return back()->with('success', "Package '{$package->name}' updated successfully.");
+    }
+
+    public function togglePackageStatus(Request $request, Package $package)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($package->tenant_id !== $tenantId) {
+            abort(403);
+        }
+
+        $package->update(['is_active' => !$package->is_active]);
+        $statusStr = $package->is_active ? 'activated' : 'deactivated';
+
+        AuditService::log(
+            action: 'package_status_toggled',
+            entityType: 'Package',
+            entityId: $package->id,
+            oldValues: ['is_active' => !$package->is_active],
+            newValues: ['is_active' => $package->is_active],
+            tenantId: $tenantId,
+            userId: auth()->id()
+        );
+
+        return back()->with('success', "Package '{$package->name}' has been {$statusStr}.");
+    }
+
+    public function deletePackage(Request $request, Package $package)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($package->tenant_id !== $tenantId) {
+            abort(403);
+        }
+
+        DB::transaction(function () use ($package) {
+            $package->items()->delete();
+            $package->delete();
+        });
+
+        return back()->with('success', "Package removed successfully.");
     }
 }

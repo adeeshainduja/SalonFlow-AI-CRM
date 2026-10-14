@@ -349,9 +349,9 @@
                                 <th class="p-3">Service Name</th>
                                 <th class="p-3">Category</th>
                                 <th class="p-3">Base Price</th>
-                                <th class="p-3">Staff Price Override ($)</th>
+                                <th class="p-3">Staff Price Override (Rs.)</th>
                                 <th class="p-3">Duration Adjust (mins)</th>
-                                <th class="p-3">Service Premium ($)</th>
+                                <th class="p-3">Service Premium (Rs.)</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 bg-white">
