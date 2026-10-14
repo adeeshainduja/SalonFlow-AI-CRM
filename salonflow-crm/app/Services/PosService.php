@@ -70,10 +70,9 @@ class PosService
             $invoiceNumber = "INV-{$year}-" . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
 
             // 2. Validate and recalculate all cart line items on the server
-            $subtotal = 0.0;
-            $totalTaxAmount = 0.0;
             $validatedItems = [];
             $financeSettings = $this->financeSettingsService->getSettings($tenantId);
+            $isTaxInclusive = (bool) ($financeSettings['tax_inclusive_pricing'] ?? true);
             $taxRateDefault = isset($payload['tax_rate']) && $payload['tax_rate'] !== null && $payload['tax_rate'] !== ''
                 ? (float) $payload['tax_rate']
                 : (float) $this->financeSettingsService->getTaxRate($tenantId);
@@ -108,12 +107,17 @@ class PosService
 
                     $itemUnitPrice = $breakdown['final_service_price'];
                     $itemDiscount = max(0.0, (float) ($item['discount_amount'] ?? 0.0));
-                    $itemSubtotal = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
-                    $itemTax = round($itemSubtotal * ($taxRateDefault / 100), 2);
-                    $itemTotal = round($itemSubtotal + $itemTax, 2);
+                    $lineGross = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
 
-                    $subtotal += $itemSubtotal;
-                    $totalTaxAmount += $itemTax;
+                    if ($isTaxInclusive) {
+                        $itemTax = ($taxRateDefault > 0) ? round($lineGross - ($lineGross / (1 + ($taxRateDefault / 100))), 2) : 0.0;
+                        $itemSubtotal = round($lineGross - $itemTax, 2);
+                        $itemTotal = $lineGross;
+                    } else {
+                        $itemSubtotal = $lineGross;
+                        $itemTax = ($taxRateDefault > 0) ? round($itemSubtotal * ($taxRateDefault / 100), 2) : 0.0;
+                        $itemTotal = round($itemSubtotal + $itemTax, 2);
+                    }
 
                     $validatedItems[] = [
                         'type' => 'service',
@@ -143,12 +147,17 @@ class PosService
 
                     $itemUnitPrice = (float) $product->unit_price;
                     $itemDiscount = max(0.0, (float) ($item['discount_amount'] ?? 0.0));
-                    $itemSubtotal = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
-                    $itemTax = round($itemSubtotal * ($taxRateDefault / 100), 2);
-                    $itemTotal = round($itemSubtotal + $itemTax, 2);
+                    $lineGross = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
 
-                    $subtotal += $itemSubtotal;
-                    $totalTaxAmount += $itemTax;
+                    if ($isTaxInclusive) {
+                        $itemTax = ($taxRateDefault > 0) ? round($lineGross - ($lineGross / (1 + ($taxRateDefault / 100))), 2) : 0.0;
+                        $itemSubtotal = round($lineGross - $itemTax, 2);
+                        $itemTotal = $lineGross;
+                    } else {
+                        $itemSubtotal = $lineGross;
+                        $itemTax = ($taxRateDefault > 0) ? round($itemSubtotal * ($taxRateDefault / 100), 2) : 0.0;
+                        $itemTotal = round($itemSubtotal + $itemTax, 2);
+                    }
 
                     $validatedItems[] = [
                         'type' => 'product',
@@ -172,12 +181,17 @@ class PosService
 
                     $itemUnitPrice = (float) $package->price;
                     $itemDiscount = max(0.0, (float) ($item['discount_amount'] ?? 0.0));
-                    $itemSubtotal = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
-                    $itemTax = round($itemSubtotal * ($taxRateDefault / 100), 2);
-                    $itemTotal = round($itemSubtotal + $itemTax, 2);
+                    $lineGross = round(($itemUnitPrice * $qty) - $itemDiscount, 2);
 
-                    $subtotal += $itemSubtotal;
-                    $totalTaxAmount += $itemTax;
+                    if ($isTaxInclusive) {
+                        $itemTax = ($taxRateDefault > 0) ? round($lineGross - ($lineGross / (1 + ($taxRateDefault / 100))), 2) : 0.0;
+                        $itemSubtotal = round($lineGross - $itemTax, 2);
+                        $itemTotal = $lineGross;
+                    } else {
+                        $itemSubtotal = $lineGross;
+                        $itemTax = ($taxRateDefault > 0) ? round($itemSubtotal * ($taxRateDefault / 100), 2) : 0.0;
+                        $itemTotal = round($itemSubtotal + $itemTax, 2);
+                    }
 
                     $validatedItems[] = [
                         'type' => 'package',
@@ -220,12 +234,17 @@ class PosService
                     }
 
                     $itemUnitPrice = $extraTotal;
-                    $itemSubtotal = $extraTotal;
-                    $itemTax = round($itemSubtotal * ($taxRateDefault / 100), 2);
-                    $itemTotal = round($itemSubtotal + $itemTax, 2);
+                    $lineGross = $extraTotal;
 
-                    $subtotal += $itemSubtotal;
-                    $totalTaxAmount += $itemTax;
+                    if ($isTaxInclusive) {
+                        $itemTax = ($taxRateDefault > 0) ? round($lineGross - ($lineGross / (1 + ($taxRateDefault / 100))), 2) : 0.0;
+                        $itemSubtotal = round($lineGross - $itemTax, 2);
+                        $itemTotal = $lineGross;
+                    } else {
+                        $itemSubtotal = $lineGross;
+                        $itemTax = ($taxRateDefault > 0) ? round($itemSubtotal * ($taxRateDefault / 100), 2) : 0.0;
+                        $itemTotal = round($itemSubtotal + $itemTax, 2);
+                    }
 
                     $validatedItems[] = [
                         'type' => 'package_redemption',
@@ -245,10 +264,25 @@ class PosService
                 }
             }
 
-            // Global discount calculation
+            // Cart-level discount and tax calculation order
             $globalDiscount = max(0.0, (float) ($payload['discount_amount'] ?? 0.0));
-            $finalTaxAmount = round($totalTaxAmount, 2);
-            $totalAmount = max(0.0, round(($subtotal - $globalDiscount) + $finalTaxAmount, 2));
+
+            if ($isTaxInclusive) {
+                // In tax-inclusive mode, subtotal represents the gross total of items before cart discount
+                $itemsGross = array_sum(array_column($validatedItems, 'total_amount'));
+                $finalTotal = max(0.0, round($itemsGross - $globalDiscount, 2));
+                // Tax is calculated on the discounted final payable amount
+                $finalTaxAmount = ($taxRateDefault > 0) ? round($finalTotal - ($finalTotal / (1 + ($taxRateDefault / 100))), 2) : 0.0;
+                $saleSubtotal = $itemsGross;
+                $saleTotalAmount = $finalTotal;
+            } else {
+                // In tax-exclusive mode, discount is subtracted from the pre-tax subtotal first, then tax is calculated on the discounted base
+                $itemsPreTax = array_sum(array_column($validatedItems, 'subtotal'));
+                $taxableBase = max(0.0, round($itemsPreTax - $globalDiscount, 2));
+                $finalTaxAmount = ($taxRateDefault > 0) ? round($taxableBase * ($taxRateDefault / 100), 2) : 0.0;
+                $saleSubtotal = $itemsPreTax;
+                $saleTotalAmount = round($taxableBase + $finalTaxAmount, 2);
+            }
 
             // 3. Create Sale Record
             $sale = Sale::create([
@@ -257,10 +291,10 @@ class PosService
                 'customer_id' => $customerId,
                 'appointment_id' => !empty($payload['appointment_id']) ? (int) $payload['appointment_id'] : null,
                 'invoice_number' => $invoiceNumber,
-                'subtotal' => $subtotal,
+                'subtotal' => $saleSubtotal,
                 'discount_amount' => $globalDiscount,
                 'tax_amount' => $finalTaxAmount,
-                'total_amount' => $totalAmount,
+                'total_amount' => $saleTotalAmount,
                 'paid_amount' => 0.0,
                 'change_amount' => 0.0,
                 'status' => 'completed',

@@ -161,9 +161,19 @@ class ServicePricingService
         $configuredPrice = round($startingPrice + $optionsTotal + $stylistPremium, 2);
         $finalServicePrice = round($configuredPrice + $chargesTotal, 2);
 
-        // Tax calculation for this item
-        $taxAmount = round($finalServicePrice * ($taxRate / 100), 2);
-        $grandTotal = round($finalServicePrice + $taxAmount, 2);
+        // Tax calculation for this item respecting company settings
+        $financeSettings = (new CompanyFinanceSettingsService())->getSettings($tenantId);
+        $isTaxInclusive = (bool) ($financeSettings['tax_inclusive_pricing'] ?? true);
+
+        if ($isTaxInclusive) {
+            $taxAmount = ($taxRate > 0) ? round($finalServicePrice - ($finalServicePrice / (1 + ($taxRate / 100))), 2) : 0.0;
+            $grandTotal = $finalServicePrice;
+            $netPrice = round($finalServicePrice - $taxAmount, 2);
+        } else {
+            $taxAmount = ($taxRate > 0) ? round($finalServicePrice * ($taxRate / 100), 2) : 0.0;
+            $grandTotal = round($finalServicePrice + $taxAmount, 2);
+            $netPrice = $finalServicePrice;
+        }
 
         return [
             'service_id' => $service->id,

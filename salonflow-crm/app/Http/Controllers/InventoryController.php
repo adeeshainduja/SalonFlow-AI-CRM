@@ -344,9 +344,10 @@ class InventoryController extends Controller
 
     public function deleteProductImage(Product $product)
     {
-        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
-        if ($product->tenant_id !== $tenant->id) {
-            abort(403);
+        $ctx = $this->getContext(request());
+        $tenantId = $ctx['currentTenant']['id'];
+        if ($product->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized product access.');
         }
 
         $imagePath = $product->image_path;
@@ -615,9 +616,10 @@ class InventoryController extends Controller
 
     public function showPurchaseOrder(PurchaseOrder $order)
     {
-        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
-        if ($order->tenant_id !== $tenant->id) {
-            abort(403);
+        $ctx = $this->getContext(request());
+        $tenantId = $ctx['currentTenant']['id'];
+        if ($order->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized purchase order access.');
         }
 
         $order->load(['supplier', 'creator', 'items.product', 'goodsReceipts']);
@@ -659,13 +661,16 @@ class InventoryController extends Controller
         $tenantId = $ctx['currentTenant']['id'];
 
         $validated = $request->validate([
-            'supplier_id' => ['required', 'exists:suppliers,id'],
+            'supplier_id' => ['required', \Illuminate\Validation\Rule::exists('suppliers', 'id')->where('tenant_id', $tenantId)],
             'expected_date' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'order_status' => ['nullable', 'in:draft,pending_approval,ordered'],
             'product_id' => ['nullable', 'array'],
+            'product_id.*' => ['nullable', \Illuminate\Validation\Rule::exists('products', 'id')->where('tenant_id', $tenantId)],
             'quantity' => ['nullable', 'array'],
+            'quantity.*' => ['nullable', 'numeric', 'min:1'],
             'unit_cost' => ['nullable', 'array'],
+            'unit_cost.*' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $orderNumber = 'PO-' . date('Y') . '-' . str_pad(rand(100, 999), 3, '0', STR_PAD_LEFT);
@@ -748,9 +753,10 @@ class InventoryController extends Controller
 
     public function updatePurchaseOrder(Request $request, PurchaseOrder $order)
     {
-        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
-        if ($order->tenant_id !== $tenant->id) {
-            abort(403);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        if ($order->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized purchase order access.');
         }
 
         if ($order->status !== 'draft') {
@@ -758,12 +764,15 @@ class InventoryController extends Controller
         }
 
         $validated = $request->validate([
-            'supplier_id' => ['required', 'exists:suppliers,id'],
+            'supplier_id' => ['required', \Illuminate\Validation\Rule::exists('suppliers', 'id')->where('tenant_id', $tenantId)],
             'expected_date' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'product_id' => ['nullable', 'array'],
+            'product_id.*' => ['nullable', \Illuminate\Validation\Rule::exists('products', 'id')->where('tenant_id', $tenantId)],
             'quantity' => ['nullable', 'array'],
+            'quantity.*' => ['nullable', 'numeric', 'min:1'],
             'unit_cost' => ['nullable', 'array'],
+            'unit_cost.*' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         DB::transaction(function () use ($order, $validated) {
@@ -816,9 +825,10 @@ class InventoryController extends Controller
 
     public function updatePurchaseOrderStatus(Request $request, PurchaseOrder $order)
     {
-        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
-        if ($order->tenant_id !== $tenant->id) {
-            abort(403);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        if ($order->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized purchase order access.');
         }
 
         $validated = $request->validate([
@@ -866,9 +876,10 @@ class InventoryController extends Controller
 
     public function receivePurchaseOrder(PurchaseOrder $order, Request $request)
     {
-        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
-        if ($order->tenant_id !== $tenant->id) {
-            abort(403);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        if ($order->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized purchase order access.');
         }
 
         if (!in_array($order->status, ['ordered', 'partially_received'])) {

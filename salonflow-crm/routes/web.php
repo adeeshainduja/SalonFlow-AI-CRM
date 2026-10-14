@@ -229,6 +229,59 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('/settings/website', [AdminController::class, 'websiteSettings'])->name('website-settings')->middleware('permission:admin_website_settings.view');
     Route::post('/settings/website', [AdminController::class, 'updateWebsiteSettings'])->name('website-settings.update')->middleware('permission:admin_website_settings.edit');
 });
+
+    // Context Switcher Helpers (Strictly Authenticated & Authorized)
+    Route::post('/switch-branch/{branch}', function (\App\Models\Branch $branch) {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401, 'Unauthenticated.');
+        }
+
+        $activeTenantId = $user->isSuperAdmin()
+            ? (session('impersonated_tenant_id') ?? $branch->tenant_id)
+            : (session('active_tenant_id') ?? $user->tenants()->wherePivot('status', 'active')->value('tenants.id'));
+
+        // Verify that the branch belongs to the user's active tenant
+        if ((int) $branch->tenant_id !== (int) $activeTenantId) {
+            abort(403, 'Unauthorized cross-company branch access attempt.');
+        }
+
+        // Verify user has permission/access to this branch
+        if (!$user->isSuperAdmin() && !$user->hasBranchAccess($branch->id)) {
+            abort(403, 'Unauthorized branch access attempt: You are not assigned to this branch.');
+        }
+
+        session(['active_branch_id' => $branch->id]);
+        return back()->with('info', "Active branch switched to '{$branch->name}'");
+    })->name('switch-branch');
+
+    Route::post('/switch-tenant/{tenant}', function (\App\Models\Tenant $tenant) {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401, 'Unauthenticated.');
+        }
+
+        if (!$user->isSuperAdmin()) {
+            if (!$user->belongsToTenant($tenant->id)) {
+                abort(403, 'Unauthorized company access attempt: You do not have active membership in this company.');
+            }
+            if ($tenant->status !== 'active') {
+                abort(403, "Company '{$tenant->business_name}' is currently {$tenant->status}. Access denied.");
+            }
+            session(['active_tenant_id' => $tenant->id]);
+        } else {
+            session(['impersonated_tenant_id' => $tenant->id]);
+        }
+
+        // Reset active branch to primary branch of new tenant to prevent cross-company branch bleed
+        $primaryBranch = $tenant->branches()->where('is_main_branch', true)->first()
+            ?? $tenant->branches()->first();
+        session(['active_branch_id' => $primaryBranch?->id]);
+
+        \App\Services\TenantContext::setTenant($tenant);
+
+        return redirect()->route('dashboard')->with('info', "Switched to '{$tenant->business_name}'");
+    })->name('switch-tenant');
 });
 
 // Platform Super Admin Routes
@@ -276,25 +329,4 @@ Route::get('/booking', [BookingPortalController::class, 'index'])->name('booking
 Route::post('/booking', [BookingPortalController::class, 'book'])->name('booking.store');
 Route::get('/booking/available-slots', [BookingPortalController::class, 'availableSlots'])->name('booking.slots');
 
-// Context Switcher Helpers
-Route::post('/switch-branch/{branch}', function (\App\Models\Branch $branch) {
-    if (auth()->check() && !auth()->user()->hasBranchAccess($branch->id)) {
-        abort(403, 'Unauthorized branch access attempt.');
-    }
-    session(['active_branch_id' => $branch->id]);
-    return back()->with('info', "Active branch switched to '{$branch->name}'");
-})->name('switch-branch');
 
-Route::post('/switch-tenant/{tenant}', function (\App\Models\Tenant $tenant) {
-    if (auth()->check()) {
-        if (!auth()->user()->isSuperAdmin() && !auth()->user()->belongsToTenant($tenant->id)) {
-            abort(403, 'Unauthorized company access attempt.');
-        }
-        if (auth()->user()->isSuperAdmin()) {
-            session(['impersonated_tenant_id' => $tenant->id]);
-        } else {
-            session(['active_tenant_id' => $tenant->id]);
-        }
-    }
-    return redirect()->route('dashboard')->with('info', "Switched to '{$tenant->business_name}'");
-})->name('switch-tenant');

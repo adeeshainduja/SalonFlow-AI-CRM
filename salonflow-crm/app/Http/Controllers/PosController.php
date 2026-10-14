@@ -48,10 +48,25 @@ class PosController extends Controller
             ?? $request->query('tenant_id');
 
         if ($tenantId) {
-            return Tenant::find($tenantId);
+            $t = Tenant::find($tenantId);
+            if ($t) {
+                return $t;
+            }
         }
 
-        return TenantContext::getTenant() ?? Tenant::first();
+        if (TenantContext::hasTenant()) {
+            return TenantContext::getTenant();
+        }
+
+        if (auth()->check()) {
+            if (!auth()->user()->isSuperAdmin()) {
+                return auth()->user()->tenants()->wherePivot('status', 'active')->first();
+            } else {
+                return Tenant::where('status', 'active')->first() ?? Tenant::first();
+            }
+        }
+
+        return null;
     }
 
     public function index(Request $request)
@@ -609,24 +624,69 @@ class PosController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $opening = isset($validated['opening_balance']) ? (float)$validated['opening_balance'] : 250.00;
-        $expected = isset($validated['expected_balance']) ? (float)$validated['expected_balance'] : 1370.00;
-        $actual = (float) $validated['actual_balance'];
-        $diff = $actual - $expected;
+        $latestOpenSession = CashRegisterSession::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('branch_id', $activeBranchId)
+            ->where('status', 'open')
+            ->latest('opened_at')
+            ->first();
 
-        $session = CashRegisterSession::create([
-            'tenant_id' => $tenantId,
-            'branch_id' => $activeBranchId,
-            'user_id' => auth()->id(),
-            'opened_at' => now()->startOfDay(),
-            'closed_at' => now(),
-            'opening_balance' => $opening,
-            'closing_balance' => $expected,
-            'actual_balance' => $actual,
-            'difference' => $diff,
-            'status' => 'closed',
-            'notes' => $validated['notes'] ?? 'Daily closing finalized.',
-        ]);
+        $sessionStart = $latestOpenSession?->opened_at ?? now()->startOfDay();
+
+        $opening = isset($validated['opening_balance'])
+            ? (float) $validated['opening_balance']
+            : (float) ($latestOpenSession?->opening_balance ?? 0.00);
+
+        // Dynamically calculate net cash payments collected during this shift
+        $cashSales = (float) Payment::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('payment_method', ['Cash', 'cash'])
+            ->whereHas('sale', fn($q) => $q->where('branch_id', $activeBranchId))
+            ->where('created_at', '>=', $sessionStart)
+            ->sum('amount');
+
+        $cashRefunds = (float) Refund::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('refund_method', ['Cash', 'cash'])
+            ->whereHas('sale', fn($q) => $q->where('branch_id', $activeBranchId))
+            ->where('created_at', '>=', $sessionStart)
+            ->sum('amount');
+
+        $netCashCollected = max(0.0, $cashSales - $cashRefunds);
+        $calculatedExpected = round($opening + $netCashCollected, 2);
+
+        $expected = isset($validated['expected_balance'])
+            ? (float) $validated['expected_balance']
+            : $calculatedExpected;
+
+        $actual = (float) $validated['actual_balance'];
+        $diff = round($actual - $expected, 2);
+
+        if ($latestOpenSession) {
+            $latestOpenSession->update([
+                'closed_at' => now(),
+                'closing_balance' => $expected,
+                'actual_balance' => $actual,
+                'difference' => $diff,
+                'status' => 'closed',
+                'notes' => $validated['notes'] ?? 'Daily closing finalized.',
+            ]);
+            $session = $latestOpenSession;
+        } else {
+            $session = CashRegisterSession::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $activeBranchId,
+                'user_id' => auth()->id(),
+                'opened_at' => $sessionStart,
+                'closed_at' => now(),
+                'opening_balance' => $opening,
+                'closing_balance' => $expected,
+                'actual_balance' => $actual,
+                'difference' => $diff,
+                'status' => 'closed',
+                'notes' => $validated['notes'] ?? 'Daily closing finalized.',
+            ]);
+        }
 
         AuditService::log(
             action: 'cash_register_closed',

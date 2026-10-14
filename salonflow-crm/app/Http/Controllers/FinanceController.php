@@ -573,9 +573,10 @@ class FinanceController extends Controller
 
     public function updateCommissionStatus(Request $request, Commission $commission)
     {
-        $tenant = TenantContext::getTenant() ?? Tenant::find(1);
-        if ($commission->tenant_id !== $tenant->id) {
-            abort(403);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        if ($commission->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized commission access.');
         }
 
         $validated = $request->validate([
