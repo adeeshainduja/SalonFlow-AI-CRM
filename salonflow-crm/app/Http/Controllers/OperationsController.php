@@ -15,6 +15,8 @@ use App\Models\ServiceCategory;
 use App\Models\ServiceMethod;
 use App\Models\ServiceOptionGroup;
 use App\Models\ServiceOptionValue;
+use App\Models\EmployeeCompensationPolicy;
+use App\Models\EmployeeJobPosition;
 use App\Models\ServicePriceRule;
 use App\Models\Staff;
 use App\Models\StaffLeave;
@@ -793,11 +795,16 @@ class OperationsController extends Controller
         $isCompanyAdmin = $user ? ($user->isSuperAdmin() || $user->isCompanyAdmin($tenantId)) : true;
         $canManageStaff = $user ? ($isCompanyAdmin || $user->hasPermission('staff.manage', $tenantId)) : true;
 
+        $jobPositions = $staffService->getJobPositions($tenantId);
+        $jobPositionTemplates = EmployeeJobPosition::getTemplates();
+
         return view('operations.staff', array_merge($ctx, compact(
             'staff',
             'services',
             'branches',
             'stylistLevels',
+            'jobPositions',
+            'jobPositionTemplates',
             'isCompanyAdmin',
             'canManageStaff'
         )));
@@ -839,6 +846,19 @@ class OperationsController extends Controller
             'province' => ['nullable', 'string', 'max:100'],
             'postal_code' => ['nullable', 'string', 'max:20'],
             'job_title' => ['required', 'string', 'max:100'],
+            'job_position_id' => ['nullable', \Illuminate\Validation\Rule::exists('employee_job_positions', 'id')->where('tenant_id', $tenantId)],
+            'salary_method' => ['nullable', 'string', 'in:fixed_salary,commission_only,basic_plus_commission'],
+            'basic_salary' => ['nullable', 'numeric', 'min:0'],
+            'commission_enabled' => ['nullable'],
+            'commission_basis' => ['nullable', 'string', 'in:personal_service,personal_product,branch_sales,fixed_per_service,tiered'],
+            'monthly_allowance' => ['nullable', 'numeric', 'min:0'],
+            'overtime_eligible' => ['nullable'],
+            'overtime_rate' => ['nullable', 'numeric', 'min:0'],
+            'overtime_multiplier' => ['nullable', 'numeric', 'min:1', 'max:5'],
+            'effective_date' => ['nullable', 'date'],
+            'epf_eligible' => ['nullable'],
+            'etf_eligible' => ['nullable'],
+            'compensation_notes' => ['nullable', 'string', 'max:1000'],
             'stylist_level_id' => ['nullable', \Illuminate\Validation\Rule::exists('stylist_levels', 'id')->where('tenant_id', $tenantId)],
             'individual_premium' => ['nullable', 'numeric', 'min:0'],
             'employment_type' => ['nullable', 'string', 'max:50'],
@@ -886,7 +906,7 @@ class OperationsController extends Controller
             $primaryBranchId = $selectedBranches[0];
         }
 
-        $staff = DB::transaction(function () use ($tenantId, $validated, $selectedBranches, $primaryBranchId) {
+        $staff = DB::transaction(function () use ($tenantId, $validated, $selectedBranches, $primaryBranchId, $request) {
             $staff = Staff::create([
                 'tenant_id' => $tenantId,
                 'first_name' => $validated['first_name'],
@@ -895,6 +915,7 @@ class OperationsController extends Controller
                 'email' => $validated['email'] ?? null,
                 'phone' => $validated['phone'] ?? null,
                 'job_title' => $validated['job_title'],
+                'job_position_id' => $validated['job_position_id'] ?? null,
                 'stylist_level_id' => $validated['stylist_level_id'] ?? null,
                 'individual_premium' => isset($validated['individual_premium']) ? (float) $validated['individual_premium'] : 0.00,
                 'color_code' => $validated['color_code'] ?? '#4F46E5',
@@ -918,6 +939,25 @@ class OperationsController extends Controller
                 $staff->bio = $validated['bio'];
             }
             $staff->save();
+
+            // Save individual employee compensation policy
+            $staffService = app(StaffService::class);
+            $staffService->saveEmployeeCompensation($tenantId, $staff->id, [
+                'job_position_id' => $staff->job_position_id,
+                'salary_method' => $validated['salary_method'] ?? 'fixed_salary',
+                'basic_salary' => $validated['basic_salary'] ?? 0.00,
+                'commission_enabled' => $request->has('commission_enabled') || !empty($validated['commission_enabled']),
+                'commission_rate' => $validated['commission_rate'] ?? 0.00,
+                'commission_basis' => $validated['commission_basis'] ?? 'personal_service',
+                'monthly_allowance' => $validated['monthly_allowance'] ?? 0.00,
+                'overtime_eligible' => $request->has('overtime_eligible') || !empty($validated['overtime_eligible']),
+                'overtime_rate' => $validated['overtime_rate'] ?? 0.00,
+                'overtime_multiplier' => $validated['overtime_multiplier'] ?? 1.50,
+                'effective_date' => $validated['effective_date'] ?? now()->toDateString(),
+                'epf_eligible' => $request->has('epf_eligible') || (!isset($validated['epf_eligible']) || $validated['epf_eligible']),
+                'etf_eligible' => $request->has('etf_eligible') || (!isset($validated['etf_eligible']) || $validated['etf_eligible']),
+                'notes' => $validated['compensation_notes'] ?? null,
+            ]);
 
             // 1. Assign branches
             $syncBranches = [];
@@ -1062,7 +1102,7 @@ class OperationsController extends Controller
             abort(403, 'You do not have permission to edit this staff member.');
         }
 
-        $staff->load(['branches', 'stylistLevel', 'services', 'schedules', 'leaves', 'priceRules']);
+        $staff->load(['branches', 'stylistLevel', 'services', 'schedules', 'leaves', 'priceRules', 'jobPosition', 'activeCompensationPolicy']);
 
         $dbServices = Service::where('tenant_id', $tenantId)
             ->where('is_active', true)
@@ -1086,6 +1126,11 @@ class OperationsController extends Controller
             ->orderBy('sort_order')
             ->get();
 
+        $staffService = app(StaffService::class);
+        $jobPositions = $staffService->getJobPositions($tenantId);
+        $jobPositionTemplates = EmployeeJobPosition::getTemplates();
+        $effectiveCompensation = $staff->getEffectiveCompensationPolicy();
+
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
@@ -1093,6 +1138,8 @@ class OperationsController extends Controller
                 'stylist_levels' => $stylistLevels,
                 'branches' => $branches,
                 'services' => $services,
+                'job_positions' => $jobPositions,
+                'effective_compensation' => $effectiveCompensation,
             ]);
         }
 
@@ -1100,7 +1147,10 @@ class OperationsController extends Controller
             'staff',
             'stylistLevels',
             'branches',
-            'services'
+            'services',
+            'jobPositions',
+            'jobPositionTemplates',
+            'effectiveCompensation'
         )));
     }
 
@@ -1131,6 +1181,19 @@ class OperationsController extends Controller
             'province' => ['nullable', 'string', 'max:100'],
             'postal_code' => ['nullable', 'string', 'max:20'],
             'job_title' => ['required', 'string', 'max:100'],
+            'job_position_id' => ['nullable', \Illuminate\Validation\Rule::exists('employee_job_positions', 'id')->where('tenant_id', $tenantId)],
+            'salary_method' => ['nullable', 'string', 'in:fixed_salary,commission_only,basic_plus_commission'],
+            'basic_salary' => ['nullable', 'numeric', 'min:0'],
+            'commission_enabled' => ['nullable'],
+            'commission_basis' => ['nullable', 'string', 'in:personal_service,personal_product,branch_sales,fixed_per_service,tiered'],
+            'monthly_allowance' => ['nullable', 'numeric', 'min:0'],
+            'overtime_eligible' => ['nullable'],
+            'overtime_rate' => ['nullable', 'numeric', 'min:0'],
+            'overtime_multiplier' => ['nullable', 'numeric', 'min:1', 'max:5'],
+            'effective_date' => ['nullable', 'date'],
+            'epf_eligible' => ['nullable'],
+            'etf_eligible' => ['nullable'],
+            'compensation_notes' => ['nullable', 'string', 'max:1000'],
             'stylist_level_id' => ['nullable', 'exists:stylist_levels,id'],
             'individual_premium' => ['nullable', 'numeric', 'min:0'],
             'employment_type' => ['nullable', 'string', 'max:50'],
@@ -1160,7 +1223,7 @@ class OperationsController extends Controller
             $validated['nic'] = strtoupper(trim($validated['nic']));
         }
 
-        DB::transaction(function () use ($staff, $validated, $tenantId) {
+        DB::transaction(function () use ($staff, $validated, $tenantId, $request) {
             $oldValues = $staff->toArray();
             $isActive = isset($validated['is_active']) ? (bool) $validated['is_active'] : $staff->is_active;
 
@@ -1171,6 +1234,7 @@ class OperationsController extends Controller
                 'email' => $validated['email'] ?? null,
                 'phone' => $validated['phone'] ?? null,
                 'job_title' => $validated['job_title'],
+                'job_position_id' => $validated['job_position_id'] ?? null,
                 'stylist_level_id' => $validated['stylist_level_id'] ?? null,
                 'individual_premium' => isset($validated['individual_premium']) ? (float) $validated['individual_premium'] : 0.00,
                 'color_code' => $validated['color_code'] ?? ($staff->color_code ?: '#4F46E5'),
@@ -1197,6 +1261,25 @@ class OperationsController extends Controller
             }
 
             $staff->save();
+
+            // Save individual employee compensation policy
+            $staffService = app(StaffService::class);
+            $staffService->saveEmployeeCompensation($tenantId, $staff->id, [
+                'job_position_id' => $staff->job_position_id,
+                'salary_method' => $validated['salary_method'] ?? 'fixed_salary',
+                'basic_salary' => $validated['basic_salary'] ?? 0.00,
+                'commission_enabled' => $request->has('commission_enabled') || !empty($validated['commission_enabled']),
+                'commission_rate' => $validated['commission_rate'] ?? 0.00,
+                'commission_basis' => $validated['commission_basis'] ?? 'personal_service',
+                'monthly_allowance' => $validated['monthly_allowance'] ?? 0.00,
+                'overtime_eligible' => $request->has('overtime_eligible') || !empty($validated['overtime_eligible']),
+                'overtime_rate' => $validated['overtime_rate'] ?? 0.00,
+                'overtime_multiplier' => $validated['overtime_multiplier'] ?? 1.50,
+                'effective_date' => $validated['effective_date'] ?? now()->toDateString(),
+                'epf_eligible' => $request->has('epf_eligible') || (!isset($validated['epf_eligible']) || $validated['epf_eligible']),
+                'etf_eligible' => $request->has('etf_eligible') || (!isset($validated['etf_eligible']) || $validated['etf_eligible']),
+                'notes' => $validated['compensation_notes'] ?? null,
+            ]);
 
             // 1. Sync Branches
             $selectedBranches = $validated['branches'] ?? [];
@@ -1373,6 +1456,144 @@ class OperationsController extends Controller
         }
 
         return back()->with('success', $msg);
+    }
+
+    public function jobPositions(Request $request, ?StaffService $staffService = null)
+    {
+        $staffService ??= app(StaffService::class);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $user = auth()->user();
+        $isCompanyAdmin = $user ? ($user->isSuperAdmin() || $user->isCompanyAdmin($tenantId)) : true;
+        $canManagePositions = $user ? ($isCompanyAdmin || $user->hasPermission('staff.create', $tenantId) || $user->hasPermission('staff.edit', $tenantId)) : true;
+
+        $positions = $staffService->getJobPositions($tenantId);
+        $templates = EmployeeJobPosition::getTemplates();
+
+        $assignedStaff = Staff::where('tenant_id', $tenantId)
+            ->with(['jobPosition', 'branches'])
+            ->get();
+
+        return view('operations.job-positions', array_merge($ctx, compact(
+            'positions',
+            'templates',
+            'assignedStaff',
+            'isCompanyAdmin',
+            'canManagePositions'
+        )));
+    }
+
+    public function storeJobPosition(Request $request, ?StaffService $staffService = null)
+    {
+        $staffService ??= app(StaffService::class);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'department' => ['required', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'salary_method' => ['required', 'string', 'in:fixed_salary,commission_only,basic_plus_commission'],
+            'default_basic_salary' => ['required', 'numeric', 'min:0'],
+            'commission_enabled' => ['nullable'],
+            'default_commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'commission_basis' => ['required', 'string', 'in:personal_service,personal_product,branch_sales,fixed_per_service,tiered'],
+            'overtime_eligible' => ['nullable'],
+            'overtime_rate_multiplier' => ['nullable', 'numeric', 'min:1', 'max:5'],
+            'status' => ['nullable', 'string', 'in:active,inactive'],
+        ]);
+
+        $validated['commission_enabled'] = $request->has('commission_enabled') || !empty($validated['commission_enabled']);
+        $validated['overtime_eligible'] = $request->has('overtime_eligible') || !empty($validated['overtime_eligible']);
+        $validated['status'] = $validated['status'] ?? 'active';
+
+        $position = $staffService->saveJobPosition($tenantId, $validated);
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Job Position '{$position->name}' created successfully.",
+                'position' => $position,
+            ]);
+        }
+
+        return back()->with('success', "Job Position '{$position->name}' created successfully.");
+    }
+
+    public function updateJobPosition(Request $request, EmployeeJobPosition $position, ?StaffService $staffService = null)
+    {
+        $staffService ??= app(StaffService::class);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($position->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized company position.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'department' => ['required', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'salary_method' => ['required', 'string', 'in:fixed_salary,commission_only,basic_plus_commission'],
+            'default_basic_salary' => ['required', 'numeric', 'min:0'],
+            'commission_enabled' => ['nullable'],
+            'default_commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'commission_basis' => ['required', 'string', 'in:personal_service,personal_product,branch_sales,fixed_per_service,tiered'],
+            'overtime_eligible' => ['nullable'],
+            'overtime_rate_multiplier' => ['nullable', 'numeric', 'min:1', 'max:5'],
+            'status' => ['nullable', 'string', 'in:active,inactive'],
+        ]);
+
+        $validated['commission_enabled'] = $request->has('commission_enabled') || !empty($validated['commission_enabled']);
+        $validated['overtime_eligible'] = $request->has('overtime_eligible') || !empty($validated['overtime_eligible']);
+
+        $staffService->saveJobPosition($tenantId, $validated, $position->id);
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Job Position '{$position->name}' updated successfully.",
+            ]);
+        }
+
+        return back()->with('success', "Job Position '{$position->name}' updated successfully.");
+    }
+
+    public function destroyJobPosition(Request $request, EmployeeJobPosition $position, ?StaffService $staffService = null)
+    {
+        $staffService ??= app(StaffService::class);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($position->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized company position.');
+        }
+
+        try {
+            $staffService->deleteJobPosition($tenantId, $position->id);
+            return back()->with('success', "Job position '{$position->name}' deleted successfully.");
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function instantiateJobPositionTemplate(Request $request, ?StaffService $staffService = null)
+    {
+        $staffService ??= app(StaffService::class);
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $validated = $request->validate([
+            'template_name' => ['required', 'string'],
+        ]);
+
+        try {
+            $pos = $staffService->instantiateTemplate($tenantId, $validated['template_name']);
+            return back()->with('success', "Standard template '{$pos->name}' activated for your salon.");
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
     }
 
     protected function formatStaffPayload(Staff $st): array

@@ -105,6 +105,13 @@ Route::prefix('operations')->name('operations.')->group(function () {
     Route::put('/staff/{staff}', [OperationsController::class, 'updateStaff'])->name('staff.update')->middleware('permission:staff.edit');
     Route::patch('/staff/{staff}/toggle-status', [OperationsController::class, 'toggleStaffStatus'])->name('staff.toggle-status')->middleware('permission:staff.edit');
     
+    // Employee Job Positions & Compensation Defaults
+    Route::get('/job-positions', [OperationsController::class, 'jobPositions'])->name('job-positions')->middleware('permission:staff.view');
+    Route::post('/job-positions', [OperationsController::class, 'storeJobPosition'])->name('job-positions.store')->middleware('permission:staff.create|staff.edit');
+    Route::put('/job-positions/{position}', [OperationsController::class, 'updateJobPosition'])->name('job-positions.update')->middleware('permission:staff.edit');
+    Route::delete('/job-positions/{position}', [OperationsController::class, 'destroyJobPosition'])->name('job-positions.destroy')->middleware('permission:staff.delete|staff.edit');
+    Route::post('/job-positions/template', [OperationsController::class, 'instantiateJobPositionTemplate'])->name('job-positions.template')->middleware('permission:staff.create|staff.edit');
+    
     // Branches
     Route::get('/branches', [OperationsController::class, 'branches'])->name('branches')->middleware('permission:branches.view');
     Route::post('/branches', [OperationsController::class, 'storeBranch'])->name('branches.store')->middleware('permission:branches.create');
