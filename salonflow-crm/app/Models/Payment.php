@@ -14,11 +14,19 @@ class Payment extends Model
 
     protected $fillable = [
         'tenant_id',
+        'branch_id',
+        'payment_number',
+        'direction', // IN, OUT
         'sale_id',
+        'finance_account_id',
         'payment_method',
         'amount',
+        'source_type', // SALE, SUPPLIER_BILL, PAYROLL_RUN, EXPENSE, RENTAL, DIRECT_INCOME, BANK_TRANSFER
+        'source_id',
+        'payee_payer',
         'transaction_reference',
         'notes',
+        'status', // COMPLETED, PENDING, CANCELLED, RECONCILED
         'processed_by',
         'payment_date',
     ];
@@ -29,6 +37,16 @@ class Payment extends Model
             'amount' => 'decimal:2',
             'payment_date' => 'datetime',
         ];
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(FinanceAccount::class, 'finance_account_id');
     }
 
     public function sale(): BelongsTo
@@ -58,6 +76,6 @@ class Payment extends Model
 
     public function getEligibleRefundAmountAttribute(): float
     {
-        return max(0.0, (float) ($this->amount - $this->refunded_amount));
+        return max(0.00, (float) $this->amount - $this->refunded_amount);
     }
 }
