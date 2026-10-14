@@ -688,32 +688,117 @@ class FinancePostingService
 
     /**
      * Workflow: Record & Pay General Expense (e.g. Electricity, Maintenance)
+     * Supports both UNPAID accrual (Debit Expense, Credit AP) and PAID settlement (Credit Cash/Bank).
      */
-    public function postExpensePayment(Expense $expense, Payment $payment): FinancialJournal
+    public function postExpensePayment(Expense $expense, Payment|array|null $paymentOrOptions = null): FinancialJournal
     {
         $tenantId = $expense->tenant_id;
         $branchId = $expense->branch_id;
-        $ref = 'EXPENSE-PAYMENT-' . $expense->id;
 
         $this->ensureDefaultAccounts($tenantId, $branchId);
 
-        $catName = strtolower($expense->category?->name ?? '');
+        $catName = strtolower($expense->category?->name ?? $expense->title ?? '');
         $isUtility = str_contains($catName, 'rent') || str_contains($catName, 'utility') || str_contains($catName, 'electric');
         $expenseAccount = $isUtility
             ? $this->getAccount($tenantId, '6040') // Rent & Utilities
             : $this->getAccount($tenantId, '6030'); // Operating Expenses
 
-        $settleAccount = $payment->finance_account_id
-            ? FinanceAccount::find($payment->finance_account_id)
-            : $this->getAccount($tenantId, '1010'); // Default to Cash Drawer
-
         $netAmount = (float) ($expense->net_amount ?: $expense->amount);
         $vatAmount = (float) ($expense->vat_amount ?: 0.00);
         $totalAmount = (float) $expense->amount;
 
+        // If UNPAID: Accrue expense to Accounts Payable (Zero Cash Movement)
+        if (in_array(strtolower($expense->status), ['unpaid', 'pending', 'draft'], true)) {
+            $ref = 'EXPENSE-ACCRUAL-' . $expense->id;
+            $apAccount = $this->getAccount($tenantId, '2010');
+
+            $lines = [];
+            $lines[] = [
+                'account' => $expenseAccount,
+                'entry_type' => 'DEBIT',
+                'amount' => $netAmount,
+                'description' => "Accrued Expense: {$expense->title}",
+            ];
+
+            if ($vatAmount > 0) {
+                $vatAccount = $this->getAccount($tenantId, '2050');
+                $lines[] = [
+                    'account' => $vatAccount,
+                    'entry_type' => 'DEBIT',
+                    'amount' => $vatAmount,
+                    'description' => "Input VAT for Expense #{$expense->id}",
+                ];
+            }
+
+            $lines[] = [
+                'account' => $apAccount,
+                'entry_type' => 'CREDIT',
+                'amount' => $totalAmount,
+                'description' => "Payable accrued for Expense #{$expense->id}",
+            ];
+
+            return $this->postJournal(
+                $tenantId,
+                $branchId,
+                'EXPENSE_ACCRUAL',
+                $expense->id,
+                $ref,
+                "Accrued Expense: {$expense->title}",
+                Carbon::parse($expense->expense_date)->toDateString(),
+                $lines,
+                $expense->created_by
+            );
+        }
+
+        // If PAID: Settlement stage
+        $payment = null;
+        if ($paymentOrOptions instanceof Payment) {
+            $payment = $paymentOrOptions;
+        } else {
+            $options = is_array($paymentOrOptions) ? $paymentOrOptions : [];
+            $method = $expense->payment_method ?: ($options['payment_method'] ?? 'Bank Transfer');
+            $isBank = in_array(strtolower($method), ['bank transfer', 'bank', 'cheque'], true);
+            $isCard = in_array(strtolower($method), ['card', 'credit card'], true);
+
+            $settleAcc = $isCard
+                ? $this->getAccount($tenantId, '1030')
+                : ($isBank ? $this->getAccount($tenantId, '1020') : $this->getAccount($tenantId, '1010'));
+
+            $count = Payment::where('tenant_id', $tenantId)->count() + 1;
+            $payment = Payment::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'payment_number' => 'PAY-EXP-' . str_pad($count, 5, '0', STR_PAD_LEFT),
+                'direction' => 'OUT',
+                'finance_account_id' => $settleAcc->id,
+                'payment_method' => $method,
+                'amount' => $totalAmount,
+                'source_type' => 'EXPENSE',
+                'source_id' => $expense->id,
+                'payee_payer' => 'Operational Vendor',
+                'transaction_reference' => $expense->reference ?? ($options['reference'] ?? null),
+                'notes' => $expense->description ?? $expense->title,
+                'status' => 'COMPLETED',
+                'processed_by' => $expense->approved_by ?: $expense->created_by,
+                'payment_date' => $expense->expense_date ?? now(),
+            ]);
+        }
+
+        $ref = 'EXPENSE-PAYMENT-' . $expense->id . '-' . $payment->id;
+        $settleAccount = $payment->finance_account_id
+            ? FinanceAccount::find($payment->finance_account_id)
+            : $this->getAccount($tenantId, '1020');
+
+        $options = is_array($paymentOrOptions) ? $paymentOrOptions : [];
+        $liabilityAccountCode = $options['liability_account_code'] ?? null;
+
+        $debitAccount = $liabilityAccountCode
+            ? $this->getAccount($tenantId, $liabilityAccountCode)
+            : $expenseAccount;
+
         $lines = [];
         $lines[] = [
-            'account' => $expenseAccount,
+            'account' => $debitAccount,
             'entry_type' => 'DEBIT',
             'amount' => $netAmount,
             'description' => "Expense: {$expense->title} ({$expense->description})",
@@ -723,7 +808,7 @@ class FinancePostingService
             $vatAccount = $this->getAccount($tenantId, '2050');
             $lines[] = [
                 'account' => $vatAccount,
-                'entry_type' => 'DEBIT', // Input VAT recoverable
+                'entry_type' => 'DEBIT',
                 'amount' => $vatAmount,
                 'description' => "Input VAT for Expense #{$expense->id}",
             ];
