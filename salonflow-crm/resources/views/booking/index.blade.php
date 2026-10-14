@@ -60,7 +60,7 @@
                                 <span class="text-[11px] text-gray-500">{{ $svc['duration'] }} mins • {{ $svc['category'] }}</span>
                             </div>
                         </div>
-                        <span class="font-bold font-mono text-sm text-gray-900">${{ number_format($svc['price'], 2) }}</span>
+                        <span class="font-bold font-mono text-sm text-gray-900">@currency($svc['price'])</span>
                     </label>
                 @endforeach
             </div>
@@ -112,8 +112,8 @@
                     <input type="text" id="client-name" placeholder="First and last name" class="w-full text-xs border border-gray-300 rounded-lg p-2.5" required>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Mobile Phone (for SMS Confirmation)</label>
-                    <input type="tel" id="client-phone" placeholder="+1 (555) 000-0000" class="w-full text-xs border border-gray-300 rounded-lg p-2.5" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Mobile Phone (Sri Lankan Mobile: 07X / +94)</label>
+                    <input type="tel" id="client-phone" placeholder="077 123 4567 or +94 77 123 4567" class="w-full text-xs border border-gray-300 rounded-lg p-2.5" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Email Address</label>
@@ -129,7 +129,7 @@
                     <p id="summary-datetime-label" class="text-gray-600 text-[11px]">Tomorrow at 10:00 AM • Specialist: Any Available</p>
                 </div>
                 <div class="text-right">
-                    <span id="summary-price-label" class="font-mono text-xl font-bold text-navy block">$245.00</span>
+                    <span id="summary-price-label" class="font-mono text-xl font-bold text-navy block">Rs. 0.00</span>
                     <span class="text-[10px] text-emerald-700 font-semibold">Pay at salon upon service</span>
                 </div>
             </div>
@@ -173,7 +173,7 @@
             </div>
             <div class="flex items-center justify-between text-gray-700 font-mono pt-2 border-t border-gray-200">
                 <span>Date: Today at 10:00 AM - 12:30 PM</span>
-                <span class="font-bold text-gray-900">$245.00</span>
+                <span class="font-bold text-gray-900">Rs. 4,500.00</span>
             </div>
         </div>
     </div>
@@ -222,7 +222,7 @@
 
             document.getElementById('summary-service-label').innerText = svcName;
             document.getElementById('summary-datetime-label').innerText = `${date} at ${time} • Specialist: ${staff}`;
-            document.getElementById('summary-price-label').innerText = '$' + Number(svcPrice).toFixed(2);
+            document.getElementById('summary-price-label').innerText = 'Rs. ' + Number(svcPrice).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
         async function confirmPublicBooking() {

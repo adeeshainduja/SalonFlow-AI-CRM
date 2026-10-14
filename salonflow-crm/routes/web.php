@@ -54,6 +54,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
         Route::get('/sales/{sale}/invoice', [PosController::class, 'invoice'])->name('invoice');
         Route::post('/register/close', [PosController::class, 'closeRegister'])->name('register.close');
+
+        // Parked Tickets Management
+        Route::get('/parked-tickets', [PosController::class, 'getParkedTickets'])->name('parked.list');
+        Route::post('/park-ticket', [PosController::class, 'parkTicket'])->name('park');
+        Route::post('/parked-tickets/{sale}/resume', [PosController::class, 'resumeParkedTicket'])->name('parked.resume');
+        Route::delete('/parked-tickets/{sale}', [PosController::class, 'cancelParkedTicket'])->name('parked.cancel');
     });
 
 // Operations Module & Company Admin Catalog Management
@@ -66,7 +72,11 @@ Route::prefix('operations')->name('operations.')->group(function () {
     // Services & Methods
     Route::get('/services', [OperationsController::class, 'services'])->name('services')->middleware('permission:services.view');
     Route::post('/services', [OperationsController::class, 'storeService'])->name('services.store')->middleware('permission:services.create');
+    Route::put('/services/{service}', [OperationsController::class, 'updateService'])->name('services.update')->middleware('permission:services.edit');
+    Route::patch('/services/{service}/toggle-status', [OperationsController::class, 'toggleServiceStatus'])->name('services.toggle-status')->middleware('permission:services.edit');
     Route::post('/services/categories', [OperationsController::class, 'storeServiceCategory'])->name('services.categories.store')->middleware('permission:services.create');
+    Route::put('/services/categories/{category}', [OperationsController::class, 'updateServiceCategory'])->name('services.categories.update')->middleware('permission:services.edit');
+    Route::patch('/services/categories/{category}/toggle-status', [OperationsController::class, 'toggleServiceCategoryStatus'])->name('services.categories.toggle-status')->middleware('permission:services.edit');
     Route::get('/services/{service}/manage', [OperationsController::class, 'serviceManage'])->name('services.manage')->middleware('permission:services.edit');
     Route::post('/services/{service}/methods', [OperationsController::class, 'storeServiceMethod'])->name('services.methods.store')->middleware('permission:services.edit');
     Route::delete('/services/methods/{method}', [OperationsController::class, 'deleteServiceMethod'])->name('services.methods.delete')->middleware('permission:services.delete');
@@ -81,6 +91,9 @@ Route::prefix('operations')->name('operations.')->group(function () {
     // Packages (Bundles & Prepaid)
     Route::get('/packages', [OperationsController::class, 'packages'])->name('packages')->middleware('permission:packages.view');
     Route::post('/packages', [OperationsController::class, 'storePackage'])->name('packages.store')->middleware('permission:packages.create');
+    Route::put('/packages/{package}', [OperationsController::class, 'updatePackage'])->name('packages.update')->middleware('permission:packages.edit');
+    Route::patch('/packages/{package}/toggle-status', [OperationsController::class, 'togglePackageStatus'])->name('packages.toggle-status')->middleware('permission:packages.edit');
+    Route::delete('/packages/{package}', [OperationsController::class, 'deletePackage'])->name('packages.delete')->middleware('permission:packages.delete');
 
     Route::get('/staff', [OperationsController::class, 'staff'])->name('staff')->middleware('permission:staff.view');
     Route::post('/staff', [OperationsController::class, 'storeStaff'])->name('staff.store')->middleware('permission:staff.create');
@@ -97,9 +110,6 @@ Route::prefix('operations')->name('operations.')->group(function () {
 
     // Customers
     Route::put('/customers/{customer}', [OperationsController::class, 'updateCustomer'])->name('customers.update')->middleware('permission:customers.edit');
-
-    // Services
-    Route::put('/services/{service}', [OperationsController::class, 'updateService'])->name('services.update')->middleware('permission:services.edit');
 
     // Appointments
     Route::post('/appointments', [OperationsController::class, 'storeAppointment'])->name('appointments.store')->middleware('permission:appointments.create');
