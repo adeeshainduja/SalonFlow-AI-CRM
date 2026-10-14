@@ -265,7 +265,9 @@ Route::prefix('marketing')->name('marketing.')->middleware(['permission:marketin
     Route::post('/memberships', [MarketingController::class, 'storeMembership'])->name('memberships.store');
     Route::get('/campaigns', [MarketingController::class, 'campaigns'])->name('campaigns');
     Route::post('/campaigns', [MarketingController::class, 'storeCampaign'])->name('campaigns.store');
-    Route::get('/reviews', [MarketingController::class, 'reviews'])->name('reviews');
+    Route::get('/reviews', [App\Http\Controllers\ReviewsReputationController::class, 'index'])->name('reviews');
+    Route::post('/reviews/{review}/respond', [App\Http\Controllers\ReviewsReputationController::class, 'respond'])->name('reviews.respond');
+    Route::post('/reviews/{review}/moderate', [App\Http\Controllers\ReviewsReputationController::class, 'moderate'])->name('reviews.moderate');
 });
 
 // Reports Module
@@ -397,5 +399,16 @@ Route::prefix('super-admin')->name('super-admin.')->group(function () {
 Route::get('/booking', [BookingPortalController::class, 'index'])->name('booking.index');
 Route::post('/booking', [BookingPortalController::class, 'book'])->name('booking.store');
 Route::get('/booking/available-slots', [BookingPortalController::class, 'availableSlots'])->name('booking.slots');
+
+// Client Portal Tokenized Review Invitations
+Route::get('/client-portal/review/{token}', [App\Http\Controllers\ClientPortalController::class, 'reviewInvite'])->name('client-portal.review');
+Route::post('/client-portal/review/{token}', [App\Http\Controllers\ClientPortalController::class, 'submitReviewInvite'])->name('client-portal.review.submit');
+
+// Company Settings - API Credentials
+Route::prefix('settings')->name('settings.')->middleware(['permission:admin_settings.view|admin_settings.edit'])->group(function () {
+    Route::get('/api-credentials', [App\Http\Controllers\ApiCredentialController::class, 'index'])->name('api-credentials');
+    Route::post('/api-credentials', [App\Http\Controllers\ApiCredentialController::class, 'store'])->name('api-credentials.store');
+    Route::delete('/api-credentials/{id}', [App\Http\Controllers\ApiCredentialController::class, 'destroy'])->name('api-credentials.destroy');
+});
 
 
