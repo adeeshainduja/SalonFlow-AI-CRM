@@ -61,6 +61,7 @@ class Staff extends Model
     protected $fillable = [
         'tenant_id',
         'user_id',
+        'job_position_id',
         'stylist_level_id',
         'first_name',
         'last_name',
@@ -311,6 +312,120 @@ class Staff extends Model
     public function commissions(): HasMany
     {
         return $this->hasMany(Commission::class);
+    }
+
+    public function jobPosition(): BelongsTo
+    {
+        return $this->belongsTo(EmployeeJobPosition::class, 'job_position_id');
+    }
+
+    public function compensationPolicies(): HasMany
+    {
+        return $this->hasMany(EmployeeCompensationPolicy::class, 'staff_id');
+    }
+
+    public function activeCompensationPolicy(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(EmployeeCompensationPolicy::class, 'staff_id')
+            ->where('is_active', true)
+            ->latestOfMany('effective_date');
+    }
+
+    /**
+     * Resolves effective compensation policy using hierarchical priority:
+     * 1. Employee-specific salary policy
+     * 2. Job-position salary default
+     * 3. Company-wide payroll default
+     *
+     * @return array<string, mixed>
+     */
+    public function getEffectiveCompensationPolicy(): array
+    {
+        // 1. Employee-specific active policy
+        $policy = $this->relationLoaded('activeCompensationPolicy')
+            ? $this->activeCompensationPolicy
+            : $this->activeCompensationPolicy()->first();
+
+        if ($policy) {
+            return [
+                'source' => 'employee_override',
+                'policy_id' => $policy->id,
+                'job_position_id' => $policy->job_position_id ?? $this->job_position_id,
+                'job_position_name' => $policy->jobPosition?->name ?? ($this->jobPosition?->name ?? ($this->job_title ?: 'Stylist')),
+                'salary_method' => $policy->salary_method ?: 'fixed_salary',
+                'basic_salary' => (float) $policy->basic_salary,
+                'commission_enabled' => (bool) $policy->commission_enabled,
+                'commission_rate' => (float) $policy->commission_rate,
+                'commission_basis' => $policy->commission_basis ?: 'personal_service',
+                'monthly_allowance' => (float) $policy->monthly_allowance,
+                'overtime_eligible' => (bool) $policy->overtime_eligible,
+                'overtime_rate' => (float) $policy->overtime_rate,
+                'overtime_multiplier' => (float) ($policy->overtime_multiplier ?: 1.50),
+                'epf_eligible' => (bool) $policy->epf_eligible,
+                'etf_eligible' => (bool) $policy->etf_eligible,
+                'effective_date' => $policy->effective_date?->format('Y-m-d'),
+                'notes' => $policy->notes,
+                'is_configured' => true,
+            ];
+        }
+
+        // 2. Job-position default
+        $position = $this->relationLoaded('jobPosition')
+            ? $this->jobPosition
+            : $this->jobPosition()->first();
+
+        if ($position) {
+            return [
+                'source' => 'job_position_default',
+                'policy_id' => null,
+                'job_position_id' => $position->id,
+                'job_position_name' => $position->name,
+                'salary_method' => $position->salary_method ?: 'fixed_salary',
+                'basic_salary' => (float) $position->default_basic_salary,
+                'commission_enabled' => (bool) $position->commission_enabled,
+                'commission_rate' => (float) $position->default_commission_rate,
+                'commission_basis' => $position->commission_basis ?: 'personal_service',
+                'monthly_allowance' => 0.00,
+                'overtime_eligible' => (bool) $position->overtime_eligible,
+                'overtime_rate' => 0.00,
+                'overtime_multiplier' => (float) ($position->overtime_rate_multiplier ?: 1.50),
+                'epf_eligible' => true,
+                'etf_eligible' => true,
+                'effective_date' => null,
+                'notes' => 'Using position default: ' . $position->name,
+                'is_configured' => true,
+            ];
+        }
+
+        // 3. Fallback to existing staff fields / company defaults
+        $financeSettings = app(\App\Services\CompanyFinanceSettingsService::class)->getSettings($this->tenant_id);
+        $companyBase = (float) ($financeSettings['standard_monthly_base'] ?? 0.00);
+        $companyAllowance = (float) ($financeSettings['standard_allowance'] ?? 0.00);
+        $companyCommRate = (float) ($financeSettings['default_commission_rate'] ?? 25.00);
+
+        $hasStaffComm = !empty($this->commission_rate);
+        $effComm = $hasStaffComm ? (float) $this->commission_rate : $companyCommRate;
+
+        return [
+            'source' => $companyBase > 0 ? 'company_default' : 'unconfigured',
+            'policy_id' => null,
+            'job_position_id' => null,
+            'job_position_name' => $this->job_title ?: 'Standard Staff',
+            'salary_method' => $companyBase > 0 ? 'basic_plus_commission' : 'commission_only',
+            'basic_salary' => $companyBase,
+            'commission_enabled' => true,
+            'commission_rate' => $effComm,
+            'commission_basis' => 'personal_service',
+            'monthly_allowance' => $companyAllowance,
+            'overtime_eligible' => false,
+            'overtime_rate' => 0.00,
+            'overtime_multiplier' => 1.50,
+            'epf_eligible' => true,
+            'etf_eligible' => true,
+            'effective_date' => null,
+            'notes' => $companyBase > 0 ? 'Using company-wide defaults' : 'Compensation policy unconfigured',
+            'is_configured' => ($companyBase > 0 || $effComm > 0),
+        ];
     }
 
     public function appointmentServices(): HasMany

@@ -3,6 +3,9 @@
 
     <x-page-header title="Staff & Stylist Management" subtitle="Employee profiles, stylist levels, schedules, service qualifications, commissions, and live attendance">
         <x-slot name="actions">
+            <a href="{{ route('operations.job-positions') }}" class="btn-secondary text-xs">
+                <x-icon name="briefcase" class="w-3.5 h-3.5" /> Job Positions
+            </a>
             <button type="button" onclick="window.openModal('leave-request-modal')" class="btn-secondary text-xs">
                 Request Leave / Shift Swap
             </button>
@@ -700,19 +703,110 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
-                    <label class="block font-semibold text-gray-700 mb-1">Job Title <span class="text-rose-500">*</span></label>
-                    <input type="text" name="job_title" placeholder="e.g. Senior Color Specialist" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <label class="block font-semibold text-gray-700 mb-1">Employee Job Position</label>
+                    <select name="job_position_id" id="add-modal-job-pos-select" onchange="onAddModalJobPositionChange(this)" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
+                        <option value="" data-name="" data-method="basic_plus_commission" data-basic="100000" data-comm="30" data-basis="personal_service" data-ot="1">-- Select Position / Custom --</option>
+                        @foreach($jobPositions ?? [] as $jp)
+                            <option value="{{ $jp['id'] }}"
+                                    data-name="{{ $jp['name'] }}"
+                                    data-method="{{ $jp['salary_method'] }}"
+                                    data-basic="{{ $jp['default_basic_salary'] }}"
+                                    data-comm-enabled="{{ $jp['commission_enabled'] ? '1' : '0' }}"
+                                    data-comm="{{ $jp['default_commission_rate'] }}"
+                                    data-basis="{{ $jp['commission_basis'] }}"
+                                    data-ot="{{ $jp['overtime_eligible'] ? '1' : '0' }}">
+                                {{ $jp['name'] }} ({{ $jp['department'] }})
+                            </option>
+                        @endforeach
+                    </select>
                 </div>
                 <div>
-                    <label class="block font-semibold text-gray-700 mb-1">Stylist Level</label>
+                    <label class="block font-semibold text-gray-700 mb-1">Job Title / Display Role <span class="text-rose-500">*</span></label>
+                    <input type="text" id="add-modal-job-title" name="job_title" placeholder="e.g. Senior Hair Stylist" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Stylist Seniority Tier</label>
                     <select name="stylist_level_id" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
                         <option value="">-- Standard Stylist --</option>
                         @foreach($stylistLevels as $lvl)
                             <option value="{{ $lvl['id'] }}">{{ $lvl['name'] }} (+{{ format_currency($lvl['default_premium']) }})</option>
                         @endforeach
                     </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-gray-700 mb-1">Employment Type</label>
+                    <select name="employment_type" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
+                        @foreach(['Full-Time', 'Part-Time', 'Contract', 'Booth Renter', 'Commission-Only', 'Apprentice'] as $type)
+                            <option value="{{ $type }}">{{ $type }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <!-- Salary & Commission Policy Section -->
+            <div class="p-3 bg-indigo-50/60 rounded-lg border border-indigo-100 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                        <x-icon name="credit-card" class="w-3.5 h-3.5 text-indigo-700" />
+                        Salary & Commission Agreement
+                    </span>
+                    <span class="text-[10px] text-indigo-700 font-medium" id="add-modal-policy-badge">Auto-loaded from Position</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-700 mb-0.5">Salary Payment Method</label>
+                        <select name="salary_method" id="add-modal-salary-method" class="w-full text-xs border border-gray-300 rounded-lg p-1.5 bg-white" onchange="onAddModalSalaryMethodChange(this.value)">
+                            <option value="fixed_salary">Method 1 — Fixed Salary</option>
+                            <option value="commission_only">Method 2 — Commission Only</option>
+                            <option value="basic_plus_commission" selected>Method 3 — Basic Salary + Commission</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-700 mb-0.5">Monthly Basic Salary (LKR)</label>
+                        <input type="number" step="1000" min="0" name="basic_salary" id="add-modal-basic-salary" value="100000" class="w-full text-xs border border-gray-300 rounded-lg p-1.5 font-mono font-bold">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-700 mb-0.5">Commission %</label>
+                        <input type="number" step="0.5" min="0" max="100" name="commission_rate" id="add-modal-comm-rate" value="30" class="w-full text-xs border border-gray-300 rounded-lg p-1.5 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-700 mb-0.5">Calculation Basis</label>
+                        <select name="commission_basis" id="add-modal-comm-basis" class="w-full text-xs border border-gray-300 rounded-lg p-1.5 bg-white">
+                            <option value="personal_service">A. Personal Service</option>
+                            <option value="personal_product">B. Product Sales</option>
+                            <option value="branch_sales">C. Branch Sales</option>
+                            <option value="fixed_per_service">D. Fixed Per Service</option>
+                            <option value="tiered">E. Tiered Volume</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-700 mb-0.5">Monthly Allowance (LKR)</label>
+                        <input type="number" step="500" min="0" name="monthly_allowance" id="add-modal-allowance" value="0" class="w-full text-xs border border-gray-300 rounded-lg p-1.5 font-mono">
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-4 text-[11px] text-gray-700 pt-1 border-t border-indigo-100">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" name="overtime_eligible" id="add-modal-ot-eligible" value="1" checked class="rounded text-indigo-900 focus:ring-navy">
+                        <span>Overtime Eligible</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" name="epf_eligible" id="add-modal-epf-eligible" value="1" checked class="rounded text-indigo-900 focus:ring-navy">
+                        <span>Sri Lankan EPF (8% / 12%)</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" name="etf_eligible" id="add-modal-etf-eligible" value="1" checked class="rounded text-indigo-900 focus:ring-navy">
+                        <span>ETF (3%)</span>
+                    </label>
                 </div>
             </div>
 
@@ -1274,6 +1368,55 @@
 
         function openNewStaffModal() {
             window.openModal('add-staff-modal');
+        }
+
+        function onAddModalJobPositionChange(select) {
+            const opt = select.options[select.selectedIndex];
+            if (!opt) return;
+
+            const name = opt.dataset.name || '';
+            const method = opt.dataset.method || 'basic_plus_commission';
+            const basic = opt.dataset.basic || '100000';
+            const comm = opt.dataset.comm || '30';
+            const basis = opt.dataset.basis || 'personal_service';
+            const ot = opt.dataset.ot === '1';
+
+            if (name) {
+                const titleInput = document.getElementById('add-modal-job-title');
+                if (titleInput) titleInput.value = name;
+            }
+
+            const methodSelect = document.getElementById('add-modal-salary-method');
+            if (methodSelect) methodSelect.value = method;
+
+            const basicInput = document.getElementById('add-modal-basic-salary');
+            if (basicInput) basicInput.value = basic;
+
+            const commInput = document.getElementById('add-modal-comm-rate');
+            if (commInput) commInput.value = comm;
+
+            const basisSelect = document.getElementById('add-modal-comm-basis');
+            if (basisSelect) basisSelect.value = basis;
+
+            const otCheckbox = document.getElementById('add-modal-ot-eligible');
+            if (otCheckbox) otCheckbox.checked = ot;
+
+            const badge = document.getElementById('add-modal-policy-badge');
+            if (badge) {
+                badge.innerText = name ? `Loaded from: ${name}` : 'Custom / Unassigned';
+            }
+
+            onAddModalSalaryMethodChange(method);
+        }
+
+        function onAddModalSalaryMethodChange(method) {
+            const basicInput = document.getElementById('add-modal-basic-salary');
+            const commInput = document.getElementById('add-modal-comm-rate');
+            if (method === 'commission_only') {
+                if (basicInput) basicInput.value = '0';
+            } else if (method === 'fixed_salary') {
+                if (commInput) commInput.value = '0';
+            }
         }
     </script>
     @endpush
