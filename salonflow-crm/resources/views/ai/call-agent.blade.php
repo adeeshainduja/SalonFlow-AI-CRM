@@ -60,7 +60,7 @@
     <x-modal id="call-audio-modal" title="Call Audio Recording & Transcript" maxWidth="max-w-md" subtitle="Full audio playback with stereo neural voice separation">
         <div class="space-y-4 text-xs">
             <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg space-y-2">
-                <span class="text-gray-500 font-semibold" id="audio-caller-title">Caller: +1 555-892-1201</span>
+                <span class="text-gray-500 font-semibold" id="audio-caller-title">Caller: +94 77 123 4567</span>
                 <!-- Audio Waveform player -->
                 <div class="flex items-center gap-2 pt-1">
                     <button type="button" onclick="window.showToast('Playing synthetic neural voice audio...', 'info')" class="w-8 h-8 rounded-full bg-navy text-white flex items-center justify-center font-bold">
@@ -73,7 +73,7 @@
                 </div>
             </div>
             <p class="text-gray-600 leading-relaxed text-[11px]">
-                "Good morning! Thank you for calling Salon Alpha Luxury Spa. I am your AI concierge. Marcus Vance has availability starting at 10:00 AM for the Signature Balayage & Gloss..."
+                "Good morning! Thank you for calling {{ $currentTenant['name'] }}. I am your AI concierge. How may I assist you with your salon appointment today?"
             </p>
         </div>
         <x-slot name="footer">
