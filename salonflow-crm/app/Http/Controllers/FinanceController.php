@@ -622,33 +622,90 @@ class FinanceController extends Controller
         $tenantId = $ctx['currentTenant']['id'];
 
         $financeSettings = $this->financeService->getSettings($tenantId);
-        $baseSalary = (float) ($financeSettings['standard_monthly_base'] ?? 1500.00);
-        $standardAllowance = (float) ($financeSettings['standard_allowance'] ?? 100.00);
-        $standardDeduction = (float) ($financeSettings['standard_deduction'] ?? 50.00);
+        $standardDeductionBase = (float) ($financeSettings['standard_deduction'] ?? 0.00);
 
-        $dbStaff = Staff::where('tenant_id', $tenantId)->with(['commissions'])->get();
+        $dbStaff = Staff::where('tenant_id', $tenantId)
+            ->with(['commissions', 'jobPosition', 'activeCompensationPolicy.jobPosition', 'branches'])
+            ->get();
         $payrollPeriod = now()->startOfMonth()->format('M 01, Y') . ' - ' . now()->format('M t, Y');
 
-        $payrollList = $dbStaff->map(function ($s) use ($baseSalary, $standardAllowance, $standardDeduction) {
-            $commissions = (float) $s->commissions->where('status', '!=', 'cancelled')->sum('total_commission');
-            $gross = $baseSalary + $commissions + $standardAllowance;
-            $net = $gross - $standardDeduction;
+        $payrollList = $dbStaff->map(function ($s) use ($standardDeductionBase) {
+            $comp = $s->getEffectiveCompensationPolicy();
+            $salaryMethod = $comp['salary_method'] ?? 'fixed_salary';
+
+            $baseSalary = match ($salaryMethod) {
+                'commission_only' => 0.00,
+                default => (float) ($comp['basic_salary'] ?? 0.00),
+            };
+
+            // Commission calculation: approved commissions preferred, fallback to non-cancelled
+            $approvedComm = (float) $s->commissions->where('status', 'approved')->sum('total_commission');
+            $commissions = $approvedComm > 0
+                ? $approvedComm
+                : (float) $s->commissions->where('status', '!=', 'cancelled')->sum('total_commission');
+
+            if ($salaryMethod === 'fixed_salary' && empty($comp['commission_enabled'])) {
+                $commissions = 0.00;
+            }
+
+            $allowances = (float) ($comp['monthly_allowance'] ?? 0.00);
+            $overtimeAmount = 0.00;
+
+            // Gross Pay = Basic Salary + Approved Commission + Allowances + Approved Overtime
+            $gross = round($baseSalary + $commissions + $allowances + $overtimeAmount, 2);
+
+            // Sri Lankan Statutory Payroll Obligations
+            // EPF: Employee 8%, Employer 12% on eligible earnings (Basic)
+            $epfEmployee = ($comp['epf_eligible'] && $baseSalary > 0) ? round($baseSalary * 0.08, 2) : 0.00;
+            $epfEmployer = ($comp['epf_eligible'] && $baseSalary > 0) ? round($baseSalary * 0.12, 2) : 0.00;
+
+            // ETF: Employer 3% on eligible earnings (not deducted from employee)
+            $etfEmployer = ($comp['etf_eligible'] && $baseSalary > 0) ? round($baseSalary * 0.03, 2) : 0.00;
+
+            $totalDeductions = round($standardDeductionBase + $epfEmployee, 2);
+            $net = round(max(0.00, $gross - $totalDeductions), 2);
+
+            // Month to date commissionable sales
+            $commissionableSales = (float) \App\Models\SaleItem::where('staff_id', $s->id)
+                ->whereHas('sale', fn($q) => $q->where('status', 'completed')->whereBetween('sale_date', [now()->startOfMonth(), now()->endOfMonth()]))
+                ->sum('total_amount');
+
+            $primaryBranch = $s->branches->where('pivot.is_primary', 1)->first() ?: $s->branches->first();
 
             return [
                 'id' => $s->id,
                 'staff' => $s->full_name,
-                'role' => $s->job_title ?? 'Salon Specialist',
+                'role' => $comp['job_position_name'],
+                'job_position' => $comp['job_position_name'],
+                'branch' => $primaryBranch?->name ?? 'Main Branch',
+                'salary_method' => $salaryMethod,
+                'salary_method_label' => match ($salaryMethod) {
+                    'fixed_salary' => 'Fixed Salary',
+                    'commission_only' => 'Commission Only',
+                    'basic_plus_commission' => 'Basic Salary + Commission',
+                    default => ucfirst(str_replace('_', ' ', $salaryMethod)),
+                },
                 'base' => $baseSalary,
+                'commissionable_sales' => $commissionableSales,
+                'commission_rate' => (float) $comp['commission_rate'],
+                'commission_basis' => $comp['commission_basis'],
                 'commissions' => $commissions,
-                'bonuses' => $standardAllowance,
-                'deductions' => $standardDeduction,
+                'allowances' => $allowances,
+                'bonuses' => $allowances,
+                'overtime' => $overtimeAmount,
+                'epf_employee' => $epfEmployee,
+                'epf_employer' => $epfEmployer,
+                'etf_employer' => $etfEmployer,
+                'deductions' => $totalDeductions,
                 'gross' => $gross,
                 'net' => $net,
+                'policy_source' => $comp['source'],
+                'is_configured' => $comp['is_configured'],
                 'status' => 'Ready for Review',
             ];
         })->toArray();
 
-        $runs = PayrollRun::where('tenant_id', $tenantId)->with(['processor'])->latest()->take(10)->get();
+        $runs = PayrollRun::where('tenant_id', $tenantId)->with(['processor', 'items.staff'])->latest()->take(10)->get();
 
         return view('finance.payroll', array_merge($ctx, compact('payrollPeriod', 'payrollList', 'runs', 'financeSettings')));
     }
@@ -659,17 +716,17 @@ class FinanceController extends Controller
         $tenantId = $ctx['currentTenant']['id'];
         $financeSettings = $this->financeService->getSettings($tenantId);
 
-        $dbStaff = Staff::where('tenant_id', $tenantId)->with(['commissions'])->get();
+        $dbStaff = Staff::where('tenant_id', $tenantId)
+            ->with(['commissions', 'jobPosition', 'activeCompensationPolicy.jobPosition', 'branches'])
+            ->get();
 
         if ($dbStaff->isEmpty()) {
             return back()->with('error', 'No staff found for this salon to process payroll.');
         }
 
-        $baseSalary = (float) ($financeSettings['standard_monthly_base'] ?? 1500.00);
-        $standardAllowance = (float) ($financeSettings['standard_allowance'] ?? 100.00);
-        $standardDeduction = (float) ($financeSettings['standard_deduction'] ?? 50.00);
+        $standardDeductionBase = (float) ($financeSettings['standard_deduction'] ?? 0.00);
 
-        DB::transaction(function () use ($tenantId, $dbStaff, $baseSalary, $standardAllowance, $standardDeduction) {
+        DB::transaction(function () use ($tenantId, $dbStaff, $standardDeductionBase) {
             $run = PayrollRun::create([
                 'tenant_id' => $tenantId,
                 'period_start' => now()->startOfMonth(),
@@ -687,29 +744,60 @@ class FinanceController extends Controller
             $totalDed = 0;
 
             foreach ($dbStaff as $st) {
-                $comm = (float) $st->commissions->where('status', 'approved')->sum('total_commission');
-                $gross = $baseSalary + $comm + $standardAllowance;
-                $net = $gross - $standardDeduction;
+                $comp = $st->getEffectiveCompensationPolicy();
+                $salaryMethod = $comp['salary_method'] ?? 'fixed_salary';
+
+                $baseSalary = match ($salaryMethod) {
+                    'commission_only' => 0.00,
+                    default => (float) ($comp['basic_salary'] ?? 0.00),
+                };
+
+                $approvedComm = (float) $st->commissions->where('status', 'approved')->sum('total_commission');
+                $comm = $approvedComm > 0 ? $approvedComm : (float) $st->commissions->where('status', '!=', 'cancelled')->sum('total_commission');
+
+                if ($salaryMethod === 'fixed_salary' && empty($comp['commission_enabled'])) {
+                    $comm = 0.00;
+                }
+
+                $allowance = (float) ($comp['monthly_allowance'] ?? 0.00);
+                $overtime = 0.00;
+                $gross = round($baseSalary + $comm + $allowance + $overtime, 2);
+
+                $epfEmployee = ($comp['epf_eligible'] && $baseSalary > 0) ? round($baseSalary * 0.08, 2) : 0.00;
+                $epfEmployer = ($comp['epf_eligible'] && $baseSalary > 0) ? round($baseSalary * 0.12, 2) : 0.00;
+                $etfEmployer = ($comp['etf_eligible'] && $baseSalary > 0) ? round($baseSalary * 0.03, 2) : 0.00;
+
+                $totalDeductions = round($standardDeductionBase + $epfEmployee, 2);
+                $net = round(max(0.00, $gross - $totalDeductions), 2);
 
                 PayrollItem::create([
                     'payroll_run_id' => $run->id,
                     'staff_id' => $st->id,
+                    'job_position_name' => $comp['job_position_name'],
+                    'salary_method' => $salaryMethod,
                     'base_salary' => $baseSalary,
                     'commission_amount' => $comm,
-                    'bonuses' => $standardAllowance,
-                    'deductions' => $standardDeduction,
+                    'allowances' => $allowance,
+                    'overtime_amount' => $overtime,
+                    'gross_salary' => $gross,
+                    'bonuses' => $allowance,
+                    'deductions' => $totalDeductions,
+                    'epf_employee_amount' => $epfEmployee,
+                    'epf_employer_amount' => $epfEmployer,
+                    'etf_employer_amount' => $etfEmployer,
                     'net_salary' => $net,
-                    'notes' => 'Payroll calculation based on saved company policy',
+                    'status' => 'finalized',
+                    'notes' => "Calculated via {$comp['source']} for {$comp['job_position_name']}",
                 ]);
 
-                Commission::where('staff_id', $st->id)->where('status', 'approved')->update([
+                Commission::where('staff_id', $st->id)->whereIn('status', ['approved', 'pending'])->update([
                     'status' => 'paid',
                     'paid_at' => now(),
                 ]);
 
                 $totalGross += $gross;
                 $totalNet += $net;
-                $totalDed += $standardDeduction;
+                $totalDed += $totalDeductions;
             }
 
             $run->update([
@@ -723,7 +811,7 @@ class FinanceController extends Controller
                 entityType: 'PayrollRun',
                 entityId: $run->id,
                 oldValues: null,
-                newValues: ['total_net' => $totalNet, 'staff_count' => $dbStaff->count()],
+                newValues: ['total_net' => $totalNet, 'total_gross' => $totalGross, 'staff_count' => $dbStaff->count()],
                 tenantId: $tenantId,
                 userId: auth()->id()
             );

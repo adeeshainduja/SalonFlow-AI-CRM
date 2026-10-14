@@ -111,15 +111,79 @@ class CommissionCalculationService
             }
         }
 
-        // 4. Staff Level Rule (if individual commission_rate set on staff model)
-        if ($staff && !empty($staff->commission_rate) && (float) $staff->commission_rate > 0) {
-            return [
-                'rule_name' => "Staff Profile Override ({$staff->full_name})",
-                'priority' => 2,
-                'rate' => (float) $staff->commission_rate,
-                'fixed_amount' => 0.0,
-                'method' => 'percentage',
-            ];
+        // 4. Hierarchical Policy (Employee override or Job-Position default)
+        if ($staff) {
+            $comp = $staff->getEffectiveCompensationPolicy();
+            if (!$comp['commission_enabled']) {
+                return [
+                    'rule_name' => "Commission Disabled ({$comp['job_position_name']})",
+                    'priority' => 2,
+                    'rate' => 0.0,
+                    'fixed_amount' => 0.0,
+                    'method' => 'percentage',
+                ];
+            }
+
+            $basis = $comp['commission_basis'] ?? 'personal_service';
+            if ($basis === 'personal_service' && $itemType === 'product') {
+                return [
+                    'rule_name' => "Product Excluded from Service Commission ({$staff->full_name})",
+                    'priority' => 2,
+                    'rate' => 0.0,
+                    'fixed_amount' => 0.0,
+                    'method' => 'percentage',
+                ];
+            }
+            if ($basis === 'personal_product' && $itemType === 'service') {
+                return [
+                    'rule_name' => "Service Excluded from Product Commission ({$staff->full_name})",
+                    'priority' => 2,
+                    'rate' => 0.0,
+                    'fixed_amount' => 0.0,
+                    'method' => 'percentage',
+                ];
+            }
+
+            if ($basis === 'fixed_per_service') {
+                return [
+                    'rule_name' => "Fixed Per Service ({$comp['job_position_name']})",
+                    'priority' => 2,
+                    'rate' => 0.0,
+                    'fixed_amount' => (float) ($staff->commission_amount > 0 ? $staff->commission_amount : 500.0),
+                    'method' => 'fixed',
+                ];
+            }
+
+            if ($basis === 'tiered') {
+                $mtdSales = (float) \App\Models\SaleItem::where('staff_id', $staffId)
+                    ->whereHas('sale', fn($q) => $q->where('status', 'completed')->whereBetween('sale_date', [now()->startOfMonth(), now()->endOfMonth()]))
+                    ->sum('total_amount');
+
+                $tieredRate = 10.0;
+                if ($mtdSales > 250000) {
+                    $tieredRate = 20.0;
+                } elseif ($mtdSales > 100000) {
+                    $tieredRate = 15.0;
+                }
+
+                return [
+                    'rule_name' => "Tiered Volume Commission (MTD: LKR " . number_format($mtdSales, 0) . " -> {$tieredRate}%)",
+                    'priority' => 2,
+                    'rate' => $tieredRate,
+                    'fixed_amount' => 0.0,
+                    'method' => 'percentage',
+                ];
+            }
+
+            if ($comp['commission_rate'] > 0) {
+                return [
+                    'rule_name' => "{$comp['job_position_name']} Policy ({$comp['commission_rate']}%)",
+                    'priority' => 2,
+                    'rate' => (float) $comp['commission_rate'],
+                    'fixed_amount' => 0.0,
+                    'method' => 'percentage',
+                ];
+            }
         }
 
         // 5. Company Default Rule (From Company Finance Settings)

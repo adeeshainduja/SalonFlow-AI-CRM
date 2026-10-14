@@ -144,6 +144,11 @@
                     <x-icon name="staff" class="w-3.5 h-3.5 opacity-80" /> Stylist Levels
                 </a>
                 @endif
+                @if($can('staff.view'))
+                <a href="{{ route('operations.job-positions') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.job-positions*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="briefcase" class="w-3.5 h-3.5 opacity-80" /> Job Positions
+                </a>
+                @endif
                 @if($can('branches.view'))
                 <a href="{{ route('operations.branches') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.branches') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="branches" class="w-3.5 h-3.5 opacity-80" /> Branches
