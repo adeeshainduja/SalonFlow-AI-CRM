@@ -6,18 +6,25 @@ use App\Models\Branch;
 use App\Models\Commission;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\FinanceAccount;
+use App\Models\FinancialJournal;
+use App\Models\Income;
 use App\Models\Payment;
+use App\Models\PaymentMethod;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\Refund;
+use App\Models\RentalTransaction;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\Staff;
+use App\Models\SupplierBill;
 use App\Models\Tenant;
 use App\Services\AuditService;
 use App\Services\CommissionCalculationService;
 use App\Services\CompanyFinanceSettingsService;
 use App\Services\DemoDataProvider;
+use App\Services\FinancePostingService;
 use App\Services\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +34,8 @@ class FinanceController extends Controller
 {
     public function __construct(
         protected CompanyFinanceSettingsService $financeService = new CompanyFinanceSettingsService(),
-        protected CommissionCalculationService $commissionService = new CommissionCalculationService()
+        protected CommissionCalculationService $commissionService = new CommissionCalculationService(),
+        protected FinancePostingService $postingService = new FinancePostingService()
     ) {}
     protected function getContext(Request $request): array
     {
@@ -201,6 +209,22 @@ class FinanceController extends Controller
         $cashDrawer = (float) (clone $paymentsQuery)->where('payment_method', 'Cash')->sum('amount');
         $cardTotal = (float) (clone $paymentsQuery)->whereIn('payment_method', ['Card', 'credit_card', 'debit_card'])->sum('amount');
 
+        // Central Double-Entry Ledger Account Balances
+        $this->postingService->ensureDefaultAccounts($tenantId);
+        $cashAccountBal = (float) FinanceAccount::where('tenant_id', $tenantId)->where('code', '1010')->value('current_balance');
+        $bankAccountBal = (float) FinanceAccount::where('tenant_id', $tenantId)->where('code', '1020')->value('current_balance');
+        $cardClearingBal = (float) FinanceAccount::where('tenant_id', $tenantId)->where('code', '1030')->value('current_balance');
+
+        $totalPaymentsReceived = (float) Payment::where('tenant_id', $tenantId)->where('direction', 'IN')->sum('amount');
+        $totalPaymentsMade = (float) Payment::where('tenant_id', $tenantId)->where('direction', 'OUT')->sum('amount');
+        $netCashFlow = round($totalPaymentsReceived - $totalPaymentsMade, 2);
+
+        $supplierPayables = (float) SupplierBill::where('tenant_id', $tenantId)->whereIn('status', ['UNPAID', 'PARTIALLY_PAID'])->sum('balance_amount');
+        $payrollPayables = (float) PayrollRun::where('tenant_id', $tenantId)->where('status', 'approved')->sum('total_net');
+        $rentalDepositsHeld = (float) RentalTransaction::where('tenant_id', $tenantId)->where('status', 'rented_out')->sum('deposit_amount');
+        $rentalRevenue = (float) RentalTransaction::where('tenant_id', $tenantId)->whereIn('status', ['rented_out', 'returned'])->sum(DB::raw('daily_rate * total_days + late_fee + damage_fee'));
+        $outstandingBills = (float) Expense::where('tenant_id', $tenantId)->where('status', 'unpaid')->sum('amount');
+
         $metrics = [
             'total_revenue' => $totalRevenue,
             'collected_payments' => $collectedPayments,
@@ -213,6 +237,17 @@ class FinanceController extends Controller
             'net_profit' => $netProfit,
             'cash_drawer' => $cashDrawer,
             'card_total' => $cardTotal,
+            'cash_balance' => $cashAccountBal,
+            'bank_balance' => $bankAccountBal,
+            'card_clearing_balance' => $cardClearingBal,
+            'payments_received' => $totalPaymentsReceived,
+            'payments_made' => $totalPaymentsMade,
+            'net_cash_flow' => $netCashFlow,
+            'supplier_payables' => $supplierPayables,
+            'payroll_payables' => $payrollPayables,
+            'rental_deposits_held' => $rentalDepositsHeld,
+            'rental_revenue' => $rentalRevenue,
+            'outstanding_bills' => $outstandingBills,
             'company_default_commission' => $financeSettings['default_commission_rate'] ?? 25.0,
             'currency' => $financeSettings['currency'] ?? 'LKR',
         ];
@@ -341,12 +376,13 @@ class FinanceController extends Controller
         $expenses = $dbExpenses->map(function ($e) {
             return [
                 'id' => $e->id,
-                'title' => $e->description ?: ($e->category?->name ?? 'Operating Expense'),
+                'title' => $e->title ?: ($e->description ?: ($e->category?->name ?? 'Operating Expense')),
                 'category' => $e->category?->name ?? 'General Supplies',
-                'vendor' => 'Direct Vendor',
+                'vendor' => $e->supplier?->name ?? 'Direct Vendor',
                 'branch' => $e->branch?->name ?? 'Main Branch',
                 'date' => $e->expense_date?->format('Y-m-d') ?? now()->format('Y-m-d'),
                 'amount' => (float) $e->amount,
+                'vat_amount' => (float) $e->vat_amount,
                 'payment_method' => $e->payment_method ?? 'Cash',
                 'recorded_by' => $e->approver?->name ?? 'Manager',
                 'status' => ucfirst($e->status ?? 'Approved'),
@@ -356,8 +392,10 @@ class FinanceController extends Controller
         })->toArray();
 
         $categories = ExpenseCategory::where('tenant_id', $tenantId)->get();
+        $this->postingService->ensureDefaultAccounts($tenantId);
+        $accounts = FinanceAccount::where('tenant_id', $tenantId)->whereIn('type', ['ASSET'])->get();
 
-        return view('finance.expenses', array_merge($ctx, compact('expenses', 'categories')));
+        return view('finance.expenses', array_merge($ctx, compact('expenses', 'categories', 'accounts')));
     }
 
     public function storeExpense(Request $request)
@@ -372,7 +410,12 @@ class FinanceController extends Controller
             'category_id' => ['nullable', 'exists:expense_categories,id'],
             'payment_method' => ['required', 'string', 'max:50'],
             'expense_date' => ['required', 'date'],
-            'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'], // 5MB limit
+            'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'vat_enabled' => ['nullable', 'boolean'],
+            'vat_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'payment_timing' => ['nullable', 'in:PAID,UNPAID'],
+            'due_date' => ['nullable', 'date'],
+            'reference' => ['nullable', 'string', 'max:255'],
         ]);
 
         if (empty($validated['category_id'])) {
@@ -385,11 +428,17 @@ class FinanceController extends Controller
 
         $receiptPath = null;
         if ($request->hasFile('receipt')) {
-            $receiptPath = $request->file('receipt')->store("tenants/{$tenantId}/receipts", 'public');
+            $receiptPath = $request->file('receipt')->store("expenses/{$tenantId}", 'local');
         }
 
-        $threshold = (float) ($financeSettings['expense_approval_threshold'] ?? 250.00);
-        $initialStatus = ((float) $validated['amount'] <= $threshold) ? 'approved' : 'submitted';
+        $baseAmount = (float) $validated['amount'];
+        $hasVat = $request->boolean('vat_enabled');
+        $vatRate = $hasVat ? (float) ($validated['vat_percentage'] ?? 0) : null;
+        $vatAmount = $hasVat ? round(($baseAmount * ($vatRate ?: 0)) / 100, 2) : 0.00;
+        $totalAmount = round($baseAmount + $vatAmount, 2);
+
+        $timing = $request->input('payment_timing', 'PAID');
+        $initialStatus = ($timing === 'UNPAID') ? 'unpaid' : 'paid';
 
         $branchId = $request->input('branch_id') ?: ($ctx['currentBranch']['id'] ?? null);
         if (!$branchId || !Branch::where('tenant_id', $tenantId)->where('id', $branchId)->exists()) {
@@ -400,14 +449,52 @@ class FinanceController extends Controller
             'tenant_id' => $tenantId,
             'branch_id' => $branchId,
             'expense_category_id' => $validated['category_id'],
-            'amount' => $validated['amount'],
+            'title' => $validated['description'],
+            'net_amount' => $baseAmount,
+            'amount' => $totalAmount,
+            'vat_enabled' => $hasVat,
+            'vat_percentage' => $vatRate,
+            'vat_amount' => $vatAmount,
+            'status' => $initialStatus,
             'payment_method' => $validated['payment_method'],
             'expense_date' => $validated['expense_date'],
+            'due_date' => $validated['due_date'] ?? $validated['expense_date'],
             'description' => $validated['description'],
+            'reference' => $validated['reference'] ?? null,
             'receipt_path' => $receiptPath,
-            'status' => $initialStatus,
             'approved_by' => auth()->id(),
+            'created_by' => auth()->id(),
         ]);
+
+        // If paid immediately, create outgoing payment and post to financial engine
+        if ($initialStatus === 'paid') {
+            $method = $validated['payment_method'];
+            $settleAcc = in_array(strtolower($method), ['card', 'credit card'], true)
+                ? $this->postingService->getAccount($tenantId, '1030')
+                : (in_array(strtolower($method), ['bank transfer', 'bank'], true)
+                    ? $this->postingService->getAccount($tenantId, '1020')
+                    : $this->postingService->getAccount($tenantId, '1010'));
+
+            $payment = Payment::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'payment_number' => 'PAY-EXP-' . str_pad($expense->id, 5, '0', STR_PAD_LEFT),
+                'direction' => 'OUT',
+                'finance_account_id' => $settleAcc->id,
+                'payment_method' => $method,
+                'amount' => $totalAmount,
+                'source_type' => 'EXPENSE',
+                'source_id' => $expense->id,
+                'payee_payer' => 'Operational Vendor',
+                'transaction_reference' => $validated['reference'] ?? null,
+                'notes' => $expense->description,
+                'status' => 'COMPLETED',
+                'processed_by' => auth()->id(),
+                'payment_date' => $expense->expense_date,
+            ]);
+
+            $this->postingService->postExpensePayment($expense, $payment);
+        }
 
         AuditService::log(
             action: 'expense_logged',
@@ -422,12 +509,12 @@ class FinanceController extends Controller
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'message' => "Operating expense of \${$validated['amount']} recorded (Status: " . ucfirst($initialStatus) . ").",
+                'message' => "Operating expense of Rs. " . number_format($totalAmount, 2) . " recorded (Status: " . ucfirst($initialStatus) . ").",
                 'expense' => $expense,
             ]);
         }
 
-        return back()->with('success', "Operating expense of \${$validated['amount']} recorded (Status: " . ucfirst($initialStatus) . ").");
+        return back()->with('success', "Operating expense of Rs. " . number_format($totalAmount, 2) . " recorded (Status: " . ucfirst($initialStatus) . ").");
     }
 
     public function updateExpenseStatus(Request $request, Expense $expense)
@@ -830,12 +917,15 @@ class FinanceController extends Controller
         $run = PayrollRun::where('tenant_id', $tenantId)->findOrFail($runId);
 
         $run->update([
-            'status' => 'paid',
+            'status' => 'approved',
             'processed_at' => now(),
             'processed_by' => auth()->id() ?? 1,
         ]);
 
-        return back()->with('success', "Payroll batch for period {$run->period_start?->format('M d')} - {$run->period_end?->format('M d')} marked as Approved & Paid.");
+        // Auto-post to central financial engine (Accrue Salary Expense + EPF/ETF Liabilities)
+        $this->postingService->postPayrollApproval($run);
+
+        return back()->with('success', "Payroll batch for period {$run->period_start?->format('M d')} - {$run->period_end?->format('M d')} marked as Approved and posted to financial ledger.");
     }
 
     public function refunds(Request $request)
@@ -960,4 +1050,255 @@ class FinanceController extends Controller
     {
         return $adminController->updateFinanceSettings($request, $this->financeService);
     }
+
+    /**
+     * Unified Payments Registry (Module 4)
+     */
+    public function payments(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $this->postingService->ensureDefaultAccounts($tenantId);
+
+        $baseQuery = Payment::where('tenant_id', $tenantId);
+
+        $stats = [
+            'total_received' => (float) (clone $baseQuery)->where('direction', 'IN')->sum('amount'),
+            'count_in' => (int) (clone $baseQuery)->where('direction', 'IN')->count(),
+            'total_paid' => (float) (clone $baseQuery)->where('direction', 'OUT')->sum('amount'),
+            'count_out' => (int) (clone $baseQuery)->where('direction', 'OUT')->count(),
+            'total_count' => (int) (clone $baseQuery)->count(),
+        ];
+        $stats['net_cash_flow'] = round($stats['total_received'] - $stats['total_paid'], 2);
+
+        $paymentMethods = PaymentMethod::where('tenant_id', $tenantId)->where('is_active', true)->get();
+        $accounts = FinanceAccount::where('tenant_id', $tenantId)->whereIn('type', ['ASSET'])->get();
+
+        $payments = Payment::with(['account', 'branch', 'sale.customer', 'processor'])
+            ->where('tenant_id', $tenantId)
+            ->when($request->filled('direction'), fn($q) => $q->where('direction', $request->direction))
+            ->when($request->filled('payment_method'), fn($q) => $q->where('payment_method', $request->payment_method))
+            ->when($request->filled('account_id'), fn($q) => $q->where('finance_account_id', $request->integer('account_id')))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $term = trim($request->search);
+                $q->where(function ($sq) use ($term) {
+                    $sq->where('payment_number', 'like', "%{$term}%")
+                        ->orWhere('payee_payer', 'like', "%{$term}%")
+                        ->orWhere('transaction_reference', 'like', "%{$term}%")
+                        ->orWhere('notes', 'like', "%{$term}%");
+                });
+            })
+            ->orderByDesc('payment_date')
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('finance.payments', array_merge($ctx, compact('stats', 'paymentMethods', 'accounts', 'payments')));
+    }
+
+    /**
+     * Supplier Bills / Payables (Module 6)
+     */
+    public function supplierBills(Request $request)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $this->postingService->ensureDefaultAccounts($tenantId);
+
+        $bills = SupplierBill::with(['supplier', 'purchaseOrder', 'branch'])
+            ->where('tenant_id', $tenantId)
+            ->orderByDesc('bill_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $outstandingPayables = (float) SupplierBill::where('tenant_id', $tenantId)
+            ->whereIn('status', ['UNPAID', 'PARTIALLY_PAID'])
+            ->sum('balance_amount');
+
+        $unpaidCount = (int) SupplierBill::where('tenant_id', $tenantId)
+            ->whereIn('status', ['UNPAID', 'PARTIALLY_PAID'])
+            ->count();
+
+        $settledAmount = (float) SupplierBill::where('tenant_id', $tenantId)->sum('amount_paid');
+        $totalInvoiced = (float) SupplierBill::where('tenant_id', $tenantId)->sum('total_amount');
+
+        $accounts = FinanceAccount::where('tenant_id', $tenantId)
+            ->whereIn('type', ['ASSET'])
+            ->whereIn('sub_type', ['CASH', 'BANK'])
+            ->where('is_active', true)
+            ->get();
+
+        return view('finance.supplier_bills', array_merge($ctx, compact(
+            'bills', 'outstandingPayables', 'unpaidCount', 'settledAmount', 'totalInvoiced', 'accounts'
+        )));
+    }
+
+    /**
+     * Settle Supplier Bill (Full or Partial Outgoing Payment)
+     */
+    public function paySupplierBill(Request $request, SupplierBill $bill)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($bill->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized supplier bill access.');
+        }
+
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01', "max:{$bill->balance_amount}"],
+            'finance_account_id' => ['required', 'integer', 'exists:finance_accounts,id'],
+            'payment_method' => ['required', 'string', 'max:50'],
+            'payment_date' => ['required', 'date'],
+            'transaction_reference' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $amount = (float) $validated['amount'];
+
+        DB::transaction(function () use ($bill, $tenantId, $amount, $validated) {
+            $bill = SupplierBill::where('id', $bill->id)->lockForUpdate()->firstOrFail();
+
+            $newPaid = round((float) $bill->amount_paid + $amount, 2);
+            $newBalance = max(0.00, round((float) $bill->total_amount - $newPaid, 2));
+            $newStatus = ($newBalance <= 0) ? 'PAID' : 'PARTIALLY_PAID';
+
+            $bill->update([
+                'amount_paid' => $newPaid,
+                'balance_amount' => $newBalance,
+                'status' => $newStatus,
+            ]);
+
+            // Create Outgoing Payment
+            $count = Payment::where('tenant_id', $tenantId)->count() + 1;
+            $paymentNumber = 'PAY-SUP-' . date('Ymd') . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
+
+            $payment = Payment::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $bill->branch_id,
+                'payment_number' => $paymentNumber,
+                'direction' => 'OUT',
+                'finance_account_id' => $validated['finance_account_id'],
+                'payment_method' => $validated['payment_method'],
+                'amount' => $amount,
+                'source_type' => 'SUPPLIER_BILL',
+                'source_id' => $bill->id,
+                'payee_payer' => $bill->supplier?->name ?? 'Supplier',
+                'transaction_reference' => $validated['transaction_reference'] ?? null,
+                'notes' => "Payment for Bill #{$bill->bill_number}",
+                'status' => 'COMPLETED',
+                'processed_by' => auth()->id(),
+                'payment_date' => $validated['payment_date'],
+            ]);
+
+            // Post to central double-entry financial engine
+            $this->postingService->postSupplierPayment($bill, $payment);
+        });
+
+        return back()->with('success', "Payment of Rs. " . number_format($amount, 2) . " disbursed for Bill #{$bill->bill_number} successfully.");
+    }
+
+    /**
+     * Settle Unpaid Operating Expense Bill (Module 10)
+     */
+    public function payExpense(Request $request, Expense $expense)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($expense->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized expense access.');
+        }
+
+        $validated = $request->validate([
+            'finance_account_id' => ['nullable', 'integer', 'exists:finance_accounts,id'],
+            'payment_method' => ['required', 'string', 'max:50'],
+            'payment_date' => ['required', 'date'],
+        ]);
+
+        $account = !empty($validated['finance_account_id'])
+            ? FinanceAccount::where('tenant_id', $tenantId)->find($validated['finance_account_id'])
+            : $this->postingService->getAccount($tenantId, '1010');
+
+        DB::transaction(function () use ($expense, $tenantId, $account, $validated) {
+            $expense->update(['status' => 'paid']);
+
+            $payment = Payment::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $expense->branch_id,
+                'payment_number' => 'PAY-EXP-' . str_pad($expense->id, 5, '0', STR_PAD_LEFT),
+                'direction' => 'OUT',
+                'finance_account_id' => $account->id,
+                'payment_method' => $validated['payment_method'],
+                'amount' => $expense->amount,
+                'source_type' => 'EXPENSE',
+                'source_id' => $expense->id,
+                'payee_payer' => $expense->supplier?->name ?? 'Operational Vendor',
+                'notes' => $expense->description,
+                'status' => 'COMPLETED',
+                'processed_by' => auth()->id(),
+                'payment_date' => $validated['payment_date'],
+            ]);
+
+            $this->postingService->postExpensePayment($expense, $payment);
+        });
+
+        return back()->with('success', "Expense Bill #{$expense->id} paid and statement ledger updated successfully.");
+    }
+
+    /**
+     * Disburse Approved Net Salaries (Module 7)
+     */
+    public function disbursePayroll(Request $request, PayrollRun $run)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($run->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized payroll access.');
+        }
+
+        $validated = $request->validate([
+            'finance_account_id' => ['nullable', 'integer', 'exists:finance_accounts,id'],
+            'payment_method' => ['required', 'string', 'max:50'],
+            'payment_date' => ['required', 'date'],
+            'transaction_reference' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        DB::transaction(function () use ($run, $validated) {
+            $this->postingService->postPayrollDisbursement($run, [
+                'finance_account_id' => $validated['finance_account_id'] ?? null,
+                'payment_method' => $validated['payment_method'],
+                'amount' => (float) $run->total_net,
+                'payment_date' => $validated['payment_date'],
+                'transaction_reference' => $validated['transaction_reference'] ?? null,
+                'user_id' => auth()->id(),
+            ]);
+
+            $run->update(['status' => 'paid']);
+        });
+
+        return back()->with('success', "Net staff salaries of Rs. " . number_format($run->total_net, 2) . " disbursed and statement updated successfully.");
+    }
+
+    /**
+     * Stream Expense Receipt File Privately & Securely
+     */
+    public function downloadReceipt(Request $request, Expense $expense)
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        if ($expense->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized receipt access.');
+        }
+
+        if (!$expense->receipt_path || !Storage::disk('local')->exists($expense->receipt_path)) {
+            abort(404, 'Receipt file not found.');
+        }
+
+        return Storage::disk('local')->response($expense->receipt_path);
+    }
 }
+
