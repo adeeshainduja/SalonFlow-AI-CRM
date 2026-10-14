@@ -6,11 +6,14 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingPortalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\IncomeController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MarketingController;
 use App\Http\Controllers\OperationsController;
+use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ReportsController;
+use App\Http\Controllers\StatementController;
 use App\Http\Controllers\SuperAdminController;
 use Illuminate\Support\Facades\Route;
 
@@ -166,18 +169,55 @@ Route::prefix('operations')->name('operations.')->group(function () {
 Route::prefix('finance')->name('finance.')->group(function () {
     Route::get('/overview', [FinanceController::class, 'overview'])->name('overview')->middleware('permission:finance_overview.view');
     Route::get('/sales', [FinanceController::class, 'sales'])->name('sales')->middleware('permission:finance_sales.view');
+    
+    // Incomes (Module 2)
+    Route::get('/incomes', [IncomeController::class, 'index'])->name('incomes.index')->middleware('permission:finance_overview.view');
+    Route::post('/incomes', [IncomeController::class, 'store'])->name('incomes.store')->middleware('permission:finance_expenses.create|finance_overview.view');
+    Route::delete('/incomes/{income}', [IncomeController::class, 'destroy'])->name('incomes.destroy')->middleware('permission:finance_expenses.delete|finance_overview.view');
+    Route::get('/incomes/categories', [IncomeController::class, 'categories'])->name('incomes.categories')->middleware('permission:finance_overview.view');
+    Route::post('/incomes/categories', [IncomeController::class, 'storeCategory'])->name('incomes.categories.store')->middleware('permission:finance_overview.view');
+
+    // Unified Payments (Module 4)
+    Route::get('/payments', [FinanceController::class, 'payments'])->name('payments.index')->middleware('permission:finance_overview.view');
+
+    // Company Statements & Cashbook (Module 5)
+    Route::get('/statements', [StatementController::class, 'index'])->name('statements.index')->middleware('permission:finance_overview.view');
+    Route::post('/statements/transfer', [StatementController::class, 'storeTransfer'])->name('statements.transfer')->middleware('permission:finance_overview.view');
+    Route::get('/statements/export', [StatementController::class, 'export'])->name('statements.export')->middleware('permission:finance_overview.view');
+
+    // Supplier Bills & AP (Module 6)
+    Route::get('/supplier-bills', [FinanceController::class, 'supplierBills'])->name('supplier-bills.index')->middleware('permission:finance_expenses.view');
+    Route::post('/supplier-bills/{bill}/pay', [FinanceController::class, 'paySupplierBill'])->name('supplier-bills.pay')->middleware('permission:finance_expenses.approve|finance_expenses.create');
+
+    // Operating Expenses (Module 3 & 10)
+    Route::get('/expenses', [FinanceController::class, 'expenses'])->name('expenses')->middleware('permission:finance_expenses.view');
+    Route::post('/expenses', [FinanceController::class, 'storeExpense'])->name('expenses.store')->middleware('permission:finance_expenses.create');
+    Route::post('/expenses/{expense}/pay', [FinanceController::class, 'payExpense'])->name('expenses.pay')->middleware('permission:finance_expenses.approve|finance_expenses.create');
+    Route::get('/expenses/{expense}/receipt', [FinanceController::class, 'downloadReceipt'])->name('expenses.receipt')->middleware('permission:finance_expenses.view');
+    Route::post('/expenses/{expense}/status', [FinanceController::class, 'updateExpenseStatus'])->name('expenses.status')->middleware('permission:finance_expenses.approve|finance_expenses.edit');
+
+    // Payroll & Disbursements (Module 7)
     Route::get('/payroll', [FinanceController::class, 'payroll'])->name('payroll')->middleware('permission:finance_payroll.view');
     Route::post('/payroll/run', [FinanceController::class, 'runPayroll'])->name('payroll.run')->middleware('permission:finance_payroll.approve|finance_payroll.create');
     Route::post('/payroll/approve', [FinanceController::class, 'approvePayroll'])->name('payroll.approve')->middleware('permission:finance_payroll.approve');
-    Route::get('/expenses', [FinanceController::class, 'expenses'])->name('expenses')->middleware('permission:finance_expenses.view');
-    Route::post('/expenses', [FinanceController::class, 'storeExpense'])->name('expenses.store')->middleware('permission:finance_expenses.create');
-    Route::post('/expenses/{expense}/status', [FinanceController::class, 'updateExpenseStatus'])->name('expenses.status')->middleware('permission:finance_expenses.approve|finance_expenses.edit');
+    Route::post('/payroll/{run}/disburse', [FinanceController::class, 'disbursePayroll'])->name('payroll.disburse')->middleware('permission:finance_payroll.approve');
+
+    // Commissions & Payouts
     Route::get('/commissions', [FinanceController::class, 'commissions'])->name('commissions')->middleware('permission:finance_commissions.view');
     Route::post('/commissions/rules', [FinanceController::class, 'storeCommissionRule'])->name('commissions.rules.store')->middleware('permission:finance_commissions.edit');
     Route::post('/commissions/{commission}/status', [FinanceController::class, 'updateCommissionStatus'])->name('commissions.status')->middleware('permission:finance_commissions.approve');
     Route::post('/commissions/payout', [FinanceController::class, 'payoutCommissions'])->name('commissions.payout')->middleware('permission:finance_commissions.approve');
+
+    // Refunds
     Route::get('/refunds', [FinanceController::class, 'refunds'])->name('refunds')->middleware('permission:finance_refunds.view');
     Route::post('/refunds', [FinanceController::class, 'storeRefund'])->name('refunds.store')->middleware('permission:finance_refunds.create');
+
+    // Payment Methods Configuration (Settings)
+    Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('payment-methods.index')->middleware('permission:admin_finance_rules.view|finance_overview.view');
+    Route::post('/payment-methods', [PaymentMethodController::class, 'store'])->name('payment-methods.store')->middleware('permission:admin_finance_rules.edit');
+    Route::post('/payment-methods/{method}/toggle', [PaymentMethodController::class, 'toggle'])->name('payment-methods.toggle')->middleware('permission:admin_finance_rules.edit');
+
+    // Rules & Admin Settings
     Route::get('/settings', [AdminController::class, 'financeSettings'])->name('settings')->middleware('permission:admin_finance_rules.view');
     Route::post('/settings', [AdminController::class, 'updateFinanceSettings'])->name('settings.update')->middleware('permission:admin_finance_rules.edit');
     Route::get('/rules-settings', [AdminController::class, 'financeSettings'])->name('rules-settings')->middleware('permission:admin_finance_rules.view');
