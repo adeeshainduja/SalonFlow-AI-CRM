@@ -115,7 +115,7 @@
                 <span>Active Prepaid Package: <strong id="prepaid-pkg-name">Prepaid Sessions</strong> (<span id="prepaid-pkg-sessions">0</span> sessions remaining)</span>
             </div>
             <button type="button" onclick="redeemActivePackage()" class="btn-secondary text-[11px] py-1 px-2.5 text-emerald-800 bg-white border border-emerald-300 hover:bg-emerald-100 font-bold">
-                Use Existing Package Session ($0.00)
+                Use Existing Package Session (Rs. 0.00)
             </button>
         </div>
     </div>
@@ -770,9 +770,9 @@
     <!-- ======================================================== -->
     <!-- MODAL: PARKED TICKETS                                    -->
     <!-- ======================================================== -->
-    <x-modal id="pos-parked-modal" title="Parked Sales Tickets" maxWidth="max-w-md" subtitle="Resume or discard paused checkout tickets">
-        <div id="parked-tickets-list" class="space-y-2 text-xs">
-            <p class="text-gray-400 text-center py-4">No parked orders at this moment.</p>
+    <x-modal id="pos-parked-modal" title="Parked Sales Tickets" maxWidth="max-w-lg" subtitle="Resume or cancel paused client tickets saved in database">
+        <div id="parked-tickets-list" class="space-y-2.5 text-xs max-h-[60vh] overflow-y-auto pr-1">
+            <p class="text-gray-400 text-center py-4">Loading parked tickets...</p>
         </div>
         <x-slot name="footer">
             <button type="button" onclick="window.closeModal('pos-parked-modal')" class="btn-secondary text-xs">Close</button>
@@ -1509,7 +1509,7 @@
                 line_total: 0.00,
             });
 
-            window.showToast('Prepaid treatment session redeemed at $0.00 base charge!', 'success');
+            window.showToast('Prepaid treatment session redeemed at Rs. 0.00 base charge!', 'success');
             renderCart();
         }
 
@@ -1952,26 +1952,100 @@
         }
 
         // ========================================================
-        // 8. PARKED TICKETS WORKFLOW
+        // 8. PARKED TICKETS WORKFLOW (DATABASE-BACKED)
         // ========================================================
-        function parkCurrentSale() {
+        async function fetchParkedTickets() {
+            try {
+                const res = await fetch("{{ route('pos.parked.list') }}");
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.success) {
+                        parkedSales = data.tickets || [];
+                        updateParkedBadge();
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to fetch parked tickets:', err);
+            }
+        }
+
+        async function parkCurrentSale() {
             if (cart.length === 0) return;
-            const ticket = {
-                id: 'PARK-' + Date.now(),
+
+            const parkBtn = document.getElementById('park-sale-btn');
+            if (parkBtn) {
+                parkBtn.disabled = true;
+                parkBtn.innerHTML = '<span>⏳ Parking...</span>';
+            }
+
+            let subtotal = 0;
+            cart.forEach(item => {
+                subtotal += (item.line_total || 0);
+            });
+
+            const discountSelect = document.getElementById('pos-discount-select');
+            let discountVal = 0;
+            if (discountSelect) {
+                const val = discountSelect.value;
+                if (val === '5') discountVal = subtotal * 0.05;
+                else if (val === '10') discountVal = subtotal * 0.10;
+                else if (val === '20') discountVal = subtotal * 0.20;
+                else if (val === 'fixed_500') discountVal = Math.min(500, subtotal);
+            }
+
+            const afterDiscount = Math.max(0, subtotal - discountVal);
+            const tax = afterDiscount * 0.10;
+            const total = afterDiscount + tax;
+
+            const payload = {
+                customer_id: activeCustomer ? activeCustomer.id : null,
                 customer: activeCustomer,
-                items: [...cart],
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                total: document.getElementById('cart-grand-total').innerText
+                items: cart,
+                subtotal: subtotal,
+                discount_amount: discountVal,
+                tax_amount: tax,
+                total_amount: total,
+                notes: `Parked at ${new Date().toLocaleTimeString()}`,
             };
-            parkedSales.push(ticket);
-            clearCart();
-            clearActiveCustomer();
-            updateParkedBadge();
-            window.showToast('Ticket parked successfully!', 'info');
+
+            try {
+                const res = await fetch("{{ route('pos.park') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                    },
+                    body: JSON.stringify(payload),
+                });
+
+                const data = await res.json();
+
+                if (res.ok && data.success) {
+                    clearCart();
+                    clearActiveCustomer();
+                    await fetchParkedTickets();
+                    window.showToast(data.message, 'success');
+                } else {
+                    window.showToast(data.message || 'Failed to park ticket. Please try again.', 'error');
+                    if (parkBtn) {
+                        parkBtn.disabled = false;
+                        parkBtn.innerHTML = '<span>⏸️ Park Ticket</span>';
+                    }
+                }
+            } catch (err) {
+                console.error('Error parking sale:', err);
+                window.showToast('Network error while parking ticket.', 'error');
+                if (parkBtn) {
+                    parkBtn.disabled = false;
+                    parkBtn.innerHTML = '<span>⏸️ Park Ticket</span>';
+                }
+            }
         }
 
         function updateParkedBadge() {
             const badge = document.getElementById('parked-count-badge');
+            if (!badge) return;
             if (parkedSales.length > 0) {
                 badge.innerText = parkedSales.length;
                 badge.classList.remove('hidden');
@@ -1980,39 +2054,119 @@
             }
         }
 
-        function openParkedSalesModal() {
+        async function openParkedSalesModal() {
+            await fetchParkedTickets();
             const list = document.getElementById('parked-tickets-list');
             if (parkedSales.length === 0) {
-                list.innerHTML = '<p class="text-gray-400 text-center py-4">No parked tickets at this moment.</p>';
+                list.innerHTML = '<div class="py-8 text-center text-gray-400"><div class="w-10 h-10 mx-auto mb-2 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">⏸️</div><p class="font-medium text-gray-600">No parked tickets</p><p class="text-[11px] mt-0.5">Tickets parked from the cart will appear here.</p></div>';
             } else {
-                list.innerHTML = parkedSales.map((t, idx) => `
-                    <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between">
-                        <div>
-                            <span class="font-bold text-gray-900">Ticket #${idx + 1} (${t.items.length} items)</span>
-                            <p class="text-[11px] text-gray-500">
-                                Client: ${t.customer ? t.customer.name : 'Unassigned'} • Parked at ${t.time} • Total: ${t.total}
-                            </p>
+                list.innerHTML = parkedSales.map((t) => `
+                    <div class="p-3 bg-white border border-gray-200 rounded-lg hover:border-gray-300 transition-colors shadow-2xs">
+                        <div class="flex items-start justify-between gap-2 mb-1.5">
+                            <div>
+                                <span class="font-mono font-bold text-xs bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded">
+                                    ${t.invoice_number}
+                                </span>
+                                <span class="ml-2 font-bold text-gray-900">${t.customer_name}</span>
+                                ${t.customer_phone ? `<span class="text-[11px] text-gray-400 ml-1">(${t.customer_phone})</span>` : ''}
+                            </div>
+                            <span class="font-mono font-bold text-navy text-sm">
+                                ${t.total_formatted}
+                            </span>
                         </div>
-                        <button type="button" onclick="resumeParkedSale(${idx})" class="btn-primary text-xs px-2.5 py-1">
-                            Resume
-                        </button>
+                        <div class="text-[11px] text-gray-500 mb-2.5">
+                            <span>🛒 ${t.items_count} items: <strong class="text-gray-700">${t.items_summary}</strong></span>
+                            <div class="text-[10px] text-gray-400 mt-0.5">
+                                Parked at: <span class="font-mono">${t.parked_time}</span> • Cashier: ${t.cashier_name}
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                            <button type="button" onclick="cancelParkedSale(${t.id}, '${t.invoice_number}')" class="px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:text-rose-800 border border-rose-200 hover:bg-rose-50 rounded transition-colors">
+                                Cancel Ticket
+                            </button>
+                            <button type="button" onclick="resumeParkedSale(${t.id})" class="btn-primary text-xs px-3 py-1">
+                                Resume Cart →
+                            </button>
+                        </div>
                     </div>
                 `).join('');
             }
             window.openModal('pos-parked-modal');
         }
 
-        function resumeParkedSale(index) {
-            const ticket = parkedSales.splice(index, 1)[0];
-            cart = ticket.items;
-            if (ticket.customer) {
-                selectCustomer(ticket.customer);
+        async function resumeParkedSale(saleId) {
+            if (cart.length > 0) {
+                if (!confirm('Resuming this parked ticket will overwrite the current cart. Would you like to continue?')) {
+                    return;
+                }
             }
-            renderCart();
-            updateParkedBadge();
-            window.closeModal('pos-parked-modal');
-            window.showToast('Parked ticket resumed in cart!', 'success');
+
+            try {
+                const res = await fetch(`/pos/parked-tickets/${saleId}/resume`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                    },
+                });
+
+                const data = await res.json();
+
+                if (res.ok && data.success) {
+                    cart = data.items || [];
+                    if (data.customer) {
+                        selectCustomer(data.customer);
+                    } else {
+                        clearActiveCustomer();
+                    }
+                    renderCart();
+                    await fetchParkedTickets();
+                    window.closeModal('pos-parked-modal');
+                    window.showToast(data.message, 'success');
+                } else {
+                    window.showToast(data.message || 'Unable to resume ticket.', 'error');
+                }
+            } catch (err) {
+                console.error('Error resuming parked ticket:', err);
+                window.showToast('Network error while resuming parked ticket.', 'error');
+            }
         }
+
+        async function cancelParkedSale(saleId, invoiceNum) {
+            if (!confirm(`Are you sure you want to cancel and discard parked ticket ${invoiceNum}?`)) {
+                return;
+            }
+
+            try {
+                const res = await fetch(`/pos/parked-tickets/${saleId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                    },
+                });
+
+                const data = await res.json();
+
+                if (res.ok && data.success) {
+                    await fetchParkedTickets();
+                    openParkedSalesModal();
+                    window.showToast(data.message, 'info');
+                } else {
+                    window.showToast(data.message || 'Unable to cancel parked ticket.', 'error');
+                }
+            } catch (err) {
+                console.error('Error cancelling parked ticket:', err);
+                window.showToast('Network error while cancelling ticket.', 'error');
+            }
+        }
+
+        // Initialize parked tickets count on load
+        document.addEventListener('DOMContentLoaded', function () {
+            fetchParkedTickets();
+        });
     </script>
     @endpush
 </x-layouts.app>

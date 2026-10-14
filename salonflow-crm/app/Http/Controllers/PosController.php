@@ -12,6 +12,8 @@ use App\Models\CustomerPackage;
 use App\Models\Package;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\SaleItem;
+use App\Models\SaleItemCharge;
 use App\Models\Service;
 use App\Models\ServiceMethod;
 use App\Models\ServiceOptionGroup;
@@ -645,5 +647,299 @@ class PosController extends Controller
         }
 
         return back()->with('success', 'Daily register closing sheet finalized & stored in database successfully!');
+    }
+
+    /**
+     * AJAX: Get all parked tickets for current tenant & branch
+     */
+    public function getParkedTickets(Request $request): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+        $branchId = session('active_branch_id') ?: Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->value('id') ?: 1;
+
+        $parkedSales = Sale::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('branch_id', $branchId)
+            ->where('status', 'parked')
+            ->with(['customer', 'items', 'cashier'])
+            ->latest('id')
+            ->get();
+
+        $formatted = $parkedSales->map(function (Sale $sale) {
+            $notesData = json_decode($sale->notes, true) ?? [];
+            return [
+                'id' => $sale->id,
+                'invoice_number' => $sale->invoice_number,
+                'customer_id' => $sale->customer_id,
+                'customer_name' => $sale->customer?->full_name ?? ($notesData['customer_snapshot']['name'] ?? 'Walk-in Guest'),
+                'customer_phone' => $sale->customer?->phone ? format_phone($sale->customer->phone) : ($notesData['customer_snapshot']['phone'] ?? ''),
+                'customer_snapshot' => $notesData['customer_snapshot'] ?? null,
+                'items_count' => $sale->items->count(),
+                'items_summary' => $sale->items->map(fn($it) => "{$it->name} (x{$it->quantity})")->join(', '),
+                'cart_items' => $notesData['parked_cart'] ?? [],
+                'subtotal' => (float) $sale->subtotal,
+                'discount_amount' => (float) $sale->discount_amount,
+                'tax_amount' => (float) $sale->tax_amount,
+                'total_amount' => (float) $sale->total_amount,
+                'total_formatted' => format_currency($sale->total_amount),
+                'cashier_name' => $sale->cashier?->name ?? 'Cashier',
+                'parked_time' => $sale->sale_date ? $sale->sale_date->setTimezone(sl_timezone())->format('d/m/Y h:i A') : now()->setTimezone(sl_timezone())->format('d/m/Y h:i A'),
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'count' => $formatted->count(),
+            'tickets' => $formatted,
+        ]);
+    }
+
+    /**
+     * AJAX: Park an active POS cart
+     */
+    public function parkTicket(Request $request): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+        $branchId = session('active_branch_id') ?: Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->value('id') ?: 1;
+
+        $validated = $request->validate([
+            'customer_id' => ['nullable', 'integer'],
+            'customer' => ['nullable', 'array'],
+            'items' => ['required', 'array', 'min:1'],
+            'subtotal' => ['nullable', 'numeric'],
+            'discount_amount' => ['nullable', 'numeric'],
+            'tax_amount' => ['nullable', 'numeric'],
+            'total_amount' => ['nullable', 'numeric'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $subtotal = (float) ($validated['subtotal'] ?? 0);
+        $discountAmount = (float) ($validated['discount_amount'] ?? 0);
+        $taxAmount = (float) ($validated['tax_amount'] ?? 0);
+        $totalAmount = (float) ($validated['total_amount'] ?? ($subtotal - $discountAmount + $taxAmount));
+
+        $customerId = !empty($validated['customer_id']) ? (int) $validated['customer_id'] : null;
+
+        // Generate sequential Parked Ticket Number (e.g. PRK-2026-1001)
+        $year = date('Y');
+        $latestPark = Sale::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('invoice_number', 'like', "PRK-{$year}-%")
+            ->latest('id')
+            ->first();
+
+        $nextSeq = 1001;
+        if ($latestPark && preg_match('/PRK-\d{4}-(\d+)/', $latestPark->invoice_number, $matches)) {
+            $nextSeq = ((int) $matches[1]) + 1;
+        }
+        $invoiceNumber = "PRK-{$year}-" . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+
+        $sale = DB::transaction(function () use ($tenantId, $branchId, $customerId, $invoiceNumber, $subtotal, $discountAmount, $taxAmount, $totalAmount, $validated) {
+            $sale = Sale::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'customer_id' => $customerId,
+                'cashier_id' => auth()->id(),
+                'invoice_number' => $invoiceNumber,
+                'subtotal' => $subtotal,
+                'discount_amount' => $discountAmount,
+                'tax_amount' => $taxAmount,
+                'total_amount' => $totalAmount,
+                'paid_amount' => 0.00,
+                'change_amount' => 0.00,
+                'status' => 'parked',
+                'payment_status' => 'unpaid',
+                'notes' => json_encode([
+                    'parked_cart' => $validated['items'],
+                    'customer_snapshot' => $validated['customer'] ?? null,
+                    'notes' => $validated['notes'] ?? null,
+                ]),
+                'sale_date' => now(),
+            ]);
+
+            foreach ($validated['items'] as $item) {
+                $type = $item['type'] ?? 'service';
+                $itemId = $item['service_id'] ?? $item['id'] ?? null;
+                $quantity = max(1, (float) ($item['quantity'] ?? 1));
+                $unitPrice = (float) ($item['unit_price'] ?? 0);
+                $lineTotal = (float) ($item['line_total'] ?? ($quantity * $unitPrice));
+
+                $saleItem = SaleItem::create([
+                    'sale_id' => $sale->id,
+                    'tenant_id' => $tenantId,
+                    'item_type' => $type,
+                    'item_id' => $itemId,
+                    'name' => $item['name'] ?? 'Item',
+                    'quantity' => $quantity,
+                    'unit_price' => $unitPrice,
+                    'discount_amount' => 0.00,
+                    'tax_rate' => 0.00,
+                    'tax_amount' => 0.00,
+                    'subtotal' => $lineTotal,
+                    'total_amount' => $lineTotal,
+                    'staff_id' => !empty($item['staff_id']) ? (int) $item['staff_id'] : null,
+                    'method_name' => $item['method_name'] ?? null,
+                    'stylist_name' => $item['stylist_name'] ?? null,
+                    'stylist_premium' => (float) ($item['stylist_premium'] ?? 0),
+                    'snapshot_details' => $item,
+                ]);
+
+                if (!empty($item['custom_charges']) && is_array($item['custom_charges'])) {
+                    foreach ($item['custom_charges'] as $charge) {
+                        SaleItemCharge::create([
+                            'tenant_id' => $tenantId,
+                            'sale_item_id' => $saleItem->id,
+                            'description' => $charge['description'] ?? 'Custom Charge',
+                            'amount' => (float) ($charge['amount'] ?? 0),
+                            'quantity' => 1,
+                            'total_amount' => (float) ($charge['amount'] ?? 0),
+                            'created_by' => auth()->id(),
+                        ]);
+                    }
+                }
+            }
+
+            AuditService::log(
+                action: 'pos_ticket_parked',
+                entityType: 'Sale',
+                entityId: $sale->id,
+                oldValues: null,
+                newValues: ['invoice_number' => $sale->invoice_number, 'total_amount' => $sale->total_amount],
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+
+            return $sale;
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "Ticket {$sale->invoice_number} saved and parked successfully in database.",
+            'ticket_id' => $sale->id,
+            'invoice_number' => $sale->invoice_number,
+        ]);
+    }
+
+    /**
+     * AJAX: Restore/resume a parked ticket into the active cart
+     */
+    public function resumeParkedTicket(Request $request, Sale $sale): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+        $branchId = session('active_branch_id') ?: Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->value('id') ?: 1;
+
+        if ($sale->tenant_id !== $tenantId || $sale->branch_id !== $branchId) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized tenant or branch ticket.'], 403);
+        }
+
+        if ($sale->status !== 'parked') {
+            return response()->json(['success' => false, 'message' => 'This ticket is not currently parked.'], 422);
+        }
+
+        $notesData = json_decode($sale->notes, true) ?? [];
+        $cartItems = $notesData['parked_cart'] ?? [];
+        $customerSnapshot = $notesData['customer_snapshot'] ?? null;
+
+        // If items were empty in notes, reconstruct from sale_items
+        if (empty($cartItems) && $sale->items()->exists()) {
+            $cartItems = $sale->items->map(function ($it) {
+                if (!empty($it->snapshot_details)) {
+                    return $it->snapshot_details;
+                }
+                return [
+                    'cart_id' => 'cart_restored_' . $it->id,
+                    'type' => $it->item_type,
+                    'id' => $it->item_id,
+                    'name' => $it->name,
+                    'quantity' => (float) $it->quantity,
+                    'unit_price' => (float) $it->unit_price,
+                    'line_total' => (float) $it->total_amount,
+                    'staff_id' => $it->staff_id,
+                    'method_name' => $it->method_name,
+                    'stylist_name' => $it->stylist_name,
+                    'stylist_premium' => (float) $it->stylist_premium,
+                ];
+            })->toArray();
+        }
+
+        // Customer details if any
+        $customer = null;
+        if ($sale->customer_id) {
+            $dbCust = Customer::withoutGlobalScopes()->where('tenant_id', $tenantId)->find($sale->customer_id);
+            if ($dbCust) {
+                $customer = $this->customerLookupService->formatCustomerSummary($tenantId, $dbCust);
+            }
+        }
+        if (!$customer && $customerSnapshot) {
+            $customer = $customerSnapshot;
+        }
+
+        $invoiceNum = $sale->invoice_number;
+
+        // Remove the parked ticket from database queue
+        DB::transaction(function () use ($sale, $tenantId, $invoiceNum) {
+            $sale->items()->delete();
+            $sale->delete();
+
+            AuditService::log(
+                action: 'pos_ticket_resumed',
+                entityType: 'Sale',
+                entityId: $sale->id,
+                oldValues: ['invoice_number' => $invoiceNum, 'status' => 'parked'],
+                newValues: null,
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "Ticket {$invoiceNum} resumed into cart.",
+            'items' => $cartItems,
+            'customer' => $customer,
+        ]);
+    }
+
+    /**
+     * AJAX: Cancel/discard a parked ticket
+     */
+    public function cancelParkedTicket(Request $request, Sale $sale): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+        $branchId = session('active_branch_id') ?: Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->value('id') ?: 1;
+
+        if ($sale->tenant_id !== $tenantId || $sale->branch_id !== $branchId) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized tenant or branch ticket.'], 403);
+        }
+
+        if ($sale->status !== 'parked') {
+            return response()->json(['success' => false, 'message' => 'This ticket is not currently parked.'], 422);
+        }
+
+        $invoiceNum = $sale->invoice_number;
+
+        DB::transaction(function () use ($sale, $tenantId, $invoiceNum) {
+            $sale->items()->delete();
+            $sale->delete();
+
+            AuditService::log(
+                action: 'pos_ticket_cancelled',
+                entityType: 'Sale',
+                entityId: $sale->id,
+                oldValues: ['invoice_number' => $invoiceNum, 'status' => 'parked'],
+                newValues: null,
+                tenantId: $tenantId,
+                userId: auth()->id()
+            );
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "Parked ticket {$invoiceNum} cancelled and discarded.",
+        ]);
     }
 }
