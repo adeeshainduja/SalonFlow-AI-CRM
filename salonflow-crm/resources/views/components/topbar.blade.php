@@ -13,7 +13,7 @@
                 'currency' => $contextTenant->currency,
             ];
         } else {
-            $tenant = ['id' => null, 'name' => 'Platform Workspace', 'currency' => '$'];
+            $tenant = ['id' => null, 'name' => 'Platform Workspace', 'currency' => 'Rs.'];
         }
     }
     

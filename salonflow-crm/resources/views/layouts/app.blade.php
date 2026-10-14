@@ -288,8 +288,8 @@
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Amount ($)</label>
-                    <input type="number" step="0.01" name="amount" placeholder="150.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Amount (Rs.)</label>
+                    <input type="number" step="0.01" name="amount" placeholder="2500.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                 </div>
             </div>
             <div>
@@ -313,19 +313,19 @@
     <x-modal id="quick-modal-closing" title="Daily Register Closing Sheet" maxWidth="max-w-md" subtitle="Reconcile daily cash register drawer and card batches">
         <form method="POST" action="{{ route('pos.register.close') }}" class="space-y-3 text-xs">
             @csrf
-            <input type="hidden" name="opening_balance" value="250.00">
-            <input type="hidden" name="expected_balance" value="1370.00">
+            <input type="hidden" name="opening_balance" value="25000.00">
+            <input type="hidden" name="expected_balance" value="137000.00">
             <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-2">
-                <div class="flex justify-between font-medium"><span>Register Opening Float:</span> <span>$250.00</span></div>
-                <div class="flex justify-between font-medium"><span>Total Cash Collected Today:</span> <span class="text-emerald-700 font-bold">$1,120.00</span></div>
-                <div class="flex justify-between font-medium"><span>Total Card / Electronic:</span> <span>$3,730.00</span></div>
+                <div class="flex justify-between font-medium"><span>Register Opening Float:</span> <span>Rs. 25,000.00</span></div>
+                <div class="flex justify-between font-medium"><span>Total Cash Collected Today:</span> <span class="text-emerald-700 font-bold">Rs. 112,000.00</span></div>
+                <div class="flex justify-between font-medium"><span>Total Card / Electronic:</span> <span>Rs. 373,000.00</span></div>
                 <div class="border-t border-gray-200 pt-1 flex justify-between font-bold text-gray-900 text-sm">
-                    <span>Expected Cash in Drawer:</span> <span>$1,370.00</span>
+                    <span>Expected Cash in Drawer:</span> <span>Rs. 137,000.00</span>
                 </div>
             </div>
             <div>
-                <label class="block font-semibold text-gray-700 mb-1">Actual Physical Cash Counted ($)</label>
-                <input type="number" step="0.01" name="actual_balance" value="1370.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy font-mono font-bold" required>
+                <label class="block font-semibold text-gray-700 mb-1">Actual Physical Cash Counted (Rs.)</label>
+                <input type="number" step="0.01" name="actual_balance" value="137000.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy font-mono font-bold" required>
             </div>
             <div>
                 <label class="block font-semibold text-gray-700 mb-1">Closing Notes / Discrepancies</label>
@@ -367,12 +367,12 @@
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Cost Price ($)</label>
-                    <input type="number" step="0.01" name="cost_price" placeholder="12.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Cost Price (Rs.)</label>
+                    <input type="number" step="0.01" name="cost_price" placeholder="1200.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Retail Price ($)</label>
-                    <input type="number" step="0.01" name="retail_price" placeholder="32.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Retail Price (Rs.)</label>
+                    <input type="number" step="0.01" name="retail_price" placeholder="3200.00" class="w-full text-xs border border-gray-300 rounded-lg p-2" required>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
