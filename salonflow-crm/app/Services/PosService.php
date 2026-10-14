@@ -76,7 +76,7 @@ class PosService
             $financeSettings = $this->financeSettingsService->getSettings($tenantId);
             $taxRateDefault = isset($payload['tax_rate']) && $payload['tax_rate'] !== null && $payload['tax_rate'] !== ''
                 ? (float) $payload['tax_rate']
-                : (float) ($financeSettings['default_tax_rate'] ?? 0.0);
+                : (float) $this->financeSettingsService->getTaxRate($tenantId);
 
             foreach ($payload['items'] as $item) {
                 $type = $item['type'] ?? 'service'; // service, product, package, package_redemption
@@ -373,8 +373,13 @@ class PosService
             $this->commissionService->recordCommissionForSale($sale);
 
             // 5. Record Payments & Tender Allocations
+            $configuredMethods = $this->financeSettingsService->getPaymentMethods($tenantId);
+            if (empty($configuredMethods)) {
+                throw new InvalidArgumentException("No payment methods are configured for this company. Please configure payment methods in Finance Settings before checkout.");
+            }
+
             $paidTotal = 0.0;
-            $paymentMethod = $payload['payment_method'] ?? 'Card';
+            $paymentMethod = $payload['payment_method'] ?? ($configuredMethods[0] ?? 'Cash');
             $tenders = $payload['tenders'] ?? [];
 
             // If single payment method supplied

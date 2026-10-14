@@ -185,7 +185,7 @@
             <!-- TAB 1: SERVICES GRID                       -->
             <!-- ========================================== -->
             <div id="catalog-services-container" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
-                @foreach($services as $svc)
+                @forelse($services as $svc)
                     <div class="catalog-item-card salon-card salon-card-hover p-3 flex flex-col justify-between cursor-pointer group"
                          data-type="services"
                          data-category="{{ $svc['category'] }}"
@@ -220,7 +220,11 @@
                             </button>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <div class="col-span-full py-12 text-center text-gray-400 text-xs">
+                        No active services found for this company. Create services in Operations → Services!
+                    </div>
+                @endforelse
             </div>
 
             <!-- ========================================== -->
@@ -268,7 +272,7 @@
             <!-- TAB 3: RETAIL PRODUCTS GRID                -->
             <!-- ========================================== -->
             <div id="catalog-products-container" class="hidden grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
-                @foreach($products as $prod)
+                @forelse($products as $prod)
                     <div class="catalog-item-card salon-card salon-card-hover p-3 flex flex-col justify-between"
                          data-type="products"
                          data-category="{{ $prod['category'] }}"
@@ -302,7 +306,11 @@
                             </button>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <div class="col-span-full py-12 text-center text-gray-400 text-xs">
+                        No retail products found for this company. Add products in Inventory!
+                    </div>
+                @endforelse
             </div>
 
         </div>
@@ -377,7 +385,7 @@
                 </div>
 
                 <div class="flex items-center justify-between text-gray-600">
-                    <span>VAT / Tax (10%)</span>
+                    <span>VAT / Tax ({{ (float)($taxRate ?? 0) > 0 ? (float)$taxRate . '%' : 'N/A' }})</span>
                     <span id="cart-tax" class="font-mono font-medium text-gray-900">{{ $currSymbol }}0.00</span>
                 </div>
 
@@ -621,31 +629,38 @@
             <!-- Payment Methods Grid -->
             <div>
                 <label class="block text-xs font-semibold text-gray-700 mb-2">Select Tender Type</label>
-                <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    @php
-                        $availableMethods = !empty($configuredPaymentMethods) ? $configuredPaymentMethods : ['Cash', 'Debit Card', 'Credit Card', 'Bank Transfer', 'LankaQR', 'Split'];
-                        if (!in_array('Split', $availableMethods)) {
-                            $availableMethods[] = 'Split';
-                        }
-                    @endphp
-                    @foreach($availableMethods as $idx => $m)
-                        <button type="button" onclick="selectPaymentMethod('{{ $m }}', this)"
-                                class="payment-method-btn p-2.5 rounded-lg border {{ $m === 'Cash' || ($idx === 0 && !in_array('Cash', $availableMethods)) ? 'border-2 border-[#161E54] bg-indigo-50/50 text-[#161E54] font-bold' : 'border-gray-200 hover:bg-gray-50 text-gray-700 font-medium' }} text-xs flex flex-col items-center gap-1 transition-all">
-                            @if(str_contains(strtolower($m), 'cash'))
-                                <x-icon name="currency-dollar" class="w-4 h-4 text-emerald-600" />
-                            @elseif(str_contains(strtolower($m), 'qr') || str_contains(strtolower($m), 'lanka'))
-                                <x-icon name="sparkles" class="w-4 h-4 text-amber-600" />
-                            @elseif(str_contains(strtolower($m), 'bank') || str_contains(strtolower($m), 'transfer'))
-                                <x-icon name="finance" class="w-4 h-4 text-purple-600" />
-                            @elseif(str_contains(strtolower($m), 'split'))
-                                <x-icon name="workflows" class="w-4 h-4 text-indigo-600" />
-                            @else
-                                <x-icon name="sales" class="w-4 h-4 text-[#161E54]" />
-                            @endif
-                            <span class="truncate max-w-full text-[11px]">{{ $m }}</span>
-                        </button>
-                    @endforeach
-                </div>
+                @php
+                    $availableMethods = !empty($configuredPaymentMethods) ? $configuredPaymentMethods : [];
+                    if (!empty($availableMethods) && !in_array('Split', $availableMethods) && count($availableMethods) > 1) {
+                        $availableMethods[] = 'Split';
+                    }
+                @endphp
+                @if(empty($availableMethods))
+                    <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs flex items-center gap-2">
+                        <x-icon name="sparkles" class="w-4 h-4 text-amber-600 shrink-0" />
+                        <span><strong>Configuration Warning:</strong> No payment methods are currently configured for this company. Please configure payment methods in <a href="{{ route('finance.settings') }}" class="underline font-semibold hover:text-amber-950">Finance Settings</a> before checking out.</span>
+                    </div>
+                @else
+                    <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        @foreach($availableMethods as $idx => $m)
+                            <button type="button" onclick="selectPaymentMethod('{{ $m }}', this)"
+                                    class="payment-method-btn p-2.5 rounded-lg border {{ $m === 'Cash' || ($idx === 0 && !in_array('Cash', $availableMethods)) ? 'border-2 border-[#161E54] bg-indigo-50/50 text-[#161E54] font-bold' : 'border-gray-200 hover:bg-gray-50 text-gray-700 font-medium' }} text-xs flex flex-col items-center gap-1 transition-all">
+                                @if(str_contains(strtolower($m), 'cash'))
+                                    <x-icon name="currency-dollar" class="w-4 h-4 text-emerald-600" />
+                                @elseif(str_contains(strtolower($m), 'qr') || str_contains(strtolower($m), 'lanka'))
+                                    <x-icon name="sparkles" class="w-4 h-4 text-amber-600" />
+                                @elseif(str_contains(strtolower($m), 'bank') || str_contains(strtolower($m), 'transfer'))
+                                    <x-icon name="finance" class="w-4 h-4 text-purple-600" />
+                                @elseif(str_contains(strtolower($m), 'split'))
+                                    <x-icon name="workflows" class="w-4 h-4 text-indigo-600" />
+                                @else
+                                    <x-icon name="sales" class="w-4 h-4 text-[#161E54]" />
+                                @endif
+                                <span class="truncate max-w-full text-[11px]">{{ $m }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
             </div>
 
             <!-- Cash Tender Calculator -->
@@ -740,7 +755,7 @@
             <div class="space-y-1 text-right text-[11px] pt-1">
                 <div class="flex justify-between text-gray-600"><span>SUBTOTAL:</span> <span id="receipt-subtotal">{{ $currSymbol }}0.00</span></div>
                 <div class="flex justify-between text-gray-600"><span>DISCOUNT:</span> <span id="receipt-discount">-{{ $currSymbol }}0.00</span></div>
-                <div class="flex justify-between text-gray-600"><span>TAX / VAT:</span> <span id="receipt-tax">{{ $currSymbol }}0.00</span></div>
+                <div class="flex justify-between text-gray-600"><span>TAX / VAT ({{ (float)($taxRate ?? 0) > 0 ? (float)$taxRate . '%' : '0%' }}):</span> <span id="receipt-tax">{{ $currSymbol }}0.00</span></div>
                 <div class="flex justify-between text-sm font-bold text-gray-900 pt-1.5 border-t border-gray-200">
                     <span>TOTAL CHARGED:</span> <span id="receipt-grand-total">{{ $currSymbol }}0.00</span>
                 </div>
@@ -786,13 +801,15 @@
     <script>
         const CURR_SYMBOL = "{{ $currSymbol }}";
         const CURR_CODE = "{{ $currCode }}";
+        const COMPANY_TAX_RATE = {{ json_encode((float) ($taxRate ?? 0.0)) }};
+        const CONFIGURED_PAYMENT_METHODS = @json($availableMethods ?? []);
         const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
         // Global State
         let activeCustomer = null;
         let cart = [];
         let parkedSales = [];
-        let selectedPaymentMethod = 'Cash';
+        let selectedPaymentMethod = CONFIGURED_PAYMENT_METHODS.length > 0 ? (CONFIGURED_PAYMENT_METHODS.includes('Cash') ? 'Cash' : CONFIGURED_PAYMENT_METHODS[0]) : '';
 
         // Service Configuration State (while modal is active)
         let currentConfigService = null;
@@ -1678,7 +1695,7 @@
             }
 
             const afterDiscount = Math.max(0, subtotal - discountVal);
-            const tax = afterDiscount * 0.10; // 10% Tenant Tax Rate
+            const tax = afterDiscount * (COMPANY_TAX_RATE / 100);
             const total = afterDiscount + tax;
 
             updateTotals(subtotal, customChargesTotal, discountVal, tax, total);
@@ -1698,6 +1715,10 @@
         // 6. CHECKOUT & TENDER PROCESSING
         // ========================================================
         function openCheckoutModal() {
+            if (!CONFIGURED_PAYMENT_METHODS || CONFIGURED_PAYMENT_METHODS.length === 0) {
+                window.showToast('No payment methods are configured for this company. Please configure payment methods in Finance Settings before checkout.', 'error');
+                return;
+            }
             if (!activeCustomer) {
                 window.showToast('Please identify a customer before checkout (Step 1).', 'warning');
                 focusCustomerSearch();
@@ -1709,7 +1730,8 @@
             }
 
             document.getElementById('modal-checkout-client-name').innerText = `Client: ${activeCustomer.name} (${activeCustomer.phone})`;
-            selectPaymentMethod('Card', document.querySelector('.payment-method-btn'));
+            const defaultMethod = CONFIGURED_PAYMENT_METHODS.includes('Cash') ? 'Cash' : CONFIGURED_PAYMENT_METHODS[0];
+            selectPaymentMethod(defaultMethod, document.querySelector('.payment-method-btn'));
             window.openModal('pos-checkout-modal');
         }
 
@@ -1851,7 +1873,7 @@
                 customer_id: activeCustomer ? activeCustomer.id : null,
                 items: itemsPayload,
                 discount_amount: discountVal,
-                tax_rate: 10.0,
+                tax_rate: COMPANY_TAX_RATE,
                 payment_method: selectedPaymentMethod,
                 paid_amount: total,
                 tenders: tendersPayload,
@@ -1994,7 +2016,7 @@
             }
 
             const afterDiscount = Math.max(0, subtotal - discountVal);
-            const tax = afterDiscount * 0.10;
+            const tax = afterDiscount * (COMPANY_TAX_RATE / 100);
             const total = afterDiscount + tax;
 
             const payload = {

@@ -343,7 +343,7 @@ class OperationsController extends Controller
             $customers = [];
         }
 
-        $appointments = Appointment::withoutGlobalScopes()->where('tenant_id', $tenantId)->latest('starts_at')->take(10)->get()->map(function ($a) {
+        $appointments = Appointment::withoutGlobalScopes()->where('tenant_id', $tenantId)->with(['customer', 'services.service'])->latest('starts_at')->take(10)->get()->map(function ($a) {
             return [
                 'id' => $a->id,
                 'customer_name' => $a->customer ? "{$a->customer->first_name} {$a->customer->last_name}" : 'Client',

@@ -88,6 +88,9 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    /**
+     * @return HasMany<Staff, $this>
+     */
     public function staff(): HasMany
     {
         return $this->hasMany(Staff::class);
@@ -137,10 +140,20 @@ class User extends Authenticatable
         return 'Company Member';
     }
 
+    protected array $memoizedIsOwner = [];
+    protected array $memoizedIsCompanyAdmin = [];
+    protected array $memoizedRoles = [];
+    protected array $memoizedTenantPermissions = [];
+
     public function hasRole(string $roleName, ?int $tenantId = null): bool
     {
         if ($this->isSuperAdmin()) {
             return true;
+        }
+
+        $cacheKey = ($tenantId ?? 'all') . ':' . strtolower($roleName);
+        if (isset($this->memoizedRoles[$cacheKey])) {
+            return $this->memoizedRoles[$cacheKey];
         }
 
         $query = $this->roles()->where(function ($q) use ($roleName) {
@@ -151,7 +164,7 @@ class User extends Authenticatable
             $query->where('role_user.tenant_id', $tenantId);
         }
 
-        return $query->exists();
+        return $this->memoizedRoles[$cacheKey] = $query->exists();
     }
 
     public function hasPermission(string $permissionName, ?int $tenantId = null): bool
@@ -166,8 +179,23 @@ class User extends Authenticatable
         }
 
         // Salon Owner / Company Admin has all permissions in their company
-        if ($this->isOwnerOfTenant($tId) || $this->hasRole('Salon Owner', $tId) || $this->hasRole('Company Admin', $tId)) {
+        if ($this->isCompanyAdmin($tId)) {
             return true;
+        }
+
+        if (!isset($this->memoizedTenantPermissions[$tId])) {
+            $this->memoizedTenantPermissions[$tId] = \Illuminate\Support\Facades\DB::table('role_user')
+                ->join('roles', 'role_user.role_id', '=', 'roles.id')
+                ->join('role_permission', 'roles.id', '=', 'role_permission.role_id')
+                ->join('permissions', 'role_permission.permission_id', '=', 'permissions.id')
+                ->where('role_user.user_id', $this->id)
+                ->where('roles.status', '!=', 'inactive')
+                ->where(function ($q) use ($tId) {
+                    $q->where('role_user.tenant_id', $tId)
+                      ->orWhereNull('role_user.tenant_id');
+                })
+                ->pluck('permissions.name')
+                ->all();
         }
 
         // Map any aliases between new matrix, dot notation, and legacy permission names
@@ -227,21 +255,8 @@ class User extends Authenticatable
             $permissionKeys = array_unique(array_merge($permissionKeys, $aliasMap[$permissionName]));
         }
 
-        $roles = $this->roles()
-            ->where(function ($q) use ($tId) {
-                $q->where('role_user.tenant_id', $tId)
-                  ->orWhere(function ($sq) use ($tId) {
-                      $sq->whereNull('role_user.tenant_id')
-                         ->where(function ($ssq) use ($tId) {
-                             $ssq->where('roles.tenant_id', $tId)->orWhereNull('roles.tenant_id');
-                         });
-                  });
-            })
-            ->where('roles.status', '!=', 'inactive')
-            ->get();
-
-        foreach ($roles as $role) {
-            if ($role->permissions()->whereIn('permissions.name', $permissionKeys)->exists()) {
+        foreach ($permissionKeys as $key) {
+            if (in_array($key, $this->memoizedTenantPermissions[$tId], true)) {
                 return true;
             }
         }
@@ -255,7 +270,11 @@ class User extends Authenticatable
             return true;
         }
 
-        return $this->tenants()
+        if (isset($this->memoizedIsOwner[$tenantId])) {
+            return $this->memoizedIsOwner[$tenantId];
+        }
+
+        return $this->memoizedIsOwner[$tenantId] = $this->tenants()
             ->where('tenants.id', $tenantId)
             ->wherePivot('is_owner', true)
             ->wherePivot('status', 'active')
@@ -273,9 +292,13 @@ class User extends Authenticatable
             return false;
         }
 
-        return $this->isOwnerOfTenant($tId)
+        if (isset($this->memoizedIsCompanyAdmin[$tId])) {
+            return $this->memoizedIsCompanyAdmin[$tId];
+        }
+
+        return $this->memoizedIsCompanyAdmin[$tId] = ($this->isOwnerOfTenant($tId)
             || $this->hasRole('Salon Owner', $tId)
-            || $this->hasRole('Company Admin', $tId);
+            || $this->hasRole('Company Admin', $tId));
     }
 
     public function hasBranchAccess(int $branchId, ?int $tenantId = null): bool
