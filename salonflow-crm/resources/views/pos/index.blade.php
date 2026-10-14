@@ -45,6 +45,41 @@
     </div>
 
     <!-- ======================================================== -->
+    <!-- MULTI-CUSTOMER OPERATIONAL SESSIONS BAR                  -->
+    <!-- ======================================================== -->
+    <div class="mb-5 bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2.5">
+            <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <x-icon name="customers" class="w-4 h-4 text-[#161E54]" />
+                    Active Customer Sessions
+                </span>
+                <span id="active-sessions-count" class="text-[10px] font-mono font-bold bg-[#161E54] text-white px-2 py-0.5 rounded-full">
+                    0 Active
+                </span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- Auto-Save Status Badge -->
+                <div id="autosave-status-badge" class="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500" id="autosave-dot"></span>
+                    <span id="autosave-text">All Changes Saved</span>
+                </div>
+
+                <!-- Start New Session Button -->
+                <button type="button" onclick="startNewSession()" class="btn-primary text-xs py-1 px-3 flex items-center gap-1 shadow-2xs font-bold">
+                    <span>+ New Customer Session</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Open Sessions Scrollable List -->
+        <div id="open-sessions-carousel" class="flex items-center gap-2 overflow-x-auto pb-1 pt-1 min-h-[46px]">
+            <div class="text-xs text-gray-400 py-2 italic" id="sessions-empty-text">Loading active sessions...</div>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
     <!-- STEP 1: CUSTOMER IDENTIFICATION & CLIENT HISTORY BAR     -->
     <!-- ======================================================== -->
     <div class="mb-5 bg-white p-4 rounded-xl border border-gray-200 shadow-2xs">
@@ -156,6 +191,10 @@
                         <button type="button" onclick="switchCatalogTab('products', this)" id="tab-btn-products"
                                 class="catalog-main-tab px-3 py-1.5 rounded-md text-gray-500 hover:text-gray-900 transition-all">
                             Retail Products ({{ count($products) }})
+                        </button>
+                        <button type="button" onclick="switchCatalogTab('rentals', this)" id="tab-btn-rentals"
+                                class="catalog-main-tab px-3 py-1.5 rounded-md text-gray-500 hover:text-gray-900 transition-all">
+                            Rental Products ({{ count($rentalProducts) }})
                         </button>
                     </div>
                 </div>
@@ -313,6 +352,44 @@
                 @endforelse
             </div>
 
+            <!-- ========================================== -->
+            <!-- TAB 4: RENTAL PRODUCTS GRID                -->
+            <!-- ========================================== -->
+            <div id="catalog-rentals-container" class="hidden grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+                @forelse($rentalProducts as $rent)
+                    <div class="catalog-item-card salon-card salon-card-hover p-3 flex flex-col justify-between"
+                         data-type="rentals"
+                         data-category="{{ $rent['category'] }}"
+                         data-name="{{ $rent['name'] }}">
+                        <div>
+                            <div class="flex items-center justify-between text-[10px] text-gray-400 mb-1">
+                                <span class="bg-amber-50 text-amber-800 font-semibold px-1.5 py-0.2 rounded border border-amber-200">
+                                    {{ $rent['category'] }}
+                                </span>
+                                <span class="font-mono text-emerald-600 font-bold">{{ $rent['stock'] }} in stock</span>
+                            </div>
+                            <h4 class="text-xs font-bold text-gray-900 line-clamp-2 leading-snug">{{ $rent['name'] }}</h4>
+                            <p class="text-[10px] text-gray-400 font-mono mt-0.5">{{ $rent['sku'] }}</p>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between">
+                            <div>
+                                <span class="text-[10px] text-gray-400 block leading-tight">Daily Rate</span>
+                                <span class="text-xs font-bold text-gray-900 font-mono">{{ $currSymbol }}{{ number_format($rent['daily_rate'], 2) }}/d</span>
+                            </div>
+                            <button type="button"
+                                    onclick="promptAddRentalToCart({{ json_encode($rent) }})"
+                                    class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-bold transition-colors">
+                                + Rent
+                            </button>
+                        </div>
+                    </div>
+                @empty
+                    <div class="col-span-full py-12 text-center text-gray-400 text-xs">
+                        No rental products found. Add products with type='rental' in Inventory!
+                    </div>
+                @endforelse
+            </div>
+
         </div>
 
         <!-- ========================================== -->
@@ -396,23 +473,45 @@
                 </div>
             </div>
 
-            <!-- Action Buttons -->
+            <!-- Operational Session Status & Stage Actions -->
             <div class="mt-4 space-y-2">
-                <button type="button" id="pos-checkout-btn" onclick="openCheckoutModal()" disabled
-                        class="w-full py-3 rounded-lg font-bold text-white text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-95"
+                <!-- Session Status Badge -->
+                <div class="flex items-center justify-between p-2 rounded-lg bg-gray-50 border border-gray-200 text-xs">
+                    <div>
+                        <span class="text-[10px] text-gray-500 uppercase font-semibold">Active Session:</span>
+                        <div id="session-num-badge" class="font-mono font-bold text-[#161E54]">NEW SESSION</div>
+                    </div>
+                    <div class="text-right">
+                        <span id="session-status-badge" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-gray-200 text-gray-700">
+                            Draft (Unpaid)
+                        </span>
+                    </div>
+                </div>
+
+                <!-- STAGE A BUTTON: Confirm & Send to Service -->
+                <button type="button" id="btn-confirm-service" onclick="confirmAndSendToService()" disabled
+                        class="w-full py-2.5 rounded-lg font-bold text-white text-xs transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-95"
                         style="background-color: #161E54;">
-                    <x-icon name="pos" class="w-4 h-4" />
-                    <span>Checkout • <span id="btn-total-label">{{ $currSymbol }}0.00</span></span>
+                    <x-icon name="workflows" class="w-4 h-4" />
+                    <span>Confirm & Send to Service (Unpaid)</span>
                 </button>
 
+                <!-- STAGE B BUTTON: Final Payment (Cash / Card) -->
+                <button type="button" id="btn-final-payment" onclick="openCheckoutModal()" disabled
+                        class="w-full py-2.5 rounded-lg font-bold text-white text-xs transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-95 bg-emerald-600 hover:bg-emerald-700">
+                    <x-icon name="pos" class="w-4 h-4" />
+                    <span>Final Payment (Cash / Card) • <span id="btn-total-label">{{ $currSymbol }}0.00</span></span>
+                </button>
+
+                <!-- Sub-Actions Grid -->
                 <div class="grid grid-cols-2 gap-2">
-                    <button type="button" onclick="parkCurrentSale()" id="park-sale-btn" disabled
-                            class="btn-secondary text-xs w-full justify-center disabled:opacity-40">
-                        Park Ticket
+                    <button type="button" onclick="saveAndServeNextCustomer()" id="btn-save-next"
+                            class="btn-secondary text-xs w-full justify-center">
+                        Save & Serve Next
                     </button>
-                    <button type="button" onclick="window.location.href = '{{ route("finance.refunds") }}'"
+                    <button type="button" onclick="cancelCurrentSession()" id="btn-cancel-session"
                             class="btn-secondary text-xs w-full justify-center text-rose-700 hover:text-rose-800">
-                        Refunds
+                        Cancel Session
                     </button>
                 </div>
             </div>
@@ -795,6 +894,61 @@
     </x-modal>
 
     <!-- ======================================================== -->
+    <!-- MODAL: ADD RENTAL PRODUCT TO SESSION                     -->
+    <!-- ======================================================== -->
+    <x-modal id="pos-rental-modal" title="Add Rental Item to Session" maxWidth="max-w-md" subtitle="Configure rental duration, dates, and security deposit">
+        <form id="pos-rental-form" onsubmit="confirmAddRentalToCart(event)" class="space-y-4">
+            <input type="hidden" id="rental-prod-id">
+
+            <div class="p-3 bg-amber-50 rounded-lg border border-amber-200 text-xs">
+                <div class="font-bold text-gray-900" id="rental-modal-name">Bridal Jewellery Set</div>
+                <div class="flex justify-between text-gray-600 mt-1">
+                    <span>Daily Rental Rate:</span>
+                    <strong class="font-mono text-gray-900" id="rental-modal-rate">{{ $currSymbol }}0.00/day</strong>
+                </div>
+                <div class="flex justify-between text-gray-600 mt-0.5">
+                    <span>Estimated Security Deposit:</span>
+                    <span class="font-mono text-gray-700" id="rental-modal-deposit">{{ $currSymbol }}0.00</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Rental Start Date</label>
+                    <input type="date" id="rental-start-date" value="{{ date('Y-m-d') }}" onchange="recalcRentalDates()" required class="w-full text-xs border border-gray-300 rounded-lg p-2 font-medium bg-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Duration (Days)</label>
+                    <input type="number" id="rental-days" min="1" max="90" value="1" oninput="recalcRentalDates()" required class="w-full text-xs border border-gray-300 rounded-lg p-2 font-bold text-center bg-white">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Expected Return Due Date</label>
+                <input type="date" id="rental-due-date" readonly class="w-full text-xs border border-gray-200 rounded-lg p-2 font-mono bg-gray-50 text-gray-700">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Initial Item Condition</label>
+                <select id="rental-condition-out" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
+                    <option value="Good">Good / Like New</option>
+                    <option value="Pristine">Pristine / Showroom</option>
+                    <option value="Minor Wear">Minor Wear (Documented)</option>
+                </select>
+            </div>
+
+            <div class="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-[11px] text-blue-900">
+                <strong>Identity Check Reminder:</strong> Customer NIC/Passport verification is required before physical item handover.
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button type="button" onclick="window.closeModal('pos-rental-modal')" class="btn-secondary text-xs">Cancel</button>
+                <button type="submit" class="btn-primary text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white">Add Rental to Cart</button>
+            </div>
+        </form>
+    </x-modal>
+
+    <!-- ======================================================== -->
     <!-- POS JAVASCRIPT LOGIC & DYNAMIC ENGINE                    -->
     <!-- ======================================================== -->
     @push('scripts')
@@ -802,6 +956,7 @@
         const CURR_SYMBOL = "{{ $currSymbol }}";
         const CURR_CODE = "{{ $currCode }}";
         const COMPANY_TAX_RATE = {{ json_encode((float) ($taxRate ?? 0.0)) }};
+        const COMPANY_TAX_INCLUSIVE = {{ json_encode((bool) ($taxInclusive ?? true)) }};
         const CONFIGURED_PAYMENT_METHODS = @json($availableMethods ?? []);
         const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
@@ -810,6 +965,18 @@
         let cart = [];
         let parkedSales = [];
         let selectedPaymentMethod = CONFIGURED_PAYMENT_METHODS.length > 0 ? (CONFIGURED_PAYMENT_METHODS.includes('Cash') ? 'Cash' : CONFIGURED_PAYMENT_METHODS[0]) : '';
+
+        // Multi-Customer Operational Sessions State
+        let currentSessionId = null;
+        let currentSessionNumber = null;
+        let currentSessionStatus = 'draft'; // draft, confirmed, in_service, ready_for_payment, completed
+        let currentSessionLockVersion = 1;
+        let activeSessions = [];
+        let autoSaveTimer = null;
+        let isAutoSaving = false;
+        let isHydratingSession = false;
+        let isDirty = false;
+        const AUTOSAVE_DELAY_MS = 1200;
 
         // Service Configuration State (while modal is active)
         let currentConfigService = null;
@@ -838,6 +1005,10 @@
             document.getElementById('catalog-services-container').classList.toggle('hidden', tabName !== 'services');
             document.getElementById('catalog-packages-container').classList.toggle('hidden', tabName !== 'packages');
             document.getElementById('catalog-products-container').classList.toggle('hidden', tabName !== 'products');
+            const rentalsContainer = document.getElementById('catalog-rentals-container');
+            if (rentalsContainer) {
+                rentalsContainer.classList.toggle('hidden', tabName !== 'rentals');
+            }
         }
 
         function filterCatalogItems() {
@@ -950,6 +1121,8 @@
         function selectCustomer(cust) {
             activeCustomer = cust;
             document.getElementById('customer-search-results').classList.add('hidden');
+            if (document.getElementById('cust-search-name')) document.getElementById('cust-search-name').value = '';
+            if (document.getElementById('cust-search-phone')) document.getElementById('cust-search-phone').value = '';
 
             // Update Header Display
             document.getElementById('active-cust-avatar').innerText = (cust.name || 'C').charAt(0).toUpperCase();
@@ -981,6 +1154,8 @@
 
         function clearActiveCustomer() {
             activeCustomer = null;
+            if (document.getElementById('cust-search-name')) document.getElementById('cust-search-name').value = '';
+            if (document.getElementById('cust-search-phone')) document.getElementById('cust-search-phone').value = '';
             document.getElementById('active-cust-avatar').innerText = '?';
             document.getElementById('active-cust-avatar').className = 'w-8 h-8 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center font-bold text-xs';
             document.getElementById('active-cust-name').innerText = 'No Customer Selected';
@@ -1565,23 +1740,18 @@
             const list = document.getElementById('cart-items-list');
             const empty = document.getElementById('cart-empty-state');
             const countBadge = document.getElementById('cart-items-count');
-            const checkoutBtn = document.getElementById('pos-checkout-btn');
-            const parkBtn = document.getElementById('park-sale-btn');
 
             if (cart.length === 0) {
-                empty.classList.remove('hidden');
-                list.innerHTML = '';
-                checkoutBtn.disabled = true;
-                parkBtn.disabled = true;
-                countBadge.innerText = '0';
+                if (empty) empty.classList.remove('hidden');
+                if (list) list.innerHTML = '';
+                if (countBadge) countBadge.innerText = '0';
                 updateTotals(0, 0, 0, 0, 0);
+                updateSessionHeaderUI();
                 return;
             }
 
-            empty.classList.add('hidden');
-            checkoutBtn.disabled = false;
-            parkBtn.disabled = false;
-            countBadge.innerText = cart.reduce((acc, i) => acc + i.quantity, 0);
+            if (empty) empty.classList.add('hidden');
+            if (countBadge) countBadge.innerText = cart.reduce((acc, i) => acc + i.quantity, 0);
 
             list.innerHTML = cart.map((item, idx) => {
                 if (item.type === 'service') {
@@ -1596,7 +1766,7 @@
                                             ${item.selected_options.map(o => `<span>• ${o.group_name}: ${o.option_name} (+${formatMoney(o.price_adjustment)})</span>`).join('<br>')}
                                         </div>
                                     ` : ''}
-                                    <span class="text-[10px] text-purple-700 block font-medium mt-0.5">• Stylist: ${item.stylist_name} (${item.stylist_level} +${formatMoney(item.stylist_premium)})</span>
+                                    <span class="text-[10px] text-purple-700 block font-medium mt-0.5">• Stylist: ${item.stylist_name} (${item.stylist_level || 'Stylist'} +${formatMoney(item.stylist_premium || 0)})</span>
                                     ${item.custom_charges && item.custom_charges.length > 0 ? `
                                         <div class="mt-1 p-1.5 rounded bg-indigo-50/70 border border-indigo-100 text-[10px] text-indigo-950">
                                             <strong class="text-indigo-900 block">Custom Charges:</strong>
@@ -1607,7 +1777,7 @@
                                 <button type="button" onclick="removeCartItem(${idx})" class="text-gray-400 hover:text-rose-600 text-xs font-bold p-1">✕</button>
                             </div>
                             <div class="flex items-center justify-between pt-2 border-t border-gray-200">
-                                <button type="button" onclick="openServiceConfiguration(${item.service_id}, ${JSON.stringify(item).replace(/"/g, '&quot;')}, ${idx})"
+                                <button type="button" onclick="openServiceConfiguration(${item.service_id || item.id}, ${JSON.stringify(item).replace(/"/g, '&quot;')}, ${idx})"
                                         class="text-[11px] text-[#161E54] font-semibold hover:underline flex items-center gap-1">
                                     ✏️ Edit Configuration
                                 </button>
@@ -1646,6 +1816,25 @@
                             </div>
                         </div>
                     `;
+                } else if (item.type === 'rental') {
+                    const days = item.rental_metadata?.total_days || 1;
+                    const due = item.rental_metadata?.due_date || '';
+                    return `
+                        <div class="p-3 rounded-lg border border-amber-300 bg-amber-50/50 flex flex-col gap-1.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded">Rental Product</span>
+                                    <span class="font-bold text-gray-900 block text-xs mt-0.5">${item.name}</span>
+                                    <span class="text-[10px] text-gray-600 font-mono">${days} day(s) • Return due: ${due}</span>
+                                </div>
+                                <button type="button" onclick="removeCartItem(${idx})" class="text-gray-400 hover:text-rose-600 text-xs font-bold p-1">✕</button>
+                            </div>
+                            <div class="flex items-center justify-between pt-1 border-t border-amber-200">
+                                <span class="text-[10px] text-amber-800 font-semibold">Physical Return Required</span>
+                                <span class="font-bold font-mono text-gray-900 text-xs">${formatMoney(item.line_total)}</span>
+                            </div>
+                        </div>
+                    `;
                 } else {
                     return `
                         <div class="p-2.5 rounded-lg border border-gray-200 bg-white flex flex-col gap-1.5">
@@ -1670,16 +1859,21 @@
             }).join('');
 
             recalculateCart();
+            updateSessionHeaderUI();
+            if (!isHydratingSession) {
+                triggerDebouncedAutoSave();
+            }
         }
 
         function recalculateCart() {
-            let subtotal = 0;
+            let itemTotal = 0;
             let customChargesTotal = 0;
 
             cart.forEach(item => {
-                subtotal += (item.line_total || 0);
+                const lineTotal = Number(item.line_total) || (Number(item.unit_price || 0) * Number(item.quantity || 1)) || 0;
+                itemTotal += lineTotal;
                 if (item.custom_charges_total) {
-                    customChargesTotal += item.custom_charges_total;
+                    customChargesTotal += Number(item.custom_charges_total);
                 }
             });
 
@@ -1688,15 +1882,26 @@
             let discountVal = 0;
             if (discountSelect) {
                 const val = discountSelect.value;
-                if (val === '5') discountVal = subtotal * 0.05;
-                else if (val === '10') discountVal = subtotal * 0.10;
-                else if (val === '20') discountVal = subtotal * 0.20;
-                else if (val === 'fixed_500') discountVal = Math.min(500, subtotal);
+                if (val === '5') discountVal = itemTotal * 0.05;
+                else if (val === '10') discountVal = itemTotal * 0.10;
+                else if (val === '20') discountVal = itemTotal * 0.20;
+                else if (val === 'fixed_500') discountVal = Math.min(500, itemTotal);
             }
 
-            const afterDiscount = Math.max(0, subtotal - discountVal);
-            const tax = afterDiscount * (COMPANY_TAX_RATE / 100);
-            const total = afterDiscount + tax;
+            const afterDiscount = Math.max(0, itemTotal - discountVal);
+            let subtotal = 0;
+            let tax = 0;
+            let total = 0;
+
+            if (COMPANY_TAX_INCLUSIVE) {
+                tax = COMPANY_TAX_RATE > 0 ? (afterDiscount - (afterDiscount / (1 + (COMPANY_TAX_RATE / 100)))) : 0;
+                subtotal = afterDiscount - tax;
+                total = afterDiscount;
+            } else {
+                tax = COMPANY_TAX_RATE > 0 ? (afterDiscount * (COMPANY_TAX_RATE / 100)) : 0;
+                subtotal = afterDiscount;
+                total = afterDiscount + tax;
+            }
 
             updateTotals(subtotal, customChargesTotal, discountVal, tax, total);
         }
@@ -1856,6 +2061,51 @@
             const tendersPayload = [];
             const afterDiscount = Math.max(0, subtotal - discountVal);
             const total = afterDiscount * 1.10;
+
+            // If active operational session exists, finalize via Stage B session payment
+            if (currentSessionId) {
+                try {
+                    const tenderMethod = (selectedPaymentMethod.toLowerCase() === 'card') ? 'Card' : 'Cash';
+                    const cashRcvd = (tenderMethod === 'Cash') ? (parseFloat(document.getElementById('cash-received-input').value) || total) : total;
+
+                    const payPayload = {
+                        payment_method: tenderMethod,
+                        paid_amount: cashRcvd,
+                        transaction_reference: (tenderMethod === 'Card') ? 'POS-CARD-TERMINAL' : null,
+                    };
+
+                    const res = await fetch(`/pos/sessions/${currentSessionId}/pay`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': CSRF_TOKEN,
+                            'Accept': 'application/json'
+                        },
+                        body: JSON.stringify(payPayload)
+                    });
+
+                    const data = await res.json();
+                    checkoutBtn.disabled = false;
+                    checkoutBtn.innerText = 'Complete Sale & Generate Invoice →';
+
+                    if (data.success && data.sale) {
+                        window.closeModal('pos-checkout-modal');
+                        window.showToast(`Payment successful! Invoice ${data.sale.invoice_number} generated.`, 'success');
+                        populateAndShowReceipt(data.sale);
+                        startNewSession();
+                        fetchActiveSessions();
+                        return;
+                    } else {
+                        window.showToast(data.message || 'Payment failed.', 'error');
+                        return;
+                    }
+                } catch (err) {
+                    checkoutBtn.disabled = false;
+                    checkoutBtn.innerText = 'Complete Sale & Generate Invoice →';
+                    window.showToast('Network error during checkout: ' + err.message, 'error');
+                    return;
+                }
+            }
 
             if (selectedPaymentMethod === 'Cash') {
                 const cashRcvd = parseFloat(document.getElementById('cash-received-input').value) || total;
@@ -2185,9 +2435,569 @@
             }
         }
 
-        // Initialize parked tickets count on load
+        // ========================================================
+        // 9. MULTI-CUSTOMER OPERATIONAL SESSIONS & AUTO-SAVE ENGINE
+        // ========================================================
+        let activeRentalProduct = null;
+
+        function setAutoSaveStatus(state, message) {
+            const badge = document.getElementById('autosave-status-badge');
+            const dot = document.getElementById('autosave-dot');
+            const text = document.getElementById('autosave-text');
+            if (!badge || !dot || !text) return;
+
+            if (state === 'saving') {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-ping';
+                text.innerText = message || 'Saving to Server...';
+                badge.className = 'flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200';
+            } else if (state === 'saved') {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                text.innerText = message || 'All Changes Saved';
+                badge.className = 'flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200';
+            } else if (state === 'failed') {
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                text.innerText = message || 'Save Failed (Retry)';
+                badge.className = 'flex items-center gap-1.5 text-[11px] font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200 cursor-pointer';
+                badge.onclick = () => executeAutoSave();
+            } else if (state === 'unsaved') {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                text.innerText = message || 'Unsaved Changes';
+                badge.className = 'flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50/50 px-2.5 py-1 rounded-full border border-amber-100';
+            }
+        }
+
+        function triggerDebouncedAutoSave() {
+            isDirty = true;
+            setAutoSaveStatus('unsaved', 'Unsaved Changes (Syncing...)');
+            if (autoSaveTimer) clearTimeout(autoSaveTimer);
+            autoSaveTimer = setTimeout(executeAutoSave, AUTOSAVE_DELAY_MS);
+        }
+
+        async function executeAutoSave() {
+            if (isAutoSaving || isHydratingSession) return;
+            // Only save if we have either a customer or items in cart
+            if (!activeCustomer && cart.length === 0) {
+                setAutoSaveStatus('saved', 'Empty Session Ready');
+                return;
+            }
+
+            isAutoSaving = true;
+            setAutoSaveStatus('saving', 'Saving...');
+
+            const discountSelect = document.getElementById('pos-discount-select');
+            let discountVal = 0;
+            const subtotal = cart.reduce((acc, i) => acc + (Number(i.line_total) || (Number(i.unit_price || 0) * Number(i.quantity || 1)) || 0), 0);
+            if (discountSelect) {
+                const val = discountSelect.value;
+                if (val === '5') discountVal = subtotal * 0.05;
+                else if (val === '10') discountVal = subtotal * 0.10;
+                else if (val === '20') discountVal = subtotal * 0.20;
+                else if (val === 'fixed_500') discountVal = Math.min(500, subtotal);
+            }
+
+            const itemsPayload = cart.map(item => {
+                const optVals = [];
+                if (item.option_value_ids) {
+                    if (Array.isArray(item.option_value_ids)) {
+                        optVals.push(...item.option_value_ids.filter(Boolean));
+                    } else {
+                        Object.values(item.option_value_ids).forEach(v => {
+                            if (v) optVals.push(v);
+                        });
+                    }
+                }
+
+                return {
+                    id: item.session_item_id || null, // PosSessionItem DB primary key
+                    session_item_id: item.session_item_id || null,
+                    item_id: item.service_id || item.product_id || item.package_id || item.id,
+                    service_id: item.service_id || (item.type === 'service' ? item.id : null),
+                    product_id: item.product_id || ((item.type === 'product' || item.type === 'rental') ? item.id : null),
+                    package_id: item.package_id || (item.type === 'package' ? item.id : null),
+                    type: item.type,
+                    item_type: item.type,
+                    name: item.name,
+                    unit_price: Number(item.unit_price) || 0,
+                    quantity: Number(item.quantity) || 1,
+                    method_id: item.method_id || null,
+                    method_name: item.method_name || null,
+                    option_value_ids: optVals,
+                    staff_id: item.staff_id || null,
+                    scheduled_start_at: item.scheduled_start_at || null,
+                    custom_charges: item.custom_charges || [],
+                    rental_metadata: item.rental_metadata || {},
+                };
+            });
+
+            const payload = {
+                session_id: currentSessionId,
+                customer_id: activeCustomer ? activeCustomer.id : null,
+                lock_version: currentSessionLockVersion,
+                discount_amount: discountVal,
+                notes: `Auto-saved at ${new Date().toLocaleTimeString()}`,
+                items: itemsPayload,
+            };
+
+            try {
+                const res = await fetch("{{ route('pos.sessions.autosave') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                    },
+                    body: JSON.stringify(payload),
+                });
+
+                const data = await res.json();
+                isAutoSaving = false;
+
+                if (res.status === 409) {
+                    setAutoSaveStatus('failed', 'Conflict Detected');
+                    window.showToast('Session was modified on another terminal. Reloading latest updates...', 'warning');
+                    if (currentSessionId) switchSession(currentSessionId, true);
+                    return;
+                }
+
+                if (res.ok && data.success && data.session) {
+                    currentSessionId = data.session.id;
+                    currentSessionNumber = data.session.session_number;
+                    currentSessionLockVersion = data.session.lock_version;
+                    currentSessionStatus = data.session.status;
+
+                    // Synchronize session_item_id on cart items from server response
+                    if (data.session.items && Array.isArray(data.session.items)) {
+                        data.session.items.forEach((srvItem, idx) => {
+                            if (cart[idx]) {
+                                cart[idx].session_item_id = srvItem.id;
+                            }
+                        });
+                    }
+
+                    isDirty = false;
+                    setAutoSaveStatus('saved', 'All Changes Saved');
+                    updateSessionHeaderUI();
+                    fetchActiveSessions();
+                } else {
+                    setAutoSaveStatus('failed', 'Save Failed');
+                    console.error('AutoSave failed:', data.message);
+                }
+            } catch (err) {
+                isAutoSaving = false;
+                setAutoSaveStatus('failed', 'Network Offline');
+                console.error('AutoSave network error:', err);
+            }
+        }
+
+        async function fetchActiveSessions() {
+            try {
+                const res = await fetch("{{ route('pos.sessions.active') }}");
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.success) {
+                        activeSessions = data.sessions || [];
+                        renderActiveSessionsCarousel();
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to fetch active customer sessions:', err);
+            }
+        }
+
+        function renderActiveSessionsCarousel() {
+            const container = document.getElementById('open-sessions-carousel');
+            const countBadge = document.getElementById('active-sessions-count');
+            if (!container) return;
+
+            if (countBadge) {
+                countBadge.innerText = `${activeSessions.length} Active`;
+            }
+
+            if (activeSessions.length === 0) {
+                container.innerHTML = `
+                    <div class="text-xs text-gray-400 py-1 px-2 italic flex items-center gap-1.5" id="sessions-empty-text">
+                        <span>No other active sessions. Select customer and items to auto-create session.</span>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = activeSessions.map(s => {
+                const isSelected = (currentSessionId === s.id);
+                let badgeColor = 'bg-gray-100 text-gray-700 border-gray-200';
+                if (s.status === 'in_service') badgeColor = 'bg-purple-100 text-purple-800 border-purple-200';
+                else if (s.status === 'confirmed') badgeColor = 'bg-blue-100 text-blue-800 border-blue-200';
+                else if (s.status === 'ready_for_payment') badgeColor = 'bg-amber-100 text-amber-800 border-amber-300 font-bold';
+
+                return `
+                    <div onclick="switchSession(${s.id})"
+                         class="cursor-pointer flex-shrink-0 p-2 rounded-lg border transition-all text-xs flex items-center gap-2.5 ${isSelected ? 'border-[#161E54] bg-indigo-50/70 shadow-sm ring-1 ring-[#161E54]' : 'border-gray-200 bg-white hover:border-gray-300'}">
+                        <div class="w-7 h-7 rounded-full ${isSelected ? 'bg-[#161E54] text-white' : 'bg-gray-100 text-gray-700'} flex items-center justify-center font-bold text-xs">
+                            ${(s.customer_name || 'C').charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-gray-900">${s.customer_name || 'Walk-in'}</span>
+                                <span class="font-mono text-[10px] text-gray-400 font-semibold">${s.session_number}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 text-[10px] mt-0.5">
+                                <span class="px-1.5 py-0.2 rounded border font-semibold ${badgeColor}">
+                                    ${s.status_label || s.status}
+                                </span>
+                                <span class="font-mono font-bold text-gray-700">${formatMoney(s.total_amount)}</span>
+                                <span class="text-gray-400">(${s.items_count} items)</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function switchSession(targetSessionId, force = false) {
+            if (!force && currentSessionId === targetSessionId) return;
+
+            // If current cart has unsaved changes, flush auto-save first
+            if (!isHydratingSession && isDirty && (activeCustomer || cart.length > 0)) {
+                await executeAutoSave();
+            }
+
+            isHydratingSession = true;
+            if (autoSaveTimer) clearTimeout(autoSaveTimer);
+
+            try {
+                const res = await fetch(`/pos/sessions/${targetSessionId}`);
+                const data = await res.json();
+
+                if (res.ok && data.success && data.session) {
+                    const sess = data.session;
+                    currentSessionId = sess.id;
+                    currentSessionNumber = sess.session_number;
+                    currentSessionStatus = sess.status;
+                    currentSessionLockVersion = sess.lock_version;
+                    isDirty = false;
+
+                    // Clear customer search fields so stale input does not linger
+                    if (document.getElementById('cust-search-name')) document.getElementById('cust-search-name').value = '';
+                    if (document.getElementById('cust-search-phone')) document.getElementById('cust-search-phone').value = '';
+                    if (document.getElementById('customer-search-results')) document.getElementById('customer-search-results').classList.add('hidden');
+
+                    // Set Customer
+                    if (sess.customer) {
+                        selectCustomer(sess.customer);
+                    } else {
+                        clearActiveCustomer();
+                    }
+
+                    // Reconstruct Cart Items with Unified Schema
+                    cart = (sess.items || []).map(i => {
+                        const rawType = (i.type || i.item_type || 'service').toLowerCase();
+                        const itemId = i.item_id || i.id || 0;
+                        const itemName = i.name || i.item_name || 'Item';
+                        const unitPrice = Number(i.unit_price) || 0;
+                        const qty = Number(i.quantity) || 1;
+                        const lineTotal = Number(i.total_amount ?? i.line_total ?? (unitPrice * qty)) || 0;
+                        const staffId = i.staff_id || null;
+                        const staffName = i.staff_name || i.stylist_name || (staffId ? 'Assigned Staff' : null);
+
+                        return {
+                            cart_id: 'cart_' + rawType + '_' + (i.id || Date.now()) + '_' + Math.random().toString(36).substring(2, 5),
+                            session_item_id: i.id || null, // PosSessionItem DB primary key
+                            type: rawType,
+                            item_type: rawType,
+                            id: itemId,
+                            item_id: itemId,
+                            service_id: rawType === 'service' ? itemId : null,
+                            product_id: (rawType === 'product' || rawType === 'rental') ? itemId : null,
+                            package_id: rawType === 'package' ? itemId : null,
+                            name: itemName,
+                            item_name: itemName,
+                            unit_price: unitPrice,
+                            price: unitPrice,
+                            quantity: qty,
+                            qty: qty,
+                            line_total: lineTotal,
+                            subtotal: Number(i.subtotal) || lineTotal,
+                            tax_amount: Number(i.tax_amount) || 0,
+                            discount_amount: Number(i.discount_amount) || 0,
+                            staff_id: staffId,
+                            stylist_name: staffName || 'Salon Specialist',
+                            staff_name: staffName,
+                            stylist_level: i.stylist_level || 'Specialist',
+                            stylist_premium: Number(i.stylist_premium) || 0,
+                            method_id: i.method_id || null,
+                            method_name: i.method_name || null,
+                            method_price: Number(i.method_price) || unitPrice,
+                            option_value_ids: i.option_value_ids || {},
+                            selected_options: i.options_snapshot || i.selected_options || [],
+                            options_adjustment: Number(i.options_adjustment) || 0,
+                            custom_charges: i.charges_snapshot || i.custom_charges || [],
+                            custom_charges_total: Number(i.custom_charges_total) || 0,
+                            rental_metadata: i.rental_metadata || null,
+                            status: i.status || 'pending',
+                        };
+                    });
+
+                    renderCart();
+                    updateSessionHeaderUI();
+                    renderActiveSessionsCarousel();
+                    setAutoSaveStatus('saved', 'Session Loaded');
+                    window.showToast(`Switched to session ${currentSessionNumber}`, 'info');
+                } else {
+                    window.showToast(data.message || 'Failed to switch customer session.', 'error');
+                }
+            } catch (err) {
+                console.error('Error switching session:', err);
+                window.showToast('Network error while switching session.', 'error');
+            } finally {
+                // Stabilize hydration before enabling auto-save
+                setTimeout(() => {
+                    isHydratingSession = false;
+                    isDirty = false;
+                }, 300);
+            }
+        }
+
+        async function startNewSession() {
+            if (isDirty && (activeCustomer || cart.length > 0)) {
+                await executeAutoSave();
+            }
+
+            currentSessionId = null;
+            currentSessionNumber = null;
+            currentSessionStatus = 'draft';
+            currentSessionLockVersion = 1;
+            isDirty = false;
+
+            clearActiveCustomer();
+            clearCart();
+            updateSessionHeaderUI();
+            setAutoSaveStatus('saved', 'New Session Ready');
+            fetchActiveSessions();
+            focusCustomerSearch();
+            window.showToast('Ready for new customer order.', 'info');
+        }
+
+        function updateSessionHeaderUI() {
+            const numBadge = document.getElementById('session-num-badge');
+            const statusBadge = document.getElementById('session-status-badge');
+            const confirmBtn = document.getElementById('btn-confirm-service');
+            const finalPayBtn = document.getElementById('btn-final-payment');
+
+            if (numBadge) {
+                numBadge.innerText = currentSessionNumber || 'NEW SESSION';
+            }
+
+            if (statusBadge) {
+                if (currentSessionStatus === 'draft') {
+                    statusBadge.innerText = 'Draft (Unpaid)';
+                    statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-gray-100 text-gray-700 border border-gray-200';
+                } else if (currentSessionStatus === 'confirmed') {
+                    statusBadge.innerText = 'Confirmed (Unpaid)';
+                    statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200';
+                } else if (currentSessionStatus === 'in_service') {
+                    statusBadge.innerText = 'In Service (Unpaid)';
+                    statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200 animate-pulse';
+                } else if (currentSessionStatus === 'ready_for_payment') {
+                    statusBadge.innerText = 'Ready for Payment';
+                    statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300 font-extrabold ring-2 ring-amber-400';
+                } else if (currentSessionStatus === 'completed') {
+                    statusBadge.innerText = 'Paid / Closed';
+                    statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200';
+                }
+            }
+
+            const hasCustomer = !!activeCustomer;
+            const hasItems = cart.length > 0;
+            const hasServices = cart.some(i => i.type === 'service' || i.type === 'package');
+
+            if (confirmBtn) {
+                const canConfirm = hasCustomer && (hasServices || hasItems) && currentSessionStatus !== 'completed';
+                confirmBtn.disabled = !canConfirm;
+                if (currentSessionStatus === 'in_service' || currentSessionStatus === 'confirmed') {
+                    confirmBtn.querySelector('span').innerText = 'Update Session & Sync Services';
+                } else {
+                    confirmBtn.querySelector('span').innerText = 'Confirm & Send to Service (Unpaid)';
+                }
+            }
+
+            if (finalPayBtn) {
+                const canPay = hasCustomer && hasItems && currentSessionStatus !== 'completed';
+                finalPayBtn.disabled = !canPay;
+                if (currentSessionStatus === 'ready_for_payment') {
+                    finalPayBtn.classList.add('ring-4', 'ring-emerald-300', 'animate-bounce');
+                } else {
+                    finalPayBtn.classList.remove('ring-4', 'ring-emerald-300', 'animate-bounce');
+                }
+            }
+        }
+
+        async function confirmAndSendToService() {
+            if (!activeCustomer) {
+                window.showToast('Please identify or register a customer before confirming service (Step 1).', 'warning');
+                focusCustomerSearch();
+                return;
+            }
+
+            if (cart.length === 0) {
+                window.showToast('Cart is empty. Select services or packages first.', 'warning');
+                return;
+            }
+
+            const confirmBtn = document.getElementById('btn-confirm-service');
+            confirmBtn.disabled = true;
+            confirmBtn.querySelector('span').innerText = 'Confirming & Creating Service Tasks...';
+
+            // First ensure session is saved on server
+            if (!currentSessionId || isDirty) {
+                await executeAutoSave();
+            }
+
+            try {
+                const res = await fetch(`/pos/sessions/${currentSessionId}/confirm`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                    },
+                });
+
+                const data = await res.json();
+                confirmBtn.disabled = false;
+
+                if (res.ok && data.success && data.session) {
+                    currentSessionStatus = data.session.status;
+                    currentSessionLockVersion = data.session.lock_version;
+                    updateSessionHeaderUI();
+                    fetchActiveSessions();
+                    window.showToast('Order confirmed! Customer sent to service. Bill remains unpaid.', 'success');
+                } else {
+                    window.showToast(data.message || 'Failed to confirm session.', 'error');
+                    updateSessionHeaderUI();
+                }
+            } catch (err) {
+                confirmBtn.disabled = false;
+                updateSessionHeaderUI();
+                console.error('Error confirming session:', err);
+                window.showToast('Network error while confirming session.', 'error');
+            }
+        }
+
+        async function saveAndServeNextCustomer() {
+            if (activeCustomer || cart.length > 0) {
+                await executeAutoSave();
+            }
+            startNewSession();
+        }
+
+        async function cancelCurrentSession() {
+            if (!currentSessionId) {
+                clearCart();
+                clearActiveCustomer();
+                window.showToast('Draft order cleared.', 'info');
+                return;
+            }
+
+            if (!confirm(`Are you sure you want to cancel session ${currentSessionNumber}? Any assigned staff tasks will be cancelled.`)) {
+                return;
+            }
+
+            try {
+                const res = await fetch(`/pos/sessions/${currentSessionId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': CSRF_TOKEN,
+                    },
+                });
+
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    window.showToast(data.message, 'info');
+                    startNewSession();
+                } else {
+                    window.showToast(data.message || 'Unable to cancel session.', 'error');
+                }
+            } catch (err) {
+                console.error('Error cancelling session:', err);
+                window.showToast('Network error while cancelling session.', 'error');
+            }
+        }
+
+        // ========================================================
+        // 10. RENTAL PRODUCTS WORKFLOW
+        // ========================================================
+        function promptAddRentalToCart(product) {
+            activeRentalProduct = product;
+            document.getElementById('rental-prod-id').value = product.id;
+            document.getElementById('rental-modal-name').innerText = product.name;
+            document.getElementById('rental-modal-rate').innerText = `${CURR_SYMBOL}${Number(product.daily_rate).toFixed(2)} / day`;
+            document.getElementById('rental-modal-deposit').innerText = `${CURR_SYMBOL}${Number(product.daily_rate * 2).toFixed(2)}`;
+
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('rental-start-date').value = today;
+            document.getElementById('rental-days').value = 1;
+            recalcRentalDates();
+
+            window.openModal('pos-rental-modal');
+        }
+
+        function recalcRentalDates() {
+            const startDateStr = document.getElementById('rental-start-date').value;
+            const days = parseInt(document.getElementById('rental-days').value) || 1;
+            if (!startDateStr) return;
+
+            const start = new Date(startDateStr);
+            const due = new Date(start);
+            due.setDate(start.getDate() + days);
+
+            document.getElementById('rental-due-date').value = due.toISOString().split('T')[0];
+        }
+
+        function confirmAddRentalToCart(e) {
+            e.preventDefault();
+            if (!activeRentalProduct) return;
+
+            const days = parseInt(document.getElementById('rental-days').value) || 1;
+            const startDate = document.getElementById('rental-start-date').value;
+            const dueDate = document.getElementById('rental-due-date').value;
+            const condition = document.getElementById('rental-condition-out').value;
+            const dailyRate = Number(activeRentalProduct.daily_rate) || 0;
+            const lineTotal = dailyRate * days;
+
+            cart.push({
+                cart_id: 'cart_rent_' + Date.now() + Math.random().toString(36).substring(2, 5),
+                type: 'rental',
+                product_id: activeRentalProduct.id,
+                id: activeRentalProduct.id,
+                name: activeRentalProduct.name,
+                unit_price: lineTotal,
+                quantity: 1,
+                line_total: lineTotal,
+                rental_metadata: {
+                    daily_rate: dailyRate,
+                    total_days: days,
+                    start_date: startDate,
+                    due_date: dueDate,
+                    condition_out: condition,
+                    deposit_amount: dailyRate * 2,
+                }
+            });
+
+            window.closeModal('pos-rental-modal');
+            window.showToast(`Added rental: ${activeRentalProduct.name} (${days} days)`, 'success');
+            renderCart();
+        }
+
+        // ========================================================
+        // 11. INITIALIZATION ON DOM READY
+        // ========================================================
         document.addEventListener('DOMContentLoaded', function () {
             fetchParkedTickets();
+            fetchActiveSessions();
+            updateSessionHeaderUI();
+            setAutoSaveStatus('saved', 'Register Active');
         });
     </script>
     @endpush

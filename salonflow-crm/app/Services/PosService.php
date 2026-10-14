@@ -14,9 +14,14 @@ use App\Models\SaleItem;
 use App\Models\SaleItemCharge;
 use App\Models\SaleItemOption;
 use App\Models\Service;
+use App\Models\PosSession;
+use App\Models\PosSessionItem;
+use App\Models\RentalTransaction;
+use App\Models\SessionChangeLog;
 use App\Models\Staff;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use RuntimeException;
 
 class PosService
 {
@@ -537,6 +542,225 @@ class PosService
             }
 
             return $refund;
+        });
+    }
+
+    /**
+     * Finalize POS session payment, generate official Sale, record Cash/Card payment,
+     * decrement retail inventory, generate commissions, update Finance, and close session.
+     */
+    public function finalizePosSession(PosSession $session, array $payload): Sale
+    {
+        return DB::transaction(function () use ($session, $payload) {
+            $session = PosSession::withoutGlobalScopes()
+                ->where('id', $session->id)
+                ->where('tenant_id', $session->tenant_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($session->status === 'completed' || $session->payment_status === 'paid') {
+                throw new RuntimeException("This session has already been completed and paid (Invoice #{$session->sale?->invoice_number}).");
+            }
+
+            if ($session->status === 'cancelled') {
+                throw new RuntimeException("Cannot checkout a cancelled session.");
+            }
+
+            // Verify if there are services, that tasks are completed
+            if (!$session->areAllServicesCompleted()) {
+                throw new RuntimeException("Cannot finalize payment: Customer still has incomplete service tasks.");
+            }
+
+            $tenantId = $session->tenant_id;
+            $branchId = $session->branch_id;
+            $customerId = $session->customer_id;
+            $cashierId = $payload['cashier_id'] ?? auth()->id() ?? $session->created_by;
+
+            // Recalculate totals to be 100% accurate
+            $financeSettings = $this->financeSettingsService->getSettings($tenantId);
+            $isTaxInclusive = (bool) ($financeSettings['tax_inclusive_pricing'] ?? true);
+            $taxRateDefault = (float) $this->financeSettingsService->getTaxRate($tenantId);
+            $session->recalculateTotals($isTaxInclusive, $taxRateDefault);
+
+            $totalAmount = (float) $session->total_amount;
+            $paymentMethod = $payload['payment_method'] ?? 'Cash'; // Cash or Card only
+
+            if (!in_array(strtoupper($paymentMethod), ['CASH', 'CARD'])) {
+                throw new InvalidArgumentException("Final payment supports Cash or Card only.");
+            }
+
+            $paidAmount = 0.0;
+            $changeAmount = 0.0;
+            $tenderReference = $payload['transaction_reference'] ?? null;
+
+            if (strtoupper($paymentMethod) === 'CASH') {
+                $paidAmount = max(0.0, (float) ($payload['paid_amount'] ?? $totalAmount));
+                if ($paidAmount < $totalAmount) {
+                    throw new InvalidArgumentException("Insufficient cash tendered. Total due is " . format_currency($totalAmount) . ", but " . format_currency($paidAmount) . " was provided.");
+                }
+                $changeAmount = round($paidAmount - $totalAmount, 2);
+            } else { // CARD
+                // Card paid through external terminal - exact total recorded, no card details stored
+                $paidAmount = $totalAmount;
+                $changeAmount = 0.0;
+                $tenderReference = $tenderReference ?: 'EXT-POS-TERM';
+            }
+
+            // Generate unique invoice number within tenant
+            $year = date('Y');
+            $latestSale = Sale::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('invoice_number', 'like', "INV-{$year}-%")
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
+
+            $nextSeq = 1001;
+            if ($latestSale && preg_match('/INV-\d{4}-(\d+)/', $latestSale->invoice_number, $matches)) {
+                $nextSeq = ((int) $matches[1]) + 1;
+            }
+            $invoiceNumber = "INV-{$year}-" . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+
+            // Create completed Sale record
+            $sale = Sale::create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $branchId,
+                'customer_id' => $customerId,
+                'appointment_id' => $session->appointment_id,
+                'invoice_number' => $invoiceNumber,
+                'subtotal' => $session->subtotal,
+                'discount_amount' => $session->discount_amount,
+                'tax_amount' => $session->tax_amount,
+                'total_amount' => $totalAmount,
+                'paid_amount' => $totalAmount, // revenue collected
+                'change_amount' => $changeAmount,
+                'status' => 'completed',
+                'payment_status' => 'paid',
+                'notes' => "Closed from POS Session {$session->session_number}. " . ($session->notes ?? ''),
+                'cashier_id' => $cashierId,
+                'sale_date' => now(),
+            ]);
+
+            // Migrate session items to sale items
+            $activeItems = $session->items()->where('status', '!=', 'cancelled')->get();
+            foreach ($activeItems as $item) {
+                $saleItem = $sale->items()->create([
+                    'tenant_id' => $tenantId,
+                    'item_type' => $item->item_type,
+                    'item_id' => $item->item_id,
+                    'name' => $item->name,
+                    'method_name' => $item->method_name,
+                    'stylist_name' => $item->stylist_name,
+                    'stylist_premium' => $item->stylist_premium,
+                    'quantity' => $item->quantity,
+                    'unit_price' => $item->unit_price,
+                    'discount_amount' => $item->discount_amount,
+                    'tax_rate' => $item->tax_rate,
+                    'tax_amount' => $item->tax_amount,
+                    'subtotal' => $item->subtotal,
+                    'total_amount' => $item->total_amount,
+                    'staff_id' => $item->staff_id,
+                    'snapshot_details' => [
+                        'session_item_id' => $item->id,
+                        'options_snapshot' => $item->options_snapshot,
+                        'charges_snapshot' => $item->charges_snapshot,
+                        'rental_metadata' => $item->rental_metadata,
+                    ],
+                ]);
+
+                // Inventory deduction for retail products
+                if ($item->item_type === 'product' && $item->item_id) {
+                    $product = Product::withoutGlobalScopes()->find($item->item_id);
+                    if ($product) {
+                        $this->inventoryService->recordMovement(
+                            tenantId: $tenantId,
+                            branchId: $branchId,
+                            productId: $product->id,
+                            type: 'sale',
+                            quantity: -1 * ((int) $item->quantity),
+                            unitCost: (float) $product->cost_price,
+                            referenceType: 'sale',
+                            referenceId: $sale->id,
+                            notes: "POS Sale: {$sale->invoice_number} from {$session->session_number}",
+                            userId: $cashierId,
+                            allowNegative: true
+                        );
+                    }
+                }
+
+                // If package, provision
+                if ($item->item_type === 'package' && $customerId && $item->item_id) {
+                    $package = Package::withoutGlobalScopes()->find($item->item_id);
+                    if ($package) {
+                        $this->packageService->purchasePackage(
+                            tenantId: $tenantId,
+                            customerId: $customerId,
+                            package: $package,
+                            sale: $sale
+                        );
+                    }
+                }
+            }
+
+            // Record single payment
+            $sale->payments()->create([
+                'tenant_id' => $tenantId,
+                'payment_method' => ucfirst(strtolower($paymentMethod)),
+                'amount' => $totalAmount,
+                'transaction_reference' => $tenderReference,
+                'notes' => "Full payment for {$session->session_number} via " . ucfirst(strtolower($paymentMethod)),
+                'processed_by' => $cashierId,
+                'payment_date' => now(),
+            ]);
+
+            // Calculate Commissions
+            $sale->load('items');
+            $this->commissionService->recordCommissionForSale($sale);
+
+            // Close POS Session
+            $session->update([
+                'sale_id' => $sale->id,
+                'status' => 'completed',
+                'payment_status' => 'paid',
+                'cashier_id' => $cashierId,
+                'completed_at' => now(),
+                'lock_version' => $session->lock_version + 1,
+            ]);
+
+            // Link rentals
+            $session->rentalTransactions()->update([
+                'sale_id' => $sale->id,
+            ]);
+
+            // Audit Log
+            AuditService::log(
+                action: 'pos_session_finalized',
+                entityType: 'PosSession',
+                entityId: $session->id,
+                oldValues: ['status' => 'ready_for_payment', 'payment_status' => 'unpaid'],
+                newValues: [
+                    'status' => 'completed',
+                    'payment_status' => 'paid',
+                    'sale_id' => $sale->id,
+                    'invoice_number' => $sale->invoice_number,
+                    'total_amount' => $totalAmount,
+                    'payment_method' => $paymentMethod,
+                ],
+                tenantId: $tenantId,
+                userId: $cashierId
+            );
+
+            SessionChangeLog::create([
+                'tenant_id' => $tenantId,
+                'pos_session_id' => $session->id,
+                'user_id' => $cashierId,
+                'action' => 'status_changed',
+                'description' => "Session finalized with payment ({$paymentMethod}). Invoice {$sale->invoice_number} created. Session closed.",
+                'new_values' => ['sale_id' => $sale->id, 'invoice_number' => $sale->invoice_number, 'payment_status' => 'paid'],
+                'created_at' => now(),
+            ]);
+
+            return $sale->load(['items', 'payments', 'customer', 'branch']);
         });
     }
 }

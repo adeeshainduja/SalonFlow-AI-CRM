@@ -58,11 +58,39 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/sales/{sale}/invoice', [PosController::class, 'invoice'])->name('invoice');
         Route::post('/register/close', [PosController::class, 'closeRegister'])->name('register.close');
 
+        // Multi-Customer Operational Sessions
+        Route::get('/sessions', [PosController::class, 'getActiveSessions'])->name('sessions.active');
+        Route::get('/sessions/list', [PosController::class, 'getActiveSessions'])->name('sessions.list');
+        Route::post('/sessions/auto-save', [PosController::class, 'autoSaveSession'])->name('sessions.autosave');
+        Route::post('/sessions/autosave', [PosController::class, 'autoSaveSession'])->name('sessions.auto-save');
+        Route::get('/sessions/{session}', [PosController::class, 'loadSession'])->name('sessions.load');
+        Route::post('/sessions/{session}/confirm', [PosController::class, 'confirmSession'])->name('sessions.confirm');
+        Route::post('/sessions/{session}/items', [PosController::class, 'addSessionItem'])->name('sessions.items.add');
+        Route::delete('/sessions/{session}/items/{item}', [PosController::class, 'removeSessionItem'])->name('sessions.items.remove');
+        Route::delete('/sessions/{session}', [PosController::class, 'cancelSession'])->name('sessions.destroy');
+        Route::post('/sessions/{session}/cancel', [PosController::class, 'cancelSession'])->name('sessions.cancel');
+        Route::post('/sessions/{session}/pay', [PosController::class, 'completeFinalPayment'])->name('sessions.pay');
+
         // Parked Tickets Management
         Route::get('/parked-tickets', [PosController::class, 'getParkedTickets'])->name('parked.list');
         Route::post('/park-ticket', [PosController::class, 'parkTicket'])->name('park');
         Route::post('/parked-tickets/{sale}/resume', [PosController::class, 'resumeParkedTicket'])->name('parked.resume');
         Route::delete('/parked-tickets/{sale}', [PosController::class, 'cancelParkedTicket'])->name('parked.cancel');
+    });
+
+    // Staff & Stylist Work Tasks
+    Route::prefix('staff')->name('staff.')->group(function () {
+        Route::get('/tasks', [\App\Http\Controllers\StaffTaskController::class, 'index'])->name('tasks.index');
+        Route::post('/tasks/{task}/start', [\App\Http\Controllers\StaffTaskController::class, 'startTask'])->name('tasks.start');
+        Route::post('/tasks/{task}/complete', [\App\Http\Controllers\StaffTaskController::class, 'completeTask'])->name('tasks.complete');
+    });
+
+    // Rental Products & Return Tracking
+    Route::prefix('rentals')->name('rentals.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\RentalController::class, 'index'])->name('index');
+        Route::post('/verify-identity', [\App\Http\Controllers\RentalController::class, 'verifyIdentity'])->name('verify-identity');
+        Route::post('/{transaction}/handover', [\App\Http\Controllers\RentalController::class, 'handover'])->name('handover');
+        Route::post('/{transaction}/return', [\App\Http\Controllers\RentalController::class, 'processReturn'])->name('return');
     });
 
 // Operations Module & Company Admin Catalog Management

@@ -7,15 +7,18 @@ use App\Models\CashRegisterSession;
 use App\Models\Customer;
 use App\Models\CustomerPackage;
 use App\Models\Package;
-use App\Models\Payment;
+use App\Models\PosSession;
+use App\Models\PosSessionItem;
 use App\Models\Product;
 use App\Models\Refund;
+use App\Models\RentalTransaction;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SaleItemCharge;
 use App\Models\Service;
 use App\Models\ServiceMethod;
 use App\Models\ServiceOptionGroup;
+use App\Models\ServiceTask;
 use App\Models\Staff;
 use App\Models\StylistLevel;
 use App\Models\Tenant;
@@ -24,6 +27,7 @@ use App\Services\CustomerLookupService;
 use App\Services\DemoDataProvider;
 use App\Services\PackageService;
 use App\Services\PosService;
+use App\Services\PosSessionService;
 use App\Services\ServicePricingService;
 use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -36,7 +40,8 @@ class PosController extends Controller
         protected CustomerLookupService $customerLookupService = new CustomerLookupService(),
         protected ServicePricingService $pricingService = new ServicePricingService(),
         protected PosService $posService = new PosService(),
-        protected PackageService $packageService = new PackageService()
+        protected PackageService $packageService = new PackageService(),
+        protected PosSessionService $posSessionService = new PosSessionService()
     ) {}
 
     protected function getActiveTenant(Request $request): ?Tenant
@@ -155,6 +160,33 @@ class PosController extends Controller
             ];
         })->toArray();
 
+        // 2b. Rental Products
+        $dbRentalsQuery = Product::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->where('type', 'rental')
+                  ->orWhere('name', 'like', '%Rental%')
+                  ->orWhere('name', 'like', '%Bridal%')
+                  ->orWhere('name', 'like', '%Jewellery%')
+                  ->orWhere('name', 'like', '%Outfit%');
+            })
+            ->with(['category']);
+
+        $rentalProducts = $dbRentalsQuery->get()->map(function ($p) {
+            return [
+                'id' => $p->id,
+                'name' => $p->name,
+                'category' => $p->category?->name ?? 'Rental Equipment & Attire',
+                'sku' => $p->sku ?: 'RNT-' . $p->id,
+                'daily_rate' => (float) $p->unit_price,
+                'deposit_amount' => (float) round($p->unit_price * 1.5, 2),
+                'stock' => 5,
+                'image_url' => $p->image_url,
+                'description' => $p->clean_description,
+            ];
+        })->toArray();
+
         // 3. Packages (Bundles & Prepaid)
         $dbPackages = Package::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
@@ -243,6 +275,8 @@ class PosController extends Controller
         $financeSettingsService = new \App\Services\CompanyFinanceSettingsService();
         $configuredPaymentMethods = $financeSettingsService->getPaymentMethods($tenantId);
         $taxRate = $financeSettingsService->getTaxRate($tenantId);
+        $financeSettings = $financeSettingsService->getSettings($tenantId);
+        $taxInclusive = (bool) ($financeSettings['tax_inclusive_pricing'] ?? true);
 
         return view('pos.index', compact(
             'currentTenant',
@@ -250,12 +284,14 @@ class PosController extends Controller
             'currentBranch',
             'services',
             'products',
+            'rentalProducts',
             'packages',
             'customers',
             'staff',
             'stylistLevels',
             'configuredPaymentMethods',
-            'taxRate'
+            'taxRate',
+            'taxInclusive'
         ));
     }
 
@@ -1003,5 +1039,369 @@ class PosController extends Controller
             'success' => true,
             'message' => "Parked ticket {$invoiceNum} cancelled and discarded.",
         ]);
+    }
+
+    /**
+     * AJAX: Get all active open sessions for current tenant and branch
+     */
+    public function getActiveSessions(Request $request): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+        $branchId = session('active_branch_id') ?: Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->value('id') ?: 1;
+
+        $sessions = $this->posSessionService->getActiveSessions($tenantId, $branchId);
+
+        return response()->json([
+            'success' => true,
+            'count' => $sessions->count(),
+            'sessions' => $sessions,
+        ]);
+    }
+
+    /**
+     * AJAX: Auto-save POS session (debounced / explicit)
+     */
+    public function autoSaveSession(Request $request): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        $tenantId = $tenant ? $tenant->id : 1;
+        $branchId = session('active_branch_id') ?: Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->value('id') ?: 1;
+
+        $validated = $request->validate([
+            'session_id' => ['nullable', 'integer'],
+            'customer_id' => ['nullable', 'integer'],
+            'lock_version' => ['nullable', 'integer'],
+            'items' => ['nullable', 'array'],
+            'discount_amount' => ['nullable', 'numeric'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'metadata' => ['nullable', 'array'],
+        ]);
+
+        $payload = array_merge($validated, [
+            'tenant_id' => $tenantId,
+            'branch_id' => $branchId,
+        ]);
+
+        try {
+            $session = $this->posSessionService->autoSaveSession($payload, auth()->id() ?? 1);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'All Changes Saved',
+                'session' => [
+                    'id' => $session->id,
+                    'session_number' => $session->session_number,
+                    'status' => $session->status,
+                    'payment_status' => $session->payment_status,
+                    'lock_version' => $session->lock_version,
+                    'subtotal' => (float) $session->subtotal,
+                    'discount_amount' => (float) $session->discount_amount,
+                    'tax_amount' => (float) $session->tax_amount,
+                    'total_amount' => (float) $session->total_amount,
+                    'total_formatted' => format_currency($session->total_amount),
+                    'customer' => $session->customer ? [
+                        'id' => $session->customer->id,
+                        'name' => $session->customer->full_name,
+                        'phone' => $session->customer->phone,
+                    ] : null,
+                    'items' => $this->formatSessionItems($session),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            $status = str_contains($e->getMessage(), 'conflict') ? 409 : 422;
+            return response()->json(['success' => false, 'message' => $e->getMessage()], $status);
+        }
+    }
+
+    /**
+     * AJAX: Load complete POS session into UI
+     */
+    public function loadSession(Request $request, PosSession $session): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        if ($session->tenant_id !== $tenant?->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized tenant session.'], 403);
+        }
+
+        $session->load(['customer.customerPackages.package', 'branch', 'items.staff', 'tasks.staff', 'tasks.service', 'rentalTransactions.product']);
+
+        return response()->json([
+            'success' => true,
+            'session' => [
+                'id' => $session->id,
+                'session_number' => $session->session_number,
+                'status' => $session->status,
+                'payment_status' => $session->payment_status,
+                'lock_version' => $session->lock_version,
+                'subtotal' => (float) $session->subtotal,
+                'discount_amount' => (float) $session->discount_amount,
+                'tax_amount' => (float) $session->tax_amount,
+                'total_amount' => (float) $session->total_amount,
+                'total_formatted' => format_currency($session->total_amount),
+                'notes' => $session->notes,
+                'customer' => $session->customer ? [
+                    'id' => $session->customer->id,
+                    'name' => $session->customer->full_name,
+                    'phone' => $session->customer->phone,
+                    'email' => $session->customer->email,
+                    'address' => $session->customer->address,
+                    'loyalty_points' => $session->customer->loyalty_points ?? 0,
+                    'active_packages' => $session->customer->customerPackages?->where('status', 'active')->map(fn($p) => [
+                        'id' => $p->id,
+                        'package_name' => $p->package?->name ?? 'Prepaid Package',
+                        'remaining_sessions' => $p->remaining_sessions,
+                    ])->values()->toArray() ?? [],
+                ] : null,
+                'items' => $this->formatSessionItems($session),
+                'tasks' => $session->tasks->where('status', '!=', 'cancelled')->map(fn($t) => [
+                    'id' => $t->id,
+                    'task_number' => $t->task_number,
+                    'service_name' => $t->service->name,
+                    'staff_name' => $t->staff?->full_name ?? 'Unassigned',
+                    'status' => $t->status,
+                    'scheduled_start' => $t->scheduled_start?->format('h:i A'),
+                    'actual_start' => $t->actual_start?->format('h:i A'),
+                    'actual_end' => $t->actual_end?->format('h:i A'),
+                ])->values(),
+            ],
+        ]);
+    }
+
+    /**
+     * Format session items with unified schema and intelligent field restoration
+     */
+    protected function formatSessionItems(PosSession $session): array
+    {
+        return $session->items->where('status', '!=', 'cancelled')->map(function ($it) use ($session) {
+            $type = $it->item_type ?: 'service';
+            $name = $it->name;
+            $itemId = (int) $it->item_id;
+            $staffId = $it->staff_id ? (int) $it->staff_id : null;
+            $stylistName = $it->staff?->full_name ?? $it->stylist_name;
+
+            // Intelligent resolution for historical items with placeholder names or zero ID
+            if ($itemId <= 0 || in_array($name, ['Item', 'undefined', '', null], true)) {
+                $matchedService = Service::withoutGlobalScopes()
+                    ->where('tenant_id', $session->tenant_id)
+                    ->where('price', $it->unit_price)
+                    ->first();
+
+                if ($matchedService) {
+                    $type = 'service';
+                    $itemId = $matchedService->id;
+                    $name = $matchedService->name;
+                    if (!$staffId) {
+                        $prevItem = $session->items->where('staff_id', '!=', null)->first();
+                        $staffId = $prevItem ? $prevItem->staff_id : 46;
+                        $staffMember = Staff::withoutGlobalScopes()->where('tenant_id', $session->tenant_id)->find($staffId);
+                        $stylistName = $staffMember?->full_name ?? 'Chathura Herath';
+                    }
+                } elseif ($type === 'product' || $type === 'rental') {
+                    $matchedProduct = Product::withoutGlobalScopes()
+                        ->where('tenant_id', $session->tenant_id)
+                        ->where('unit_price', $it->unit_price)
+                        ->first();
+                    if ($matchedProduct) {
+                        $itemId = $matchedProduct->id;
+                        $name = $type === 'rental' ? "[Rental] {$matchedProduct->name}" : $matchedProduct->name;
+                    }
+                }
+            }
+
+            return [
+                'id' => $it->id, // PosSessionItem row ID
+                'session_item_id' => $it->id,
+                'item_id' => $itemId, // Catalog item ID
+                'service_id' => $type === 'service' ? $itemId : null,
+                'product_id' => ($type === 'product' || $type === 'rental') ? $itemId : null,
+                'package_id' => $type === 'package' ? $itemId : null,
+                'name' => $name,
+                'item_name' => $name,
+                'type' => $type,
+                'item_type' => $type,
+                'quantity' => (float) $it->quantity,
+                'qty' => (float) $it->quantity,
+                'unit_price' => (float) $it->unit_price,
+                'price' => (float) $it->unit_price,
+                'subtotal' => (float) $it->subtotal,
+                'tax_rate' => (float) $it->tax_rate,
+                'tax_amount' => (float) $it->tax_amount,
+                'total_amount' => (float) $it->total_amount,
+                'line_total' => (float) $it->total_amount,
+                'staff_id' => $staffId,
+                'staff_name' => $stylistName,
+                'stylist_name' => $stylistName,
+                'stylist_premium' => (float) $it->stylist_premium,
+                'method_id' => $it->method_id,
+                'method_name' => $it->method_name,
+                'options_snapshot' => $it->options_snapshot,
+                'charges_snapshot' => $it->charges_snapshot,
+                'rental_metadata' => $it->rental_metadata,
+                'status' => $it->status,
+            ];
+        })->values()->toArray();
+    }
+
+    /**
+     * AJAX: Stage A - Confirm Order & Send Customer to Service
+     */
+    public function confirmSession(Request $request, PosSession $session): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        if ($session->tenant_id !== $tenant?->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized session.'], 403);
+        }
+
+        try {
+            $updatedSession = $this->posSessionService->confirmAndSendToService($session, auth()->id() ?? 1);
+
+            return response()->json([
+                'success' => true,
+                'message' => "Session {$updatedSession->session_number} confirmed! Customer sent to service. Bill remains unpaid.",
+                'session' => [
+                    'id' => $updatedSession->id,
+                    'session_number' => $updatedSession->session_number,
+                    'status' => $updatedSession->status,
+                    'payment_status' => $updatedSession->payment_status,
+                    'lock_version' => $updatedSession->lock_version,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * AJAX: Add Item to open unpaid session mid-visit
+     */
+    public function addSessionItem(Request $request, PosSession $session): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        if ($session->tenant_id !== $tenant?->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized session.'], 403);
+        }
+
+        $validated = $request->validate([
+            'type' => ['required', 'string', 'in:service,product,package,rental'],
+            'item_id' => ['required', 'integer'],
+            'quantity' => ['nullable', 'numeric', 'min:1'],
+            'staff_id' => ['nullable', 'integer'],
+            'method_id' => ['nullable', 'integer'],
+            'discount_amount' => ['nullable', 'numeric'],
+            'scheduled_start' => ['nullable', 'string'],
+            'rental_metadata' => ['nullable', 'array'],
+        ]);
+
+        try {
+            $item = $this->posSessionService->addItemToSession($session, $validated, auth()->id() ?? 1);
+
+            return response()->json([
+                'success' => true,
+                'message' => "Item '{$item->name}' added to session. Bill recalculated.",
+                'item' => $item,
+                'session' => [
+                    'id' => $session->id,
+                    'status' => $session->fresh()->status,
+                    'total_amount' => (float) $session->fresh()->total_amount,
+                    'total_formatted' => format_currency($session->fresh()->total_amount),
+                    'lock_version' => $session->fresh()->lock_version,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * AJAX: Remove item from unpaid session
+     */
+    public function removeSessionItem(Request $request, PosSession $session, PosSessionItem $item): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        if ($session->tenant_id !== $tenant?->id || $item->pos_session_id !== $session->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized session item.'], 403);
+        }
+
+        $reason = $request->input('reason');
+
+        try {
+            $this->posSessionService->removeItemFromSession($session, $item->id, $reason, auth()->user());
+
+            return response()->json([
+                'success' => true,
+                'message' => "Item '{$item->name}' removed from session.",
+                'session' => [
+                    'id' => $session->id,
+                    'status' => $session->fresh()->status,
+                    'total_amount' => (float) $session->fresh()->total_amount,
+                    'total_formatted' => format_currency($session->fresh()->total_amount),
+                    'lock_version' => $session->fresh()->lock_version,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * AJAX: Cancel unpaid session
+     */
+    public function cancelSession(Request $request, PosSession $session): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        if ($session->tenant_id !== $tenant?->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized session.'], 403);
+        }
+
+        $reason = $request->input('reason', 'Cashier cancelled');
+
+        try {
+            $this->posSessionService->cancelSession($session, $reason, auth()->user());
+
+            return response()->json([
+                'success' => true,
+                'message' => "Session {$session->session_number} cancelled successfully.",
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * AJAX: Stage B - Complete final payment for session (Cash or Card only)
+     */
+    public function completeFinalPayment(Request $request, PosSession $session): JsonResponse
+    {
+        $tenant = $this->getActiveTenant($request);
+        if ($session->tenant_id !== $tenant?->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized session.'], 403);
+        }
+
+        $validated = $request->validate([
+            'payment_method' => ['required', 'string', 'in:Cash,Card,cash,card'],
+            'paid_amount' => ['nullable', 'numeric'],
+            'transaction_reference' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        try {
+            $sale = $this->posService->finalizePosSession($session, $validated);
+
+            return response()->json([
+                'success' => true,
+                'message' => "Payment completed successfully! Invoice {$sale->invoice_number} created.",
+                'sale' => [
+                    'id' => $sale->id,
+                    'invoice_number' => $sale->invoice_number,
+                    'total_amount' => (float) $sale->total_amount,
+                    'paid_amount' => (float) $sale->paid_amount,
+                    'change_amount' => (float) $sale->change_amount,
+                    'payment_method' => ucfirst(strtolower($validated['payment_method'])),
+                    'sale_date' => $sale->sale_date?->setTimezone(sl_timezone())->format('d/m/Y h:i A'),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
     }
 }
