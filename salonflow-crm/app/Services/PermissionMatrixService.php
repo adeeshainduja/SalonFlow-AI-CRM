@@ -321,7 +321,6 @@ class PermissionMatrixService
     public static function ensureTenantRoles(int|Tenant $tenant): void
     {
         $tenantId = $tenant instanceof Tenant ? $tenant->id : $tenant;
-        static::syncPermissionsToDatabase();
 
         $templates = [
             'Salon Owner' => [
@@ -345,6 +344,17 @@ class PermissionMatrixService
                 'is_system' => true,
             ],
         ];
+
+        // Fast path: If all 4 tenant template roles already exist, skip redundant queries
+        $existingCount = Role::where('tenant_id', $tenantId)->whereIn('name', array_keys($templates))->count();
+        if ($existingCount === count($templates)) {
+            return;
+        }
+
+        // Only sync permissions if permissions table is unseeded
+        if (Permission::count() < 100) {
+            static::syncPermissionsToDatabase();
+        }
 
         foreach ($templates as $name => $data) {
             $role = Role::firstOrCreate(

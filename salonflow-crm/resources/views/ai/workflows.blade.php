@@ -27,18 +27,18 @@
                         </div>
                         <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-200">
                             <span class="text-[10px] uppercase font-bold text-gray-400 block mb-0.5">🔍 Condition:</span>
-                            <span class="text-gray-800 font-mono text-[11px]">{{ $wf['conditions'] }}</span>
+                            <span class="text-gray-800 font-mono text-[11px]">{{ $wf['conditions'] ?? 'Standard criteria' }}</span>
                         </div>
                         <div class="p-2.5 bg-indigo-50/60 rounded-lg border border-indigo-200">
                             <span class="text-[10px] uppercase font-bold text-indigo-700 block mb-0.5">🚀 Action:</span>
-                            <span class="text-indigo-950 font-medium">{{ $wf['actions'] }}</span>
+                            <span class="text-indigo-950 font-medium">{{ $wf['actions'] ?? ($wf['action'] ?? 'Execute automated trigger') }}</span>
                         </div>
                     </div>
                 </div>
 
                 <div class="flex md:flex-col items-center md:items-end justify-between gap-2 shrink-0 border-t md:border-t-0 pt-3 md:pt-0">
                     <span class="text-[11px] font-mono text-gray-500 font-bold bg-gray-100 px-2 py-0.5 rounded">
-                        {{ $wf['executions_count'] }} triggers fired
+                        {{ $wf['executions_count'] ?? ($wf['executed_count'] ?? 0) }} triggers fired
                     </span>
                     <button type="button" onclick="window.showToast('Workflow trigger rule updated.', 'info')" class="btn-secondary text-[11px] px-2.5 py-1">
                         Configure →

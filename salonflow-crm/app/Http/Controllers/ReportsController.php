@@ -224,6 +224,117 @@ class ReportsController extends Controller
     public function export(Request $request)
     {
         $ctx = $this->getContext($request);
-        return view('reports.export', $ctx);
+        $tenantId = $ctx['currentTenant']['id'];
+
+        $availableReports = [
+            [
+                'id' => 'sales_ledger',
+                'name' => 'Itemized Sales & Payments Ledger',
+                'desc' => 'Transaction-level receipts, payment methods, stylist splits and tax breakdown',
+                'format' => 'CSV, XLS',
+            ],
+            [
+                'id' => 'appointment_schedule',
+                'name' => 'Appointments & Chair Utilization Report',
+                'desc' => 'Historical bookings, cancellation rates, service times, and staff allocations',
+                'format' => 'CSV, PDF',
+            ],
+            [
+                'id' => 'staff_payroll',
+                'name' => 'Staff Compensation & Commission Breakdown',
+                'desc' => 'Monthly wage calculation, itemized service & product commissions, overtime and deductions',
+                'format' => 'CSV, XLS',
+            ],
+            [
+                'id' => 'inventory_valuation',
+                'name' => 'Inventory Stock Valuation & Movement Ledger',
+                'desc' => 'Current stock on hand, replenishment reorder alerts, COGS and stock adjustments',
+                'format' => 'CSV',
+            ],
+            [
+                'id' => 'customers_directory',
+                'name' => 'Customer Master Directory & Loyalty Balances',
+                'desc' => 'Customer profile data, visit history, loyalty points, and lifetime spend totals',
+                'format' => 'CSV',
+            ],
+        ];
+
+        if ($request->has('download')) {
+            $reportType = $request->query('download');
+            $filename = "{$reportType}_export_" . date('Ymd_His') . ".csv";
+
+            $headers = [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            ];
+
+            return response()->stream(function () use ($reportType, $tenantId) {
+                $output = fopen('php://output', 'w');
+                // UTF-8 BOM for Excel
+                fputs($output, "\xEF\xBB\xBF");
+
+                if ($reportType === 'sales_ledger') {
+                    fputcsv($output, ['Invoice Number', 'Date', 'Customer', 'Subtotal', 'Discount', 'Tax', 'Total Amount', 'Status']);
+                    $sales = Sale::where('tenant_id', $tenantId)->latest()->cursor();
+                    foreach ($sales as $s) {
+                        fputcsv($output, [
+                            $s->invoice_number,
+                            $s->created_at?->format('Y-m-d H:i') ?? '',
+                            $s->customer?->full_name ?? 'Walk-in Guest',
+                            $s->subtotal,
+                            $s->discount_amount,
+                            $s->tax_amount,
+                            $s->total_amount,
+                            $s->status,
+                        ]);
+                    }
+                } elseif ($reportType === 'appointment_schedule') {
+                    fputcsv($output, ['Appointment Number', 'Customer', 'Starts At', 'Ends At', 'Status', 'Notes']);
+                    $apts = Appointment::where('tenant_id', $tenantId)->latest()->cursor();
+                    foreach ($apts as $a) {
+                        fputcsv($output, [
+                            $a->appointment_number,
+                            $a->customer?->full_name ?? 'Client',
+                            $a->starts_at?->format('Y-m-d H:i') ?? '',
+                            $a->ends_at?->format('Y-m-d H:i') ?? '',
+                            $a->status,
+                            $a->notes,
+                        ]);
+                    }
+                } elseif ($reportType === 'inventory_valuation') {
+                    fputcsv($output, ['Product Name', 'SKU', 'Stock On Hand', 'Unit Price', 'Cost Price']);
+                    $products = \App\Models\Product::where('tenant_id', $tenantId)->cursor();
+                    foreach ($products as $p) {
+                        fputcsv($output, [
+                            $p->name,
+                            $p->sku ?? '',
+                            $p->current_stock ?? 0,
+                            $p->unit_price,
+                            $p->cost_price ?? 0.00,
+                        ]);
+                    }
+                } elseif ($reportType === 'customers_directory') {
+                    fputcsv($output, ['First Name', 'Last Name', 'Phone', 'Email', 'Loyalty Points', 'Status']);
+                    $custs = \App\Models\Customer::where('tenant_id', $tenantId)->cursor();
+                    foreach ($custs as $c) {
+                        fputcsv($output, [
+                            $c->first_name,
+                            $c->last_name,
+                            $c->phone,
+                            $c->email,
+                            $c->loyalty_points ?? 0,
+                            $c->status,
+                        ]);
+                    }
+                } else {
+                    fputcsv($output, ['Report Type', 'Generated At', 'Status']);
+                    fputcsv($output, [$reportType, date('Y-m-d H:i:s'), 'Completed']);
+                }
+
+                fclose($output);
+            }, 200, $headers);
+        }
+
+        return view('reports.export', array_merge($ctx, compact('availableReports')));
     }
 }

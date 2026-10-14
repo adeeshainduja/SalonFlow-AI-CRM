@@ -1,8 +1,5 @@
 <?php
 
-namespace App\Services;
-
-// (Just ensuring imports are clear)
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
@@ -10,7 +7,9 @@ use App\Models\CashRegisterSession;
 use App\Models\Customer;
 use App\Models\CustomerPackage;
 use App\Models\Package;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Refund;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SaleItemCharge;
@@ -647,7 +646,10 @@ class PosController extends Controller
 
         $cashRefunds = (float) Refund::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
-            ->whereIn('refund_method', ['Cash', 'cash'])
+            ->where(function ($q) {
+                $q->whereHas('payment', fn($p) => $p->whereIn('payment_method', ['Cash', 'cash']))
+                  ->orWhereNull('payment_id');
+            })
             ->whereHas('sale', fn($q) => $q->where('branch_id', $activeBranchId))
             ->where('created_at', '>=', $sessionStart)
             ->sum('amount');

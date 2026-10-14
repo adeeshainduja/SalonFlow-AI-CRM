@@ -70,6 +70,7 @@ Route::prefix('operations')->name('operations.')->group(function () {
     Route::get('/calendar', [OperationsController::class, 'calendar'])->name('calendar')->middleware('permission:calendar.view');
     Route::get('/appointments', [OperationsController::class, 'appointments'])->name('appointments')->middleware('permission:appointments.view');
     Route::get('/customers', [OperationsController::class, 'customers'])->name('customers')->middleware('permission:customers.view');
+    Route::get('/customers/search', [OperationsController::class, 'searchCustomers'])->name('customers.search')->middleware('permission:customers.view');
     Route::post('/customers', [OperationsController::class, 'storeCustomer'])->name('customers.store')->middleware('permission:customers.create');
     
     // Services & Methods

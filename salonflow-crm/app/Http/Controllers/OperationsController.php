@@ -130,7 +130,7 @@ class OperationsController extends Controller
         $dbServices = Service::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->get();
         $services = $dbServices->map(fn($s) => ['id' => $s->id, 'name' => $s->name, 'price' => (float)$s->price, 'duration' => $s->duration_minutes])->toArray();
 
-        $dbCustomers = Customer::withoutGlobalScopes()->where('tenant_id', $tenantId)->get();
+        $dbCustomers = Customer::withoutGlobalScopes()->where('tenant_id', $tenantId)->latest()->take(50)->get();
         $customers = $dbCustomers->map(fn($c) => ['id' => $c->id, 'name' => "{$c->first_name} {$c->last_name}", 'phone' => $c->phone])->toArray();
 
         return view('operations.calendar', array_merge($ctx, compact('appointments', 'staff', 'services', 'customers')));
@@ -156,7 +156,7 @@ class OperationsController extends Controller
         $dbServices = Service::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('is_active', true)->get();
         $services = $dbServices->map(fn($s) => ['id' => $s->id, 'name' => $s->name, 'price' => (float)$s->price, 'duration' => $s->duration_minutes])->toArray();
 
-        $dbCustomers = Customer::withoutGlobalScopes()->where('tenant_id', $tenantId)->get();
+        $dbCustomers = Customer::withoutGlobalScopes()->where('tenant_id', $tenantId)->latest()->take(50)->get();
         $customers = $dbCustomers->map(fn($c) => ['id' => $c->id, 'name' => "{$c->first_name} {$c->last_name}", 'phone' => $c->phone])->toArray();
 
         return view('operations.appointments', array_merge($ctx, compact('appointments', 'staff', 'services', 'customers')));
@@ -313,37 +313,46 @@ class OperationsController extends Controller
         $ctx = $this->getContext($request);
         $tenantId = $ctx['currentTenant']['id'];
 
-        $dbCustomers = Customer::where('tenant_id', $tenantId)->get();
-        if ($dbCustomers->isNotEmpty()) {
-            $customers = $dbCustomers->map(function ($c) {
-                return [
-                    'id' => $c->id,
-                    'name' => "{$c->first_name} {$c->last_name}",
-                    'first_name' => $c->first_name,
-                    'last_name' => $c->last_name,
-                    'email' => $c->email ?? '',
-                    'phone' => $c->phone ?? '',
-                    'formatted_phone' => \App\Services\SriLankanLocalizationService::formatPhone($c->phone),
-                    'alt_phone' => $c->alt_phone ?? '',
-                    'address' => $c->address ?? '',
-                    'city' => $c->city ?? '',
-                    'district' => $c->district ?? '',
-                    'province' => $c->province ?? '',
-                    'postal_code' => $c->postal_code ?? '',
-                    'membership' => 'Classic Client',
-                    'loyalty_points' => 100,
-                    'total_visits' => 1,
-                    'total_spend' => 0.00,
-                    'preferred_staff' => 'Unassigned',
-                    'preferred_service' => 'General Service',
-                    'last_visit' => 'Recently added',
-                    'status' => ucfirst($c->status),
-                    'notes' => $c->notes ?? '',
-                ];
-            })->toArray();
-        } else {
-            $customers = [];
+        $query = Customer::where('tenant_id', $tenantId);
+
+        if ($request->filled('search')) {
+            $term = '%' . trim($request->search) . '%';
+            $query->where(function ($q) use ($term) {
+                $q->where('first_name', 'like', $term)
+                  ->orWhere('last_name', 'like', $term)
+                  ->orWhere('phone', 'like', $term)
+                  ->orWhere('email', 'like', $term);
+            });
         }
+
+        $paginator = $query->latest()->paginate(25)->withQueryString();
+
+        $customers = $paginator->getCollection()->map(function ($c) {
+            return [
+                'id' => $c->id,
+                'name' => "{$c->first_name} {$c->last_name}",
+                'first_name' => $c->first_name,
+                'last_name' => $c->last_name,
+                'email' => $c->email ?? '',
+                'phone' => $c->phone ?? '',
+                'formatted_phone' => \App\Services\SriLankanLocalizationService::formatPhone($c->phone),
+                'alt_phone' => $c->alt_phone ?? '',
+                'address' => $c->address ?? '',
+                'city' => $c->city ?? '',
+                'district' => $c->district ?? '',
+                'province' => $c->province ?? '',
+                'postal_code' => $c->postal_code ?? '',
+                'membership' => 'Classic Client',
+                'loyalty_points' => (int) ($c->loyalty_points ?? 0),
+                'total_visits' => 1,
+                'total_spend' => 0.00,
+                'preferred_staff' => 'Unassigned',
+                'preferred_service' => 'General Service',
+                'last_visit' => 'Recently added',
+                'status' => ucfirst($c->status ?? 'active'),
+                'notes' => $c->notes ?? '',
+            ];
+        })->toArray();
 
         $appointments = Appointment::withoutGlobalScopes()->where('tenant_id', $tenantId)->with(['customer', 'services.service'])->latest('starts_at')->take(10)->get()->map(function ($a) {
             return [
@@ -360,7 +369,38 @@ class OperationsController extends Controller
         $districts = \App\Services\SriLankanLocalizationService::getAllDistricts();
         $provincesAndDistricts = \App\Services\SriLankanLocalizationService::PROVINCES_AND_DISTRICTS;
 
-        return view('operations.customers', array_merge($ctx, compact('customers', 'appointments', 'provinces', 'districts', 'provincesAndDistricts')));
+        return view('operations.customers', array_merge($ctx, compact('customers', 'paginator', 'appointments', 'provinces', 'districts', 'provincesAndDistricts')));
+    }
+
+    public function searchCustomers(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $ctx = $this->getContext($request);
+        $tenantId = $ctx['currentTenant']['id'];
+        $query = trim((string) $request->input('query', ''));
+
+        $customers = Customer::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->when($query !== '', function ($q) use ($query) {
+                $term = "%{$query}%";
+                $q->where(function ($sub) use ($term) {
+                    $sub->where('first_name', 'like', $term)
+                        ->orWhere('last_name', 'like', $term)
+                        ->orWhere('phone', 'like', $term)
+                        ->orWhere('email', 'like', $term);
+                });
+            })
+            ->limit(20)
+            ->get(['id', 'first_name', 'last_name', 'phone', 'email', 'status']);
+
+        return response()->json([
+            'success' => true,
+            'customers' => $customers->map(fn($c) => [
+                'id' => $c->id,
+                'name' => "{$c->first_name} {$c->last_name}",
+                'phone' => $c->phone,
+                'email' => $c->email,
+            ]),
+        ]);
     }
 
     public function storeCustomer(Request $request)

@@ -116,6 +116,14 @@
                 </tbody>
             </table>
         </div>
+        @if(isset($paginator) && $paginator->hasPages())
+            <div class="px-5 py-3 border-t border-gray-100 flex items-center justify-between text-xs bg-gray-50/50">
+                <span class="text-gray-500 font-medium">Showing {{ $paginator->firstItem() }} to {{ $paginator->lastItem() }} of {{ $paginator->total() }} clients</span>
+                <div>
+                    {{ $paginator->links() }}
+                </div>
+            </div>
+        @endif
     </div>
 
     <!-- Customer Profile Full Drawer / Modal -->
