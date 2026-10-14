@@ -604,7 +604,7 @@
                         labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun (Today)'],
                         datasets: [
                             {
-                                label: 'Gross Sales ($)',
+                                label: 'Gross Sales (Rs.)',
                                 data: [0, 0, 0, 0, 0, 0, {{ $kpis[0]['rawValue'] ?? 0 }}],
                                 borderColor: '#161E54',
                                 backgroundColor: 'rgba(22, 30, 84, 0.08)',
@@ -615,7 +615,7 @@
                                 pointRadius: 4,
                             },
                             {
-                                label: 'Operating Costs ($)',
+                                label: 'Operating Costs (Rs.)',
                                 data: [0, 0, 0, 0, 0, 0, 0],
                                 borderColor: '#94A3B8',
                                 backgroundColor: 'transparent',
@@ -650,7 +650,7 @@
                                 beginAtZero: true,
                                 grid: { color: '#F1F5F9' },
                                 ticks: {
-                                    callback: val => '$' + val,
+                                    callback: val => 'Rs. ' + Number(val).toLocaleString('en-LK'),
                                     font: { size: 10 }
                                 }
                             },
