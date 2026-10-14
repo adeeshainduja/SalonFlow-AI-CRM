@@ -55,6 +55,40 @@
                 <input type="hidden" name="range" value="{{ $activeRange }}">
             </div>
         </form>
+    <!-- Central Financial Liquidity & Subledger Reconciliation Strip -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+        <div class="salon-card p-3 border-l-4 border-emerald-500 bg-white">
+            <span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Cash Balance</span>
+            <div class="text-base font-bold font-mono text-emerald-700 mt-0.5">Rs. {{ number_format($metrics['cash_balance'] ?? 0, 2) }}</div>
+            <span class="text-[9px] text-gray-400">Cash Drawer (1010)</span>
+        </div>
+        <div class="salon-card p-3 border-l-4 border-blue-500 bg-white">
+            <span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Bank Balance</span>
+            <div class="text-base font-bold font-mono text-blue-700 mt-0.5">Rs. {{ number_format($metrics['bank_balance'] ?? 0, 2) }}</div>
+            <span class="text-[9px] text-gray-400">Commercial Bank (1020)</span>
+        </div>
+        <div class="salon-card p-3 border-l-4 border-indigo-500 bg-white">
+            <span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Net Cash Flow</span>
+            <div class="text-base font-bold font-mono {{ ($metrics['net_cash_flow'] ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }} mt-0.5">
+                {{ ($metrics['net_cash_flow'] ?? 0) >= 0 ? '+' : '' }}Rs. {{ number_format($metrics['net_cash_flow'] ?? 0, 2) }}
+            </div>
+            <span class="text-[9px] text-gray-400">Money In vs Money Out</span>
+        </div>
+        <div class="salon-card p-3 border-l-4 border-amber-500 bg-white">
+            <span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Supplier Payables</span>
+            <div class="text-base font-bold font-mono text-amber-700 mt-0.5">Rs. {{ number_format($metrics['supplier_payables'] ?? 0, 2) }}</div>
+            <span class="text-[9px] text-gray-400">Pending PO Bills</span>
+        </div>
+        <div class="salon-card p-3 border-l-4 border-purple-500 bg-white">
+            <span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Payroll Payables</span>
+            <div class="text-base font-bold font-mono text-purple-700 mt-0.5">Rs. {{ number_format($metrics['payroll_payables'] ?? 0, 2) }}</div>
+            <span class="text-[9px] text-gray-400">Approved Net Salaries</span>
+        </div>
+        <div class="salon-card p-3 border-l-4 border-cyan-500 bg-white">
+            <span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Rental Deposits</span>
+            <div class="text-base font-bold font-mono text-cyan-700 mt-0.5">Rs. {{ number_format($metrics['rental_deposits_held'] ?? 0, 2) }}</div>
+            <span class="text-[9px] text-gray-400">Refundable Liabilities</span>
+        </div>
     </div>
 
     <!-- 10 Required Performance Metrics Tiles -->
