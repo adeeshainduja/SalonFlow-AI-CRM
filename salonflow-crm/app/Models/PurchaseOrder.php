@@ -58,8 +58,18 @@ class PurchaseOrder extends Model
         return $this->hasMany(PurchaseOrderItem::class);
     }
 
+    public function goodsReceipts(): HasMany
+    {
+        return $this->hasMany(GoodsReceipt::class, 'purchase_order_id');
+    }
+
     public function receipts(): HasMany
     {
-        return $this->hasMany(GoodsReceipt::class);
+        return $this->goodsReceipts();
+    }
+
+    public function supplierBills(): HasMany
+    {
+        return $this->hasMany(SupplierBill::class, 'purchase_order_id');
     }
 }

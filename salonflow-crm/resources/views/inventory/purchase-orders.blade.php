@@ -32,13 +32,13 @@
                 <thead class="bg-gray-50/75 border-b border-gray-200 text-gray-500 uppercase tracking-wider font-semibold text-[11px]">
                     <tr>
                         <th class="px-5 py-3.5">PO Number</th>
-                        <th class="px-5 py-3.5">Supplier</th>
+                        <th class="px-5 py-3.5">Supplier & Branch</th>
                         <th class="px-5 py-3.5">Ordered Items</th>
                         <th class="px-5 py-3.5">Received Progress</th>
                         <th class="px-5 py-3.5">Order Total</th>
                         <th class="px-5 py-3.5">Order Date</th>
                         <th class="px-5 py-3.5">ETA Delivery</th>
-                        <th class="px-5 py-3.5">Status</th>
+                        <th class="px-5 py-3.5">Status & Payment</th>
                         <th class="px-5 py-3.5 text-right">Lifecycle Actions</th>
                     </tr>
                 </thead>
@@ -66,6 +66,7 @@
                             </td>
                             <td class="px-5 py-3.5 font-bold text-gray-900">
                                 <div>{{ $po['supplier'] }}</div>
+                                <div class="text-[10px] text-gray-500 font-normal">📍 {{ $po['branch'] ?? 'Main Branch' }}</div>
                                 @if(!empty($po['supplier_email']))
                                     <div class="text-[10px] text-gray-400 font-normal font-mono">{{ $po['supplier_email'] }}</div>
                                 @endif
@@ -84,6 +85,10 @@
                                         </div>
                                         <span class="text-[11px] font-mono text-gray-600">{{ $po['total_received'] }}/{{ $po['total_ordered'] }}</span>
                                     </div>
+                                    <div class="text-[10px] text-gray-400 font-mono mt-0.5">Rem: {{ $po['total_remaining'] ?? 0 }}</div>
+                                    @if(!empty($po['receipts']))
+                                        <div class="text-[10px] text-emerald-600 font-semibold">📦 {{ count($po['receipts']) }} receipt(s)</div>
+                                    @endif
                                 @else
                                     <span class="text-[11px] text-gray-400">Pending intake</span>
                                 @endif
@@ -98,9 +103,26 @@
                                 {{ $po['expected_delivery'] }}
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
-                                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold border {{ $badgeClass }}">
-                                    {{ $po['status'] }}
-                                </span>
+                                <div class="space-y-1">
+                                    <span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold border {{ $badgeClass }}">
+                                        {{ $po['status'] }}
+                                    </span>
+                                    @php
+                                        $payStatus = $po['payment_status'] ?? 'Unbilled';
+                                        $payColors = [
+                                            'Paid' => 'bg-emerald-50 text-emerald-800 border-emerald-300',
+                                            'Partially Paid' => 'bg-amber-50 text-amber-800 border-amber-300',
+                                            'Unpaid' => 'bg-rose-50 text-rose-800 border-rose-300',
+                                            'Unbilled' => 'bg-gray-50 text-gray-600 border-gray-200',
+                                        ];
+                                        $payBadge = $payColors[$payStatus] ?? 'bg-gray-50 text-gray-600 border-gray-200';
+                                    @endphp
+                                    <div>
+                                        <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border {{ $payBadge }}">
+                                            💳 {{ $payStatus }}
+                                        </span>
+                                    </div>
+                                </div>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right space-x-1">
                                 <!-- Status-aware workflow buttons -->
@@ -333,18 +355,26 @@
     <!-- ======================================================== -->
     <x-modal id="po-details-modal" title="Purchase Order Details & Receipts" maxWidth="max-w-2xl">
         <div class="space-y-4 text-xs">
-            <div class="p-3 bg-gray-50 rounded-xl border border-gray-200 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3 bg-gray-50 rounded-xl border border-gray-200 grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                     <span class="text-gray-400 block text-[10px] uppercase font-bold">PO Number</span>
                     <span id="detail-po-no" class="font-mono font-bold text-navy text-xs"></span>
                 </div>
                 <div>
-                    <span class="text-gray-400 block text-[10px] uppercase font-bold">Status</span>
+                    <span class="text-gray-400 block text-[10px] uppercase font-bold">Receiving Status</span>
                     <span id="detail-po-status" class="font-bold text-xs"></span>
+                </div>
+                <div>
+                    <span class="text-gray-400 block text-[10px] uppercase font-bold">Payment Status</span>
+                    <span id="detail-po-payment" class="font-bold text-xs"></span>
                 </div>
                 <div>
                     <span class="text-gray-400 block text-[10px] uppercase font-bold">Supplier</span>
                     <span id="detail-po-supplier" class="text-gray-800 text-xs"></span>
+                </div>
+                <div>
+                    <span class="text-gray-400 block text-[10px] uppercase font-bold">Receiving Branch</span>
+                    <span id="detail-po-branch" class="text-gray-800 text-xs"></span>
                 </div>
                 <div>
                     <span class="text-gray-400 block text-[10px] uppercase font-bold">Order Total</span>
@@ -519,8 +549,10 @@
 
         function openPODetailsModal(po) {
             document.getElementById('detail-po-no').innerText = po.po_number;
-            document.getElementById('detail-po-status').innerText = po.status;
+            document.getElementById('detail-po-status').innerText = po.receiving_status || po.status;
+            document.getElementById('detail-po-payment').innerText = po.payment_status || 'Unbilled';
             document.getElementById('detail-po-supplier').innerText = po.supplier;
+            document.getElementById('detail-po-branch').innerText = po.branch || 'Main Branch';
             document.getElementById('detail-po-total').innerText = 'Rs. ' + Number(po.total_cost).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
             const tbody = document.getElementById('detail-items-tbody');

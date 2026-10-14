@@ -557,7 +557,7 @@ class InventoryController extends Controller
         $tenantId = $ctx['currentTenant']['id'];
 
         $dbPOs = PurchaseOrder::where('tenant_id', $tenantId)
-            ->with(['supplier', 'creator', 'items.product', 'goodsReceipts'])
+            ->with(['supplier', 'creator', 'branch', 'items.product', 'goodsReceipts', 'supplierBills'])
             ->latest('order_date')
             ->get();
 
@@ -566,16 +566,32 @@ class InventoryController extends Controller
                 $totalOrdered = $po->items->sum('quantity_ordered');
                 $totalReceived = $po->items->sum('quantity_received');
 
+                $totalBilled = $po->supplierBills->sum('total_amount');
+                $totalPaid = $po->supplierBills->sum('amount_paid');
+                if ($totalPaid >= $totalBilled && $totalBilled > 0) {
+                    $paymentStatus = 'Paid';
+                } elseif ($totalPaid > 0) {
+                    $paymentStatus = 'Partially Paid';
+                } elseif ($totalBilled > 0) {
+                    $paymentStatus = 'Unpaid';
+                } else {
+                    $paymentStatus = 'Unbilled';
+                }
+
                 return [
                     'id' => $po->id,
                     'po_number' => $po->order_number,
                     'supplier_id' => $po->supplier_id,
                     'supplier' => $po->supplier?->name ?? 'Salon Wholesale',
                     'supplier_email' => $po->supplier?->email ?? '',
+                    'branch_id' => $po->branch_id,
+                    'branch' => $po->branch?->name ?? 'Main Branch',
                     'items_count' => $po->items->count(),
                     'total_cost' => (float) $po->total_amount,
                     'raw_status' => strtolower($po->status),
                     'status' => ucwords(str_replace('_', ' ', $po->status)),
+                    'receiving_status' => ucwords(str_replace('_', ' ', $po->status)),
+                    'payment_status' => $paymentStatus,
                     'ordered_date' => $po->order_date ? format_date($po->order_date) : format_date(now()),
                     'expected_delivery' => $po->expected_date ? format_date($po->expected_date) : format_date(now()->addDays(3)),
                     'created_by' => $po->creator?->name ?? 'Inventory Manager',
@@ -622,17 +638,38 @@ class InventoryController extends Controller
             abort(403, 'Unauthorized purchase order access.');
         }
 
-        $order->load(['supplier', 'creator', 'items.product', 'goodsReceipts']);
+        $order->load(['supplier', 'creator', 'branch', 'items.product', 'goodsReceipts', 'supplierBills']);
+
+        $totalOrdered = $order->items->sum('quantity_ordered');
+        $totalReceived = $order->items->sum('quantity_received');
+
+        $totalBilled = $order->supplierBills->sum('total_amount');
+        $totalPaid = $order->supplierBills->sum('amount_paid');
+        if ($totalPaid >= $totalBilled && $totalBilled > 0) {
+            $paymentStatus = 'Paid';
+        } elseif ($totalPaid > 0) {
+            $paymentStatus = 'Partially Paid';
+        } elseif ($totalBilled > 0) {
+            $paymentStatus = 'Unpaid';
+        } else {
+            $paymentStatus = 'Unbilled';
+        }
 
         return response()->json([
             'id' => $order->id,
             'order_number' => $order->order_number,
             'status' => $order->status,
+            'receiving_status' => ucwords(str_replace('_', ' ', $order->status)),
+            'payment_status' => $paymentStatus,
             'supplier' => $order->supplier?->name ?? 'Supplier',
+            'branch' => $order->branch?->name ?? 'Main Branch',
             'order_date' => $order->order_date?->format('Y-m-d'),
             'expected_date' => $order->expected_date?->format('Y-m-d'),
             'notes' => $order->notes,
             'total_amount' => (float) $order->total_amount,
+            'total_ordered' => $totalOrdered,
+            'total_received' => $totalReceived,
+            'total_remaining' => max(0, $totalOrdered - $totalReceived),
             'items' => $order->items->map(function ($it) {
                 return [
                     'id' => $it->id,
@@ -648,7 +685,7 @@ class InventoryController extends Controller
             'receipts' => $order->goodsReceipts->map(function ($gr) {
                 return [
                     'receipt_number' => $gr->receipt_number,
-                    'received_date' => $gr->received_date?->format('Y-m-d H:i'),
+                    'received_date' => $gr->received_date ? format_date($gr->received_date) . ' ' . format_time($gr->received_date) : '',
                     'notes' => $gr->notes,
                 ];
             }),
