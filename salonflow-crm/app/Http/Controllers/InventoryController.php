@@ -893,6 +893,7 @@ class InventoryController extends Controller
 
         $result = DB::transaction(function () use ($order, $receivedInputs, $receiptNo, $notes) {
             $totalReceivedThisBatch = 0;
+            $totalCostThisBatch = 0.0;
             $order->load('items.product');
 
             foreach ($order->items as $item) {
@@ -912,6 +913,8 @@ class InventoryController extends Controller
                 }
 
                 $totalReceivedThisBatch += $qtyNow;
+                $lineCost = round($qtyNow * (float) $item->unit_cost, 2);
+                $totalCostThisBatch += $lineCost;
 
                 // Update item received quantity
                 $item->increment('quantity_received', $qtyNow);
@@ -952,6 +955,35 @@ class InventoryController extends Controller
                 'received_by' => auth()->id() ?? 1,
                 'notes' => $notes,
             ]);
+
+            // Create SupplierBill and post to Finance Engine
+            if ($totalCostThisBatch > 0) {
+                $billNo = 'BILL-' . date('Ymd') . '-' . str_pad($order->id, 4, '0', STR_PAD_LEFT) . '-' . rand(10, 99);
+                $supplierBill = \App\Models\SupplierBill::create([
+                    'tenant_id' => $order->tenant_id,
+                    'branch_id' => $order->branch_id,
+                    'supplier_id' => $order->supplier_id,
+                    'purchase_order_id' => $order->id,
+                    'bill_number' => $billNo,
+                    'supplier_invoice_number' => 'PO-' . $order->order_number,
+                    'bill_date' => now(),
+                    'due_date' => now()->addDays(30),
+                    'subtotal' => $totalCostThisBatch,
+                    'tax_amount' => 0.00,
+                    'total_amount' => $totalCostThisBatch,
+                    'amount_paid' => 0.00,
+                    'balance_amount' => $totalCostThisBatch,
+                    'status' => 'UNPAID',
+                    'notes' => "Auto-accrued from goods receipt #{$receiptNo} for PO #{$order->order_number}",
+                    'created_by' => auth()->id() ?? 1,
+                ]);
+
+                try {
+                    app(\App\Services\FinancePostingService::class)->postSupplierBill($supplierBill);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("Finance postSupplierBill failed: " . $e->getMessage());
+                }
+            }
 
             // Re-evaluate overall order status
             $order->refresh();
