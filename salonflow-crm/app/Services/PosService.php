@@ -436,10 +436,23 @@ class PosService
             foreach ($tenders as $tender) {
                 $tAmt = max(0.0, (float) ($tender['amount'] ?? 0.0));
                 if ($tAmt > 0) {
+                    $mName = $tender['method'] ?? $paymentMethod;
+                    $isCard = in_array(strtolower($mName), ['card', 'credit_card', 'debit_card'], true);
+                    $accCode = $isCard ? '1030' : '1010';
+                    $finAccId = \App\Models\FinanceAccount::where('tenant_id', $tenantId)->where('code', $accCode)->value('id');
+
                     $payment = $sale->payments()->create([
                         'tenant_id' => $tenantId,
-                        'payment_method' => $tender['method'] ?? $paymentMethod,
+                        'branch_id' => $branchId,
+                        'payment_number' => 'PAY-POS-' . $sale->id . '-' . rand(100, 999),
+                        'direction' => 'IN',
+                        'finance_account_id' => $finAccId,
+                        'payment_method' => $mName,
                         'amount' => $tAmt,
+                        'source_type' => 'SALE',
+                        'source_id' => $sale->id,
+                        'payee_payer' => $customer?->full_name ?? 'Walk-in Guest',
+                        'status' => 'COMPLETED',
                         'transaction_reference' => $tender['reference'] ?? null,
                         'notes' => $tender['notes'] ?? "Processed by user #{$cashierId}",
                         'processed_by' => $cashierId,
@@ -459,6 +472,19 @@ class PosService
                 'change_amount' => $changeAmount,
                 'payment_status' => $paymentStatus,
             ]);
+
+            // Post to Double-Entry Finance Engine
+            if ($paidTotal > 0) {
+                try {
+                    app(\App\Services\FinancePostingService::class)->postSale($sale, [
+                        'payment_method' => $paymentMethod,
+                        'paid_amount' => $paidTotal,
+                        'transaction_reference' => $payload['transaction_reference'] ?? null,
+                    ]);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("Finance postSale failed: " . $e->getMessage());
+                }
+            }
 
             // 7. Loyalty Points (Earn 1 point per $10 spent)
             if ($customerId && $totalAmount > 0) {

@@ -136,6 +136,20 @@ class RentalService
                 'notes' => $returnData['notes'] ?? $transaction->notes,
             ]);
 
+            // Calculate deposit settlement: refund vs damage/late deductions
+            $totalDeductions = round($damageFee + $lateFee, 2);
+            $depositRefund = max(0.00, round((float) $transaction->deposit_amount - $totalDeductions, 2));
+
+            try {
+                app(\App\Services\FinancePostingService::class)->postRentalReturn(
+                    $transaction,
+                    $depositRefund,
+                    $totalDeductions
+                );
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Finance postRentalReturn failed: " . $e->getMessage());
+            }
+
             return $transaction->fresh(['product', 'customer', 'receivedBy']);
         });
     }
