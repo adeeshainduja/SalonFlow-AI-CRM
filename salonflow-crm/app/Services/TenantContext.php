@@ -7,11 +7,27 @@ use App\Models\Tenant;
 class TenantContext
 {
     protected static ?Tenant $currentTenant = null;
+    protected static ?\App\Models\Branch $currentBranch = null;
     protected static bool $ignoreTenantScope = false;
 
     public static function setTenant(?Tenant $tenant): void
     {
         static::$currentTenant = $tenant;
+    }
+
+    public static function setBranch(?\App\Models\Branch $branch): void
+    {
+        static::$currentBranch = $branch;
+    }
+
+    public static function getBranch(): ?\App\Models\Branch
+    {
+        return static::$currentBranch;
+    }
+
+    public static function getBranchId(): ?int
+    {
+        return static::$currentBranch?->id;
     }
 
     public static function set(?Tenant $tenant): void
@@ -58,6 +74,7 @@ class TenantContext
     public static function clear(): void
     {
         static::$currentTenant = null;
+        static::$currentBranch = null;
         static::$ignoreTenantScope = false;
     }
 

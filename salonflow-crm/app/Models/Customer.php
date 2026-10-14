@@ -80,4 +80,14 @@ class Customer extends Model
     {
         return $this->hasMany(PackageRedemption::class);
     }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
+    }
+
+    public function reviewInvitations(): HasMany
+    {
+        return $this->hasMany(ReviewInvitation::class);
+    }
 }
