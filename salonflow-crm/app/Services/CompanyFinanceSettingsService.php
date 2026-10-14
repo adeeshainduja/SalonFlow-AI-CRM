@@ -100,6 +100,23 @@ class CompanyFinanceSettingsService
     {
         $defaults = $this->getDefaults($tenantId);
 
+        // Enrich defaults with individual tenant settings if present
+        $individual = TenantSetting::where('tenant_id', $tenantId)->pluck('value', 'key');
+        if ($individual->isNotEmpty()) {
+            if (isset($individual['tax_inclusive_pricing'])) {
+                $defaults['tax_inclusive_pricing'] = filter_var($individual['tax_inclusive_pricing'], FILTER_VALIDATE_BOOLEAN);
+            }
+            if (isset($individual['tax_rate'])) {
+                $defaults['default_tax_rate'] = (float) $individual['tax_rate'];
+            }
+            if (isset($individual['default_commission_rate'])) {
+                $defaults['default_commission_rate'] = (float) $individual['default_commission_rate'];
+            }
+            if (isset($individual['currency_code'])) {
+                $defaults['currency'] = $individual['currency_code'];
+            }
+        }
+
         $record = TenantSetting::where('tenant_id', $tenantId)
             ->where('key', 'finance_policy_configuration')
             ->first();
