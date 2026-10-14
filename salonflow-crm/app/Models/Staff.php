@@ -314,6 +314,11 @@ class Staff extends Model
         return $this->hasMany(Commission::class);
     }
 
+    public function serviceTasks(): HasMany
+    {
+        return $this->hasMany(ServiceTask::class);
+    }
+
     public function jobPosition(): BelongsTo
     {
         return $this->belongsTo(EmployeeJobPosition::class, 'job_position_id');
