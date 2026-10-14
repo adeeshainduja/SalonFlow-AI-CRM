@@ -57,7 +57,7 @@
                                 {{ $c['total_visits'] }} visits
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap font-mono font-bold text-gray-900">
-                                ${{ number_format($c['total_spend'], 2) }}
+                                @currency($c['total_spend'])
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-right">
                                 <button type="button" onclick="window.showToast('Adjusted points for {{ $c['name'] }}', 'success')" class="btn-secondary text-[11px] px-2.5 py-1">

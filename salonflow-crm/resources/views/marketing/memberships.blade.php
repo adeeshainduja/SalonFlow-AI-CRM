@@ -21,7 +21,7 @@
                     </div>
 
                     <h3 class="text-sm font-bold text-gray-900 mt-2">{{ $pkg['name'] }}</h3>
-                    <div class="text-2xl font-extrabold text-navy font-mono my-2">${{ number_format($pkg['price'], 2) }}</div>
+                    <div class="text-2xl font-extrabold text-navy font-mono my-2">@currency($pkg['price'])</div>
                     <p class="text-xs text-gray-500">Standard Tier • {{ $pkg['savings'] }}</p>
 
                     <div class="my-3 p-2.5 bg-gray-50 rounded-lg border border-gray-100 text-xs space-y-1">
@@ -63,8 +63,8 @@
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Plan Price ($) <span class="text-red-500">*</span></label>
-                    <input type="number" step="0.01" min="0" name="price" placeholder="150.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Plan Price (Rs.) <span class="text-red-500">*</span></label>
+                    <input type="number" step="0.01" min="0" name="price" placeholder="15000.00" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy" required>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Duration (Days) <span class="text-red-500">*</span></label>

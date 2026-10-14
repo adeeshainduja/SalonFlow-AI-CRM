@@ -70,7 +70,7 @@
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Discount Type</label>
                     <select name="discount_type" class="w-full text-xs border border-gray-300 rounded-lg p-2 focus:ring-1 focus:ring-navy">
                         <option value="percentage">Percentage Off (%)</option>
-                        <option value="fixed_amount">Fixed Amount Off ($)</option>
+                        <option value="fixed_amount">Fixed Amount Off (Rs.)</option>
                     </select>
                 </div>
                 <div>
