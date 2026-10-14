@@ -37,7 +37,7 @@
 
     $hasMain = $can('dashboard.view') || $can('pos.view') || $can('pos.create');
     $hasOps = $can('calendar.view') || $can('appointments.view') || $can('customers.view') || $can('services.view') || $can('packages.view') || $can('staff.view') || $can('stylist_levels.view') || $can('branches.view') || $can('rooms_resources.view') || $can('waitlist.view');
-    $hasFinance = $can('finance_overview.view') || $can('finance_sales.view') || $can('finance_payroll.view') || $can('finance_expenses.view') || $can('finance_commissions.view') || $can('finance_refunds.view');
+    $hasFinance = $can('finance_overview.view') || $can('finance_sales.view') || $can('finance_payroll.view') || $can('finance_expenses.view') || $can('finance_commissions.view') || $can('finance_refunds.view') || $can('finance.view_reports') || $can('finance.expenses') || $can('finance.payroll');
     $hasInventory = $can('inventory_products.view') || $can('inventory_stock.view') || $can('inventory_suppliers.view') || $can('inventory_purchase_orders.view') || $can('inventory_transfers.view');
     $hasAi = $can('ai_command_center.view') || $can('ai_receptionist.view') || $can('ai_call_agent.view') || $can('ai_chat_agent.view') || $can('ai_conversations.view');
     $hasMarketing = $can('marketing_offers.view') || $can('marketing_loyalty.view') || $can('marketing_memberships.view') || $can('marketing_campaigns.view') || $can('marketing_reviews.view');
@@ -184,34 +184,59 @@
                 <x-icon name="chevron-right" class="w-3.5 h-3.5 transition-transform duration-200 text-gray-400" data-accordion-chevron />
             </button>
             <div id="accordion-finance" data-accordion-menu class="space-y-0.5 pl-3 mt-1 {{ (request()->routeIs('finance.*') && !request()->routeIs('finance.settings*') && !request()->routeIs('finance.rules-settings*') && !request()->routeIs('admin.finance-settings*')) ? '' : 'hidden' }}">
-                @if($can('finance_overview.view'))
+                @if($can('finance_overview.view') || $can('finance.view_reports'))
                 <a href="{{ route('finance.overview') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.overview') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="finance" class="w-3.5 h-3.5 opacity-80" /> Overview
                 </a>
                 @endif
-                @if($can('finance_sales.view'))
+                @if($can('finance_sales.view') || $can('finance.view_reports'))
                 <a href="{{ route('finance.sales') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.sales') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="sales" class="w-3.5 h-3.5 opacity-80" /> Sales
                 </a>
                 @endif
-                @if($can('finance_payroll.view'))
-                <a href="{{ route('finance.payroll') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.payroll') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
-                    <x-icon name="payroll" class="w-3.5 h-3.5 opacity-80" /> Payroll
+                @if($can('finance_incomes.view') || $can('finance.view_reports'))
+                <a href="{{ route('finance.incomes.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.incomes.*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="trending-up" class="w-3.5 h-3.5 opacity-80" /> Income
                 </a>
                 @endif
-                @if($can('finance_expenses.view'))
+                @if($can('finance_expenses.view') || $can('finance.expenses'))
                 <a href="{{ route('finance.expenses') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.expenses') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="expenses" class="w-3.5 h-3.5 opacity-80" /> Expenses
                 </a>
                 @endif
-                @if($can('finance_commissions.view'))
+                @if($can('finance_payments.view') || $can('finance.view_reports'))
+                <a href="{{ route('finance.payments.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.payments.*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="receipt" class="w-3.5 h-3.5 opacity-80" /> Payments
+                </a>
+                @endif
+                @if($can('finance_supplier_bills.view') || $can('finance.expenses'))
+                <a href="{{ route('finance.supplier-bills.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.supplier-bills.*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="suppliers" class="w-3.5 h-3.5 opacity-80" /> Supplier Bills
+                </a>
+                @endif
+                @if($can('finance_statements.view') || $can('finance.view_reports'))
+                <a href="{{ route('finance.statements.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.statements.*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="reports" class="w-3.5 h-3.5 opacity-80" /> Statements
+                </a>
+                @endif
+                @if($can('finance_payroll.view') || $can('finance.payroll'))
+                <a href="{{ route('finance.payroll') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.payroll') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="payroll" class="w-3.5 h-3.5 opacity-80" /> Payroll
+                </a>
+                @endif
+                @if($can('finance_commissions.view') || $can('finance.payroll'))
                 <a href="{{ route('finance.commissions') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.commissions') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="commissions" class="w-3.5 h-3.5 opacity-80" /> Commissions
                 </a>
                 @endif
-                @if($can('finance_refunds.view'))
+                @if($can('finance_refunds.view') || $can('finance.view_reports'))
                 <a href="{{ route('finance.refunds') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.refunds') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="refunds" class="w-3.5 h-3.5 opacity-80" /> Refunds
+                </a>
+                @endif
+                @if($can('settings.manage') || $can('finance.view_reports'))
+                <a href="{{ route('finance.payment-methods.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('finance.payment-methods.*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="settings" class="w-3.5 h-3.5 opacity-80" /> Payment Methods
                 </a>
                 @endif
             </div>
