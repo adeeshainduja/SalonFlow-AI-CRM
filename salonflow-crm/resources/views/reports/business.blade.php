@@ -59,7 +59,7 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const canvas = document.getElementById('business-report-chart');
-            const currencySymbol = @json($curr ?? '$');
+            const currencySymbol = @json($curr ?? 'Rs.');
             const chartLabels = @json($chartLabels ?? []);
             const chartRevenue = @json($chartRevenue ?? []);
             const chartExpenses = @json($chartExpenses ?? []);
