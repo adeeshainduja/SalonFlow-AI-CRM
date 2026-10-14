@@ -288,7 +288,7 @@
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Calculation Method</label>
                     <select name="method" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white">
                         <option value="percentage">Percentage Rate (%)</option>
-                        <option value="fixed">Fixed Dollar Amount ($)</option>
+                        <option value="fixed">Fixed Amount (Rs.)</option>
                     </select>
                 </div>
             </div>
