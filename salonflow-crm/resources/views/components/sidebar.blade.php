@@ -139,6 +139,9 @@
                     <x-icon name="staff" class="w-3.5 h-3.5 opacity-80" /> Staff
                 </a>
                 @endif
+                <a href="{{ route('staff.tasks.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('staff.tasks*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="waitlist" class="w-3.5 h-3.5 opacity-80 text-amber-400" /> Stylist Tasks
+                </a>
                 @if($can('stylist_levels.view'))
                 <a href="{{ route('operations.stylist-levels') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('operations.stylist-levels*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
                     <x-icon name="staff" class="w-3.5 h-3.5 opacity-80" /> Stylist Levels
@@ -253,6 +256,9 @@
                     <x-icon name="transfers" class="w-3.5 h-3.5 opacity-80" /> Stock Transfers
                 </a>
                 @endif
+                <a href="{{ route('rentals.index') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('rentals*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="receipt" class="w-3.5 h-3.5 opacity-80 text-amber-400" /> Rentals & Returns
+                </a>
             </div>
         </div>
         @endif
