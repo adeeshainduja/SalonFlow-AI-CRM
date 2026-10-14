@@ -3,19 +3,22 @@
 
     <x-page-header title="My Service Tasks & Stylist Workload" subtitle="Real-time execution of customer services, task tracking, and live availability">
         <x-slot name="actions">
-            @if($allStaff->count() > 1)
-                <form method="GET" action="{{ route('staff.tasks.index') }}" class="flex items-center gap-2">
+            <form method="GET" action="{{ route('staff.tasks.index') }}" class="flex items-center gap-2">
+                @if(($canViewOtherStaff ?? false) && $allStaff->isNotEmpty())
                     <label for="staff-picker" class="text-xs font-semibold text-gray-600">Stylist:</label>
                     <select id="staff-picker" name="staff_id" onchange="this.form.submit()" class="text-xs border border-gray-300 rounded-lg px-2.5 py-1.5 bg-white font-medium focus:ring-1 focus:ring-[#161E54]">
+                        @if(!$currentStaff)
+                            <option value="" selected>-- Select Stylist --</option>
+                        @endif
                         @foreach($allStaff as $s)
                             <option value="{{ $s->id }}" {{ $currentStaff?->id === $s->id ? 'selected' : '' }}>
                                 {{ $s->full_name }} ({{ ucfirst($s->working_status ?? 'available') }})
                             </option>
                         @endforeach
                     </select>
-                    <input type="date" name="date" value="{{ $selectedDate }}" onchange="this.form.submit()" class="text-xs border border-gray-300 rounded-lg px-2.5 py-1.5 bg-white font-medium">
-                </form>
-            @endif
+                @endif
+                <input type="date" name="date" value="{{ $selectedDate }}" onchange="this.form.submit()" class="text-xs border border-gray-300 rounded-lg px-2.5 py-1.5 bg-white font-medium">
+            </form>
         </x-slot>
     </x-page-header>
 
@@ -205,9 +208,27 @@
             @endif
         </div>
     @else
-        <div class="salon-card p-12 text-center text-gray-500 text-xs">
-            No stylist profile assigned or found for this company. Please create staff records in Operations → Staff.
-        </div>
+        @if(($canViewOtherStaff ?? false) && $allStaff->isNotEmpty())
+            <div class="salon-card p-12 text-center text-gray-500 text-xs space-y-3">
+                <div class="w-12 h-12 mx-auto rounded-full bg-indigo-50 text-indigo-900 flex items-center justify-center text-xl">
+                    👥
+                </div>
+                <h4 class="text-sm font-bold text-gray-900">Administrator / Manager Workload Overview</h4>
+                <p class="max-w-md mx-auto text-gray-500">
+                    You are viewing the task queue as an administrator or manager. Please select a stylist from the dropdown above to view and monitor their active, scheduled, and completed service tasks.
+                </p>
+            </div>
+        @else
+            <div class="salon-card p-12 text-center text-gray-500 text-xs space-y-3">
+                <div class="w-12 h-12 mx-auto rounded-full bg-gray-100 text-gray-400 flex items-center justify-center text-xl">
+                    📋
+                </div>
+                <h4 class="text-sm font-bold text-gray-800">No Stylist Profile Found</h4>
+                <p class="max-w-md mx-auto text-gray-500">
+                    Your user account is not currently assigned to an active stylist or staff profile in this salon company. If you are an active employee, please request your salon administrator to link your profile in Staff Management.
+                </p>
+            </div>
+        @endif
     @endif
 
     <script>

@@ -437,4 +437,20 @@ class Staff extends Model
     {
         return $this->hasMany(AppointmentService::class);
     }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class, 'target_staff_id');
+    }
+
+    public function getAverageRatingAttribute(): float
+    {
+        $avg = $this->reviews()->where('moderation_status', 'published')->avg('rating');
+        return $avg ? round((float) $avg, 1) : 0.0;
+    }
+
+    public function getReviewsCountAttribute(): int
+    {
+        return $this->reviews()->where('moderation_status', 'published')->count();
+    }
 }

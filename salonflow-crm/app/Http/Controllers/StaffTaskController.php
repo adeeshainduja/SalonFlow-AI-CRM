@@ -61,7 +61,16 @@ class StaffTaskController extends Controller
         $selectedDate = $request->query('date', now()->toDateString());
         $branchId = session('active_branch_id') ?: Branch::withoutGlobalScopes()->where('tenant_id', $tenant->id)->value('id');
 
-        // Determine staff member: if user is linked to staff, or staff_id passed in query (for managers)
+        // Check if user has manager or admin rights to view/switch other staff tasks
+        $canViewOtherStaff = $user && (
+            $user->isSuperAdmin() ||
+            $user->isCompanyAdmin($tenant->id) ||
+            $user->isOwnerOfTenant($tenant->id) ||
+            $user->hasPermission('staff.view', $tenant->id) ||
+            $user->hasPermission('staff.manage', $tenant->id)
+        );
+
+        // Determine staff member: if user is linked to staff, or staff_id passed in query (for authorized managers)
         $staffQuery = Staff::withoutGlobalScopes()
             ->where('tenant_id', $tenant->id)
             ->where('is_active', true);
@@ -69,17 +78,19 @@ class StaffTaskController extends Controller
         $allStaff = $staffQuery->get();
 
         $currentStaff = null;
-        if ($request->has('staff_id')) {
+
+        // 1. If authorized and a specific staff member was requested via query param
+        if ($canViewOtherStaff && $request->filled('staff_id')) {
             $currentStaff = $allStaff->firstWhere('id', (int) $request->query('staff_id'));
         }
 
-        if (!$currentStaff && $user->staff) {
-            $currentStaff = $user->staff;
+        // 2. If no staff explicitly selected, resolve authenticated user's own staff profile in this tenant
+        if (!$currentStaff && $user) {
+            $currentStaff = $allStaff->firstWhere('user_id', $user->id);
         }
 
-        if (!$currentStaff && $allStaff->isNotEmpty()) {
-            $currentStaff = $allStaff->first();
-        }
+        // 3. If user has no staff profile in this tenant, $currentStaff remains null.
+        // We do not fabricate a staff ID or automatically assign another employee.
 
         $tasksData = [
             'current' => collect(),
@@ -99,6 +110,7 @@ class StaffTaskController extends Controller
             'allStaff' => $allStaff,
             'selectedDate' => $selectedDate,
             'tasks' => $tasksData,
+            'canViewOtherStaff' => $canViewOtherStaff,
         ]);
     }
 
@@ -110,6 +122,20 @@ class StaffTaskController extends Controller
         $tenant = $this->getActiveTenant($request);
         if ($task->tenant_id !== $tenant?->id) {
             return response()->json(['success' => false, 'message' => 'Unauthorized tenant task.'], 403);
+        }
+
+        $user = auth()->user();
+        $canManage = $user && (
+            $user->isSuperAdmin() ||
+            $user->isCompanyAdmin($tenant->id) ||
+            $user->isOwnerOfTenant($tenant->id) ||
+            $user->hasPermission('staff.view', $tenant->id) ||
+            $user->hasPermission('staff.manage', $tenant->id)
+        );
+
+        $userStaff = Staff::withoutGlobalScopes()->where('tenant_id', $tenant->id)->where('user_id', $user?->id)->first();
+        if (!$canManage && $task->staff_id && $userStaff && (int)$task->staff_id !== (int)$userStaff->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized: You can only start tasks assigned to yourself.'], 403);
         }
 
         try {
@@ -138,6 +164,20 @@ class StaffTaskController extends Controller
         $tenant = $this->getActiveTenant($request);
         if ($task->tenant_id !== $tenant?->id) {
             return response()->json(['success' => false, 'message' => 'Unauthorized tenant task.'], 403);
+        }
+
+        $user = auth()->user();
+        $canManage = $user && (
+            $user->isSuperAdmin() ||
+            $user->isCompanyAdmin($tenant->id) ||
+            $user->isOwnerOfTenant($tenant->id) ||
+            $user->hasPermission('staff.view', $tenant->id) ||
+            $user->hasPermission('staff.manage', $tenant->id)
+        );
+
+        $userStaff = Staff::withoutGlobalScopes()->where('tenant_id', $tenant->id)->where('user_id', $user?->id)->first();
+        if (!$canManage && $task->staff_id && $userStaff && (int)$task->staff_id !== (int)$userStaff->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized: You can only complete tasks assigned to yourself.'], 403);
         }
 
         try {
