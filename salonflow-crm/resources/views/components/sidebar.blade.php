@@ -467,6 +467,9 @@
                     <x-icon name="globe" class="w-3.5 h-3.5 opacity-80" /> Website Settings
                 </a>
                 @endif
+                <a href="{{ route('settings.api-credentials') }}" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-all {{ request()->routeIs('settings.api-credentials*') ? 'sidebar-link-active' : 'text-gray-300 hover:text-white hover:bg-white/10' }}">
+                    <x-icon name="key" class="w-3.5 h-3.5 opacity-80" /> API Integrations
+                </a>
                 <a href="{{ $portalUrl }}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between px-3 py-1.5 rounded-md text-xs text-gray-300 hover:text-white hover:bg-white/10 transition-all group">
                     <span class="flex items-center gap-2.5">
                         <x-icon name="external-link" class="w-3.5 h-3.5 opacity-80 group-hover:text-indigo-300" /> Client Portal
