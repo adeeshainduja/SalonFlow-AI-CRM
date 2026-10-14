@@ -335,7 +335,8 @@ class AdminController extends Controller
             $user->roles()->attach($validated['role_id'], ['tenant_id' => $tenantId]);
 
             if (!empty($validated['branch_id'])) {
-                $staff = $user->staff()->where('tenant_id', $tenantId)->first();
+                /** @var Staff|null $staff */
+                $staff = Staff::where('user_id', $user->id)->where('tenant_id', $tenantId)->first();
                 if ($staff) {
                     $staff->branches()->sync([$validated['branch_id'] => ['is_primary' => true]]);
                 }
@@ -388,7 +389,8 @@ class AdminController extends Controller
             $user->tenants()->detach($tenantId);
             $user->roles()->wherePivot('tenant_id', $tenantId)->detach();
 
-            $staff = $user->staff()->where('tenant_id', $tenantId)->first();
+            /** @var Staff|null $staff */
+            $staff = Staff::where('user_id', $user->id)->where('tenant_id', $tenantId)->first();
             if ($staff) {
                 $staff->branches()->detach();
                 $staff->delete();

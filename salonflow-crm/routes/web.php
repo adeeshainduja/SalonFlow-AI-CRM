@@ -29,6 +29,9 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 Route::get('/invitation/{token}', [AuthController::class, 'showSetPassword'])->name('invitation.accept');
 Route::post('/invitation/{token}', [AuthController::class, 'setPassword'])->name('invitation.set-password');
 
+// Fast Favicon Handler (Prevents blocking single-threaded development server)
+Route::get('/favicon.ico', fn() => response()->noContent());
+
 // Public Root Redirection
 Route::get('/', function () {
     if (!auth()->check()) {

@@ -433,11 +433,12 @@
                             </thead>
                             <tbody class="divide-y divide-gray-100 text-gray-700">
                                 @forelse($staffMembers ?? [] as $st)
+                                    @php /** @var \App\Models\Staff $st */ @endphp
                                     <tr>
-                                        <td class="p-2 font-semibold text-gray-900">{{ $st->full_name }}</td>
-                                        <td class="p-2">{{ $st->job_title ?? 'Stylist' }}</td>
-                                        <td class="p-2 font-mono font-bold {{ !empty($st->commission_rate) ? 'text-emerald-700' : 'text-gray-500' }}">
-                                            {{ !empty($st->commission_rate) ? $st->commission_rate . '%' : ($settings['default_commission_rate'] ?? 25) . '% (Default)' }}
+                                        <td class="p-2 font-semibold text-gray-900">{{ $st?->full_name }}</td>
+                                        <td class="p-2">{{ $st?->job_title ?? 'Stylist' }}</td>
+                                        <td class="p-2 font-mono font-bold {{ !empty($st?->commission_rate) ? 'text-emerald-700' : 'text-gray-500' }}">
+                                            {{ !empty($st?->commission_rate) ? $st->commission_rate . '%' : ($settings['default_commission_rate'] ?? 25) . '% (Default)' }}
                                         </td>
                                     </tr>
                                 @empty

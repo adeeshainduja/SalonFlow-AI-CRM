@@ -198,6 +198,100 @@ class CompanyFinanceSettingsService
     }
 
     /**
+     * Get enabled payment methods for tenant from persisted company finance settings
+     *
+     * @param int $tenantId
+     * @return array<string>
+     */
+    public function getPaymentMethods(int $tenantId): array
+    {
+        $record = TenantSetting::where('tenant_id', $tenantId)
+            ->where('key', 'finance_policy_configuration')
+            ->first();
+
+        if ($record && !empty($record->value)) {
+            $decoded = json_decode($record->value, true);
+            if (is_array($decoded) && isset($decoded['payment_methods']) && is_array($decoded['payment_methods'])) {
+                return array_values(array_filter($decoded['payment_methods']));
+            }
+        }
+
+        // Check if stored individually in tenant_settings under 'payment_methods'
+        $individual = TenantSetting::where('tenant_id', $tenantId)
+            ->where('key', 'payment_methods')
+            ->value('value');
+
+        if ($individual) {
+            $decoded = json_decode($individual, true);
+            if (is_array($decoded)) {
+                return array_values(array_filter($decoded));
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Get effective tax rate percentage for tenant based on actual persisted company finance policy
+     *
+     * @param int $tenantId
+     * @return float
+     */
+    public function getTaxRate(int $tenantId): float
+    {
+        $record = TenantSetting::where('tenant_id', $tenantId)
+            ->where('key', 'finance_policy_configuration')
+            ->first();
+
+        if ($record && !empty($record->value)) {
+            $decoded = json_decode($record->value, true);
+            if (is_array($decoded)) {
+                if (isset($decoded['tax_status']) && in_array($decoded['tax_status'], ['not_registered', 'exempt', 'disabled'], true) && empty($decoded['default_tax_rate'])) {
+                    return 0.0;
+                }
+
+                if (isset($decoded['default_tax_rate']) && $decoded['default_tax_rate'] !== null && $decoded['default_tax_rate'] !== '') {
+                    return (float) $decoded['default_tax_rate'];
+                }
+            }
+        }
+
+        // Check fallback tax_rate from tenant_settings
+        $taxSetting = TenantSetting::where('tenant_id', $tenantId)
+            ->where('key', 'tax_rate')
+            ->value('value');
+
+        if ($taxSetting !== null && $taxSetting !== '') {
+            return (float) $taxSetting;
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Get full tax configuration details for tenant
+     *
+     * @param int $tenantId
+     * @return array<string, mixed>
+     */
+    public function getTaxConfiguration(int $tenantId): array
+    {
+        $settings = $this->getSettings($tenantId);
+        $rate = $this->getTaxRate($tenantId);
+        $taxEnabled = ($rate > 0);
+
+        return [
+            'rate' => $rate,
+            'is_enabled' => $taxEnabled,
+            'tax_status' => $settings['tax_status'] ?? ($taxEnabled ? 'registered' : 'not_registered'),
+            'tax_number' => $settings['tax_number'] ?? '',
+            'tax_inclusive_pricing' => (bool) ($settings['tax_inclusive_pricing'] ?? false),
+            'tax_calculation_basis' => $settings['tax_calculation_basis'] ?? 'item_level',
+            'is_configured' => (bool) ($settings['is_configured'] ?? false),
+        ];
+    }
+
+    /**
      * Alias for saveSettings
      */
     public function updateSettings(int $tenantId, array $newSettings, ?int $userId = null, ?string $reason = null): array
