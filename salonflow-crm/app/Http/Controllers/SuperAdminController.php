@@ -674,11 +674,16 @@ class SuperAdminController extends Controller
     /**
      * Secure Audited Impersonation / Company Context Switch
      */
-    public function impersonate(Tenant $company)
+    public function impersonate(Request $request, Tenant $company)
     {
         $oldImpersonated = session('impersonated_tenant_id');
         session(['impersonated_tenant_id' => $company->id]);
         TenantContext::setTenant($company);
+
+        // Reset active branch to primary branch of the newly selected company to prevent cross-company branch bleed
+        $primaryBranch = $company->branches()->where('is_main_branch', true)->first()
+            ?? $company->branches()->first();
+        session(['active_branch_id' => $primaryBranch?->id]);
 
         AuditService::log(
             action: 'impersonate_company_context_entered',
@@ -690,16 +695,26 @@ class SuperAdminController extends Controller
             userId: auth()->id()
         );
 
+        if ($request->filled('redirect_to')) {
+            return redirect($request->input('redirect_to'))->with('info', "Switched into company management context for: {$company->business_name}");
+        }
+
+        $referer = $request->headers->get('referer');
+        if ($referer && (str_contains($referer, '/admin/users') || str_contains($referer, '/admin/settings/finance'))) {
+            return redirect($referer)->with('info', "Switched into company management context for: {$company->business_name}");
+        }
+
         return redirect()->route('dashboard')->with('info', "Switched into company management context for: {$company->business_name}");
     }
 
     /**
      * Exit Impersonation Context
      */
-    public function stopImpersonating()
+    public function stopImpersonating(Request $request)
     {
         $impersonatedId = session('impersonated_tenant_id');
         session()->forget('impersonated_tenant_id');
+        session()->forget('active_branch_id');
         TenantContext::clear();
 
         if ($impersonatedId) {
@@ -712,6 +727,15 @@ class SuperAdminController extends Controller
                 tenantId: $impersonatedId,
                 userId: auth()->id()
             );
+        }
+
+        if ($request->filled('redirect_to')) {
+            return redirect($request->input('redirect_to'))->with('success', 'Switched to Platform Workspace (All Companies).');
+        }
+
+        $referer = $request->headers->get('referer');
+        if ($referer && (str_contains($referer, '/admin/users') || str_contains($referer, '/admin/settings/finance'))) {
+            return redirect($referer)->with('success', 'Switched to Platform Workspace (All Companies).');
         }
 
         return redirect()->route('super-admin.companies.index')->with('success', 'Exited company impersonation mode. Returned to Platform Super Admin console.');

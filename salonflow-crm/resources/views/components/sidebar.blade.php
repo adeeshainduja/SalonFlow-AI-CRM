@@ -10,7 +10,7 @@
                 'name' => $contextTenant->business_name,
             ];
         } else {
-            $tenant = ['id' => null, 'name' => 'SalonFlow SaaS'];
+            $tenant = ['id' => null, 'name' => (auth()->check() && auth()->user()->isSuperAdmin()) ? 'Platform Workspace (All Companies)' : 'SalonFlow SaaS'];
         }
     }
     $currentRoute = request()->route() ? request()->route()->getName() : '';

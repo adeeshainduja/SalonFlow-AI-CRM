@@ -13,7 +13,7 @@
                 'currency' => $contextTenant->currency,
             ];
         } else {
-            $tenant = ['id' => null, 'name' => 'Platform Workspace', 'currency' => 'Rs.'];
+            $tenant = ['id' => null, 'name' => 'Platform Workspace (All Companies)', 'currency' => 'Rs.'];
         }
     }
     
@@ -95,7 +95,7 @@
             @if($user && $user->isSuperAdmin())
                 <div class="hidden md:flex items-center">
                     <select id="tenant-select"
-                            onchange="if(this.value){ window.location.href = '{{ url('/super-admin/impersonate') }}/' + this.value; } else { window.location.href = '{{ route('super-admin.stop-impersonating') }}'; }"
+                            onchange="if(this.value){ window.location.href = '{{ url('/super-admin/impersonate') }}/' + this.value + '?redirect_to=' + encodeURIComponent(window.location.href); } else { window.location.href = '{{ route('super-admin.stop-impersonating') }}?redirect_to=' + encodeURIComponent(window.location.href); }"
                             class="h-9 text-xs font-semibold text-[#111111] bg-gray-50 hover:bg-gray-100 border border-[#E5E7EB] rounded-lg px-2.5 focus:outline-none focus:ring-1 focus:ring-[#161E54] cursor-pointer max-w-[140px] lg:max-w-[180px] xl:max-w-[220px] truncate"
                             title="Switch Company">
                         <option value="" {{ empty(session('impersonated_tenant_id')) ? 'selected' : '' }}>
@@ -368,7 +368,7 @@
         <!-- 3. Company Selector (Mobile) -->
         @if($user && $user->isSuperAdmin())
             <select id="tenant-select-mobile"
-                    onchange="if(this.value){ window.location.href = '{{ url('/super-admin/impersonate') }}/' + this.value; } else { window.location.href = '{{ route('super-admin.stop-impersonating') }}'; }"
+                    onchange="if(this.value){ window.location.href = '{{ url('/super-admin/impersonate') }}/' + this.value + '?redirect_to=' + encodeURIComponent(window.location.href); } else { window.location.href = '{{ route('super-admin.stop-impersonating') }}?redirect_to=' + encodeURIComponent(window.location.href); }"
                     class="h-8 text-xs font-semibold text-[#111111] bg-white border border-[#E5E7EB] rounded-lg px-2 focus:outline-none focus:ring-1 focus:ring-[#161E54] shrink-0 max-w-[150px] truncate shadow-2xs cursor-pointer">
                 <option value="" {{ empty(session('impersonated_tenant_id')) ? 'selected' : '' }}>
                     🏛️ All Companies

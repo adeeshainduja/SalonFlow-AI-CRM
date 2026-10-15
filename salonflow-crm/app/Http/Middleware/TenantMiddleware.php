@@ -43,8 +43,9 @@ class TenantMiddleware
                     $tenant = Tenant::find($impersonatedId);
                 }
 
-                // If super admin is accessing a CRM route without explicit impersonation, fallback to first tenant
-                if (!$tenant && !$request->is('super-admin*')) {
+                // If super admin is accessing a CRM route without explicit impersonation,
+                // do NOT fallback to Tenant::first() for platform-wide workspace routes (like /admin/users, /admin/settings/finance, /dashboard).
+                if (!$tenant && !$request->is('super-admin*', 'admin/users*', 'admin/settings/finance*', 'dashboard*')) {
                     $tenant = Tenant::first();
                 }
             } else {
